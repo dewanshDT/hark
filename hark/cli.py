@@ -77,6 +77,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "transcribe":
         return transcribe_headless(cfg, args.wav, realtime=args.realtime)
 
+    # Textual swaps stderr for an object whose fileno() is -1; the tracker (started by tqdm's lock during model
+    # downloads) passes stderr's fd to its child, so it must be running before the TUI takes over.
+    from multiprocessing import resource_tracker
+    resource_tracker.ensure_running()
+
     from .tui import HarkApp
     HarkApp(cfg, file=args.file, file_speed=args.speed).run()
     return 0
