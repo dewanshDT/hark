@@ -18,7 +18,7 @@ the work on your CPU. Nothing leaves the machine.
 Needs Python ≥ 3.11 and a microphone.
 
 ```sh
-git clone <this repo> hark && cd hark      # or copy the folder
+git clone https://github.com/dewanshDT/hark.git && cd hark
 python3 -m venv .venv
 .venv/bin/pip install -e '.[moonshine]'     # default engine
 # optional, for comparing engines:
