@@ -30,6 +30,14 @@ preroll_ms = 300     # keep this much audio from just before speech starts
 [storage]
 dir = ""             # "" = ~/.local/share/hark
 keep_audio = true    # save each session's audio (audio.wav) next to its transcript, to re-run other engines later
+
+[vocabulary]
+# Names and jargon to expect. Engines that support it are biased toward these spellings.
+words = []           # e.g. ["Dewansh", "Storm", "Hark"]
+
+[vocabulary.replace]
+# Heard = meant, fixed in every engine's output. Case-insensitive, whole words only.
+# "Divange" = "Dewansh"
 """
 
 DEFAULT_ENGINE = "moonshine-base"
@@ -54,6 +62,8 @@ class Config:
     })
     data_dir: Path = Path("~/.local/share/hark").expanduser()
     keep_audio: bool = True
+    words: list[str] = field(default_factory=list)
+    replace: dict[str, str] = field(default_factory=dict)
     path: Path | None = None
 
 
@@ -75,4 +85,7 @@ def load(path: Path | None = None) -> Config:
     elif os.environ.get("XDG_DATA_HOME"):
         cfg.data_dir = Path(os.environ["XDG_DATA_HOME"]) / "hark"
     cfg.keep_audio = bool(storage.get("keep_audio", cfg.keep_audio))
+    vocab = raw.get("vocabulary", {})
+    cfg.words = [str(w).strip() for w in vocab.get("words", []) if str(w).strip()]
+    cfg.replace = {str(k): str(v) for k, v in vocab.get("replace", {}).items()}
     return cfg

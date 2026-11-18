@@ -20,9 +20,9 @@ ENGINES: dict[str, tuple[str, str, dict]] = {
 }
 
 
-def create(name: str, threads: int = 0, language: str = "en") -> Engine:
+def create(name: str, threads: int = 0, language: str = "en", words: list[str] | None = None) -> Engine:
     if name not in ENGINES:
         raise ValueError(f"unknown engine {name!r}; choose one of: {', '.join(ENGINES)}")
     module, cls, kwargs = ENGINES[name]
     engine_cls = getattr(importlib.import_module(module), cls)
-    return engine_cls(name=name, threads=threads, language=language, **kwargs)
+    return engine_cls(name=name, threads=threads, language=language, words=words, **kwargs)

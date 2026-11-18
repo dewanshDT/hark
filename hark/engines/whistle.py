@@ -38,5 +38,6 @@ class WhistleEngine(Engine):
             constants.HF_HUB_OFFLINE = previous
 
     def transcribe(self, audio: np.ndarray) -> str:
-        result = self._model.transcribe(audio.astype(np.float32, copy=False), language=self.language or None)
+        result = self._model.transcribe(audio.astype(np.float32, copy=False), language=self.language or None,
+                                       keywords=self.words or None)
         return result.get("text", "").strip()

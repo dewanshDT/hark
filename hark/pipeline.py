@@ -22,6 +22,7 @@ from .audio import SAMPLE_RATE
 from .config import Config
 from .storage import Session
 from .vad import Chunk, Segmenter
+from .vocab import Replacer
 
 Event = Callable[[str, object], None]  # (kind, payload), called from worker threads
 
@@ -60,6 +61,7 @@ class Transcriber:
         self.on_event = on_event
         self.engine: engines.Engine | None = None
         self.engine_name = ""
+        self.replace = Replacer(cfg.replace)
         self.ready = threading.Event()
         self.jobs: queue.Queue = queue.Queue()
         self._lock = threading.Lock()
@@ -111,7 +113,7 @@ class Transcriber:
             if self.engine:
                 self.engine.close()
                 self.engine = None
-            engine = engines.create(name, threads=self.cfg.threads, language=self.cfg.language)
+            engine = engines.create(name, threads=self.cfg.threads, language=self.cfg.language, words=self.cfg.words)
             t = time.perf_counter()
             engine.load()
             self.metrics.load_s = time.perf_counter() - t
@@ -134,6 +136,7 @@ class Transcriber:
                 self.on_event("engine_error", f"transcribe failed: {type(e).__name__}: {e}")
                 return
             proc = time.perf_counter() - t
+            raw, text = text, self.replace(text)
             m = self.metrics
             m.proc_s += proc
             m.speech_s += chunk.duration
@@ -142,6 +145,8 @@ class Transcriber:
             m.last_latency_s = time.monotonic() - queued_at
             seg = {"start": round(chunk.start, 2), "end": round(chunk.end, 2), "text": text,
                    "proc_s": round(proc, 3), "latency_s": round(m.last_latency_s, 3), "engine": self.engine_name}
+            if text != raw:
+                seg["raw"] = raw
             session.add_segment(seg)
             session.meta["engine"] = self.engine_name
             session.save_meta()

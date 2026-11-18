@@ -95,7 +95,17 @@ preroll_ms = 300
 [storage]
 dir = ""                  # "" = ~/.local/share/hark
 keep_audio = true
+
+[vocabulary]
+words = ["Dewansh", "Storm"]   # names and jargon; engines that support it are biased toward these spellings
+
+[vocabulary.replace]           # heard = meant, fixed in every engine's output (case-insensitive, whole words)
+"Divange" = "Dewansh"
 ```
+
+An existing config file isn't rewritten when new sections are added; paste the ones you want into it.
+Biasing uses whisper.cpp's initial prompt and Whistle's keywords. Moonshine tiny/base can't be biased, so only the replacements apply there.
+When a replacement changes a segment, `transcript.jsonl` keeps the engine's original text as `raw`. `hark bench` ignores the vocabulary.
 
 ## Layout
 
@@ -104,6 +114,7 @@ hark/audio.py      capture: MicSource (sounddevice), FileSource (WAV at real-tim
 hark/vad.py        speech detection (adaptive energy VAD) + chunking (pre-roll, silence end, max-length split)
 hark/pipeline.py   Recorder (state + threads) and Transcriber (owns the engine, background worker)
 hark/engines/      one file per engine behind a two-method interface: load(), transcribe(audio) -> str
+hark/vocab.py      vocabulary replacements (heard -> meant)
 hark/storage.py    sessions on disk (meta.json, transcript.jsonl, transcript.txt, audio.wav)
 hark/tui.py        Textual UI
 hark/bench.py      engine comparison
