@@ -2,10 +2,11 @@
 
 A local-first terminal app for live speech-to-text with small edge models.
 
-Read these before working:
-- `spec/SPEC.md`: the locked brief. It's read-only, so don't edit it. Scope changes go in `spec/DECISIONS.md` once the user has approved them.
-- `spec/CONTEXT.md`: hardware and environment facts, plus engine research.
-- `spec/DECISIONS.md`: the dated decision log. Append to it, never rewrite it.
-- `spec/BENCHMARKS.md`: measured engine performance.
+The spec, context and decisions live in the **Storm vault `personal`, under `Hark/`**, not in this repo.
+Start from `Hark/INDEX.md` (note id `4b5e496e-da94-454c-ae29-09c4acbde863`), which routes to:
+- `spec.brief`: the user's prompt, verbatim and locked. Never edit it.
+- `spec.discovery`: hardware facts and engine research.
+- `spec.decisions`: settled decisions D1..Dn. Supersede them, don't rewrite them.
+- `log.2026-11`: the append-only journal.
 
-Hard rules from the spec: recording only starts on an explicit action and is always visibly shown. There is no cloud transcription, no uploads and no telemetry. Model downloads on first use are the only network access.
+Hard rules from the brief: recording only starts on an explicit action and is always visibly shown. There is no cloud transcription, no uploads and no telemetry. Model downloads on first use are the only network access.
