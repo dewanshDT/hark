@@ -24,18 +24,18 @@ class WhistleEngine(Engine):
             set_threads(self.threads)
         # The weights loader asks the HF Hub for the pinned revision on every load. Try the local cache
         # first so a normal launch makes no network request; only go online for the first download.
-        previous = os.environ.get("HF_HUB_OFFLINE")
-        os.environ["HF_HUB_OFFLINE"] = "1"
+        # huggingface_hub reads HF_HUB_OFFLINE once at import, so flip its constant rather than the env var.
+        from huggingface_hub import constants
+
+        previous = constants.HF_HUB_OFFLINE
+        constants.HF_HUB_OFFLINE = True
         try:
             self._model = Whistle()
         except Exception:
-            os.environ.pop("HF_HUB_OFFLINE")
+            constants.HF_HUB_OFFLINE = previous
             self._model = Whistle()
         finally:
-            if previous is None:
-                os.environ.pop("HF_HUB_OFFLINE", None)
-            else:
-                os.environ["HF_HUB_OFFLINE"] = previous
+            constants.HF_HUB_OFFLINE = previous
 
     def transcribe(self, audio: np.ndarray) -> str:
         result = self._model.transcribe(audio.astype(np.float32, copy=False), language=self.language or None)
