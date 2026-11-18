@@ -26,7 +26,7 @@ class WhisperCppEngine(Engine):
             language="en" if self.model.endswith(".en") else (self.language or "auto"),
             no_context=True,
             single_segment=False,
-            initial_prompt=f"Glossary: {', '.join(self.words)}." if self.words else None,
+            **({"initial_prompt": f"Glossary: {', '.join(self.words)}."} if self.words else {}),
         )
 
     def transcribe(self, audio: np.ndarray) -> str:
