@@ -1,0 +1,78 @@
+"""Config file: ~/.config/hark/config.toml (or $HARK_CONFIG). Written with defaults on first run."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_TOML = """\
+# Hark configuration. Delete a line to fall back to its default.
+
+[engine]
+# whistle | moonshine-tiny | moonshine-base | whisper-tiny | whisper-base   (`hark bench` compares them)
+name = "{engine}"
+threads = 0          # 0 = automatic
+language = "en"
+
+[audio]
+device = ""          # "" = system default input. Otherwise an index or part of the name (see `hark devices`).
+
+[vad]
+threshold_db = 9     # how far above the background noise counts as speech. Raise it in a noisy room.
+floor_db = -55       # never treat anything quieter than this as speech
+min_speech_ms = 200  # ignore blips shorter than this
+silence_ms = 600     # this much quiet ends a chunk
+max_chunk_s = 15     # split long monologues at about this length
+preroll_ms = 300     # keep this much audio from just before speech starts
+
+[storage]
+dir = ""             # "" = ~/.local/share/hark
+keep_audio = true    # save each session's audio (audio.wav) next to its transcript, to re-run other engines later
+"""
+
+DEFAULT_ENGINE = "moonshine-base"
+
+
+def config_path() -> Path:
+    if os.environ.get("HARK_CONFIG"):
+        return Path(os.environ["HARK_CONFIG"]).expanduser()
+    base = Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser()
+    return base / "hark" / "config.toml"
+
+
+@dataclass
+class Config:
+    engine: str = DEFAULT_ENGINE
+    threads: int = 0
+    language: str = "en"
+    device: str = ""
+    vad: dict = field(default_factory=lambda: {
+        "threshold_db": 9.0, "floor_db": -55.0, "min_speech_ms": 200, "silence_ms": 600,
+        "max_chunk_s": 15.0, "preroll_ms": 300,
+    })
+    data_dir: Path = Path("~/.local/share/hark").expanduser()
+    keep_audio: bool = True
+    path: Path | None = None
+
+
+def load(path: Path | None = None) -> Config:
+    path = path or config_path()
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(DEFAULT_TOML.format(engine=DEFAULT_ENGINE))
+    raw = tomllib.loads(path.read_text())
+    cfg = Config(path=path)
+    eng, audio, storage = raw.get("engine", {}), raw.get("audio", {}), raw.get("storage", {})
+    cfg.engine = eng.get("name", cfg.engine)
+    cfg.threads = int(eng.get("threads", cfg.threads))
+    cfg.language = eng.get("language", cfg.language)
+    cfg.device = str(audio.get("device", cfg.device))
+    cfg.vad.update({k: v for k, v in raw.get("vad", {}).items() if k in cfg.vad})
+    if storage.get("dir"):
+        cfg.data_dir = Path(storage["dir"]).expanduser()
+    elif os.environ.get("XDG_DATA_HOME"):
+        cfg.data_dir = Path(os.environ["XDG_DATA_HOME"]) / "hark"
+    cfg.keep_audio = bool(storage.get("keep_audio", cfg.keep_audio))
+    return cfg

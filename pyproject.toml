@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hark"
+version = "0.1.0"
+description = "Local edge speech-to-text TUI: record, auto-chunk, transcribe in the background."
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "sounddevice",
+    "textual>=0.80",
+]
+
+[project.optional-dependencies]
+moonshine = ["moonshine-voice"]
+whisper = ["pywhispercpp"]
+whistle = ["cactus-compute"]
+all = ["moonshine-voice", "pywhispercpp", "cactus-compute"]
+
+[project.scripts]
+hark = "hark.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["hark*"]
