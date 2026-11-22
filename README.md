@@ -107,6 +107,34 @@ An existing config file isn't rewritten when new sections are added; paste the o
 Biasing uses whisper.cpp's initial prompt and Whistle's keywords. Moonshine tiny/base can't be biased, so only the replacements apply there.
 When a replacement changes a segment, `transcript.jsonl` keeps the engine's original text as `raw`. `hark bench` ignores the vocabulary.
 
+### Cleanup (local LLM, off by default)
+
+A small local LLM tidies each segment after the engine, Wispr Flow style: punctuation and casing, filler words
+("um", "you know"), spoken self-corrections ("Tuesday, no, Wednesday" → "Wednesday"), repeated words, and misheard
+vocabulary words. It doesn't rephrase or summarize. It runs on its own thread, so recording and transcription never
+wait for it. In the TUI the engine's text shows dim until the cleaned line replaces it.
+
+```sh
+.venv/bin/pip install -e '.[cleanup]'   # llama-cpp-python (compiles llama.cpp; on macOS it uses Metal)
+```
+
+```toml
+[cleanup]
+backend = "llama"   # off | llama | server
+model = ""          # "" = Qwen3-4B-Instruct-2507 Q4_K_M (2.4 GB, downloaded on first use), or a GGUF path / org/repo/file.gguf
+url = ""            # server: an OpenAI-compatible server on this machine or your LAN, e.g. http://127.0.0.1:11434/v1
+```
+
+- The engine's text is always kept. `transcript.jsonl` gains `clean` and `clean_s`, and `transcript.txt` uses the
+  cleaned text.
+- If a rewrite is much shorter or longer than the input (outside 0.5×–1.5×), it's treated as a summary or an answer
+  and dropped. The segment keeps the engine's text and records the attempt as `clean_rejected`.
+- `server` refuses any host that doesn't resolve to a loopback or private address, and never goes through a proxy.
+  `llama` loads from the Hugging Face cache without contacting the Hub once the model is downloaded.
+- `hark bench-cleanup` compares models on dictation-style samples: speed, memory, word error against hand-cleaned
+  text, and whether already-clean text comes back unchanged. Add `-v` to see every output, or `--url` and
+  `--models` to test models served by Ollama or LM Studio.
+
 ## Layout
 
 ```
@@ -115,9 +143,11 @@ hark/vad.py        speech detection (adaptive energy VAD) + chunking (pre-roll, 
 hark/pipeline.py   Recorder (state + threads) and Transcriber (owns the engine, background worker)
 hark/engines/      one file per engine behind a two-method interface: load(), transcribe(audio) -> str
 hark/vocab.py      vocabulary replacements (heard -> meant)
+hark/cleanup.py    live LLM cleanup: backends (llama.cpp in-process, local OpenAI-compatible server), worker thread
 hark/storage.py    sessions on disk (meta.json, transcript.jsonl, transcript.txt, audio.wav)
 hark/tui.py        Textual UI
 hark/bench.py      engine comparison
+hark/bench_cleanup.py  cleanup model comparison
 ```
 
 To add an engine, subclass `hark.engines.base.Engine` and add one line to `ENGINES` in `hark/engines/__init__.py`.

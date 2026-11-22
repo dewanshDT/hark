@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable
 
-from . import engines
+from . import cleanup, engines
 from .audio import SAMPLE_RATE
 from .config import Config
 from .storage import Session
@@ -48,6 +48,9 @@ class Metrics:
     last_latency_s: float = 0.0  # end of speech chunk → text ready
     level_db: float = -100.0
     load_s: float = 0.0
+    clean_pending: int = 0      # segments waiting for the cleanup LLM
+    last_clean_s: float = 0.0
+    clean_rejected: int = 0     # cleanups discarded by the length guard (raw text kept)
 
     @property
     def rtf(self) -> float:
@@ -55,8 +58,9 @@ class Metrics:
 
 
 class Transcriber:
-    def __init__(self, cfg: Config, metrics: Metrics, on_event: Event):
+    def __init__(self, cfg: Config, metrics: Metrics, on_event: Event, cleaner: cleanup.Cleaner | None = None):
         self.cfg = cfg
+        self.cleaner = cleaner
         self.metrics = metrics
         self.on_event = on_event
         self.engine: engines.Engine | None = None
@@ -96,15 +100,25 @@ class Transcriber:
             elif kind == "chunk":
                 self._transcribe(*job[1:])
             elif kind == "finish":
-                session, done = job[1], job[2]
-                session.meta["audio_s"] = self.metrics.captured_s
-                session.meta["rtf"] = self.metrics.rtf
-                session.meta["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (
-                    2**20 if sys.platform == "darwin" else 2**10)
-                session.close()
-                self.on_event("session_closed", session)
-                if done:
-                    done()
+                self._finish(*job[1:])
+
+    def _finish(self, session: Session, done: Callable[[], None] | None) -> None:
+        session.meta["audio_s"] = self.metrics.captured_s
+        session.meta["rtf"] = self.metrics.rtf
+        session.meta["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (
+            2**20 if sys.platform == "darwin" else 2**10)
+
+        def close() -> None:
+            session.close()
+            self.on_event("session_closed", session)
+            if done:
+                done()
+
+        if self.cleaner:
+            self.cleaner.after(close)  # once this session's cleanups are written
+            self.cleaner.reset_context()
+        else:
+            close()
 
     def _load(self, name: str) -> None:
         self.ready.clear()
@@ -147,10 +161,13 @@ class Transcriber:
                    "proc_s": round(proc, 3), "latency_s": round(m.last_latency_s, 3), "engine": self.engine_name}
             if text != raw:
                 seg["raw"] = raw
-            session.add_segment(seg)
+            index = session.add_segment(seg)
             session.meta["engine"] = self.engine_name
             session.save_meta()
-            self.on_event("segment", seg)
+            cleaning = bool(self.cleaner and not self.cleaner.failed and text.strip())
+            self.on_event("segment", {"session": session.id, "index": index, "cleaning": cleaning, **seg})
+            if cleaning:
+                self.cleaner.submit(session, index, seg)
         finally:
             with self._lock:
                 self.metrics.pending -= 1
@@ -164,7 +181,9 @@ class Recorder:
         self.source = source
         self.on_event = on_event
         self.metrics = Metrics()
-        self.transcriber = Transcriber(cfg, self.metrics, on_event)
+        backend = cleanup.create_backend(cfg)  # raises on a bad [cleanup] section, before anything starts
+        self.cleaner = cleanup.Cleaner(backend, cfg.words, self.metrics, on_event) if backend else None
+        self.transcriber = Transcriber(cfg, self.metrics, on_event, self.cleaner)
         self.state = "idle"
         self.session: Session | None = None
         self._lock = threading.RLock()
@@ -229,7 +248,12 @@ class Recorder:
         finished = threading.Event()
         self.stop(done=finished.set)
         finished.wait(timeout=120)
+        self.close()
+
+    def close(self) -> None:
         self.transcriber.shutdown()
+        if self.cleaner:
+            self.cleaner.shutdown()
 
     # -- internals --------------------------------------------------------------------------------
 

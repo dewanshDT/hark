@@ -2,14 +2,15 @@
 
     <data_dir>/sessions/<YYYYmmdd-HHMMSS>/
         meta.json         engine, device, times, metrics
-        transcript.jsonl  one line per chunk: start, end, text, proc_s
-        transcript.txt    plain text, rewritten as segments arrive
+        transcript.jsonl  one line per chunk: start, end, text, proc_s (+ raw, clean when post-processed)
+        transcript.txt    plain text (cleaned where available), rewritten as segments arrive
         audio.wav         captured audio (if keep_audio)
 """
 
 from __future__ import annotations
 
 import json
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +23,8 @@ class Session:
         self.dir = root
         self.meta = meta
         self._audio: WavWriter | None = None
+        self._segments: list[dict] = []
+        self._lock = threading.Lock()  # segments are added by the transcriber and updated by the cleaner
 
     @property
     def id(self) -> str:
@@ -48,16 +51,34 @@ class Session:
         if self._audio is not None:
             self._audio.write(block)
 
-    def add_segment(self, seg: dict) -> None:
-        with open(self.dir / "transcript.jsonl", "a") as f:
-            f.write(json.dumps(seg) + "\n")
-        if seg["text"]:
-            with open(self.dir / "transcript.txt", "a") as f:
-                f.write(seg["text"] + "\n")
-        self.meta["chunks"] += 1
-        self.meta["words"] += len(seg["text"].split())
-        self.meta["speech_s"] += seg["end"] - seg["start"]
-        self.meta["proc_s"] += seg["proc_s"]
+    def add_segment(self, seg: dict) -> int:
+        """Append a segment; returns its index for update_segment."""
+        with self._lock:
+            self._segments.append(seg)
+            with open(self.dir / "transcript.jsonl", "a") as f:
+                f.write(json.dumps(seg) + "\n")
+            if seg["text"]:
+                with open(self.dir / "transcript.txt", "a") as f:
+                    f.write(seg["text"] + "\n")
+            self.meta["chunks"] += 1
+            self.meta["words"] += len(seg["text"].split())
+            self.meta["speech_s"] += seg["end"] - seg["start"]
+            self.meta["proc_s"] += seg["proc_s"]
+            return len(self._segments) - 1
+
+    def update_segment(self, index: int, fields: dict) -> None:
+        """Add fields (e.g. clean) to a stored segment and rewrite the transcript files."""
+        with self._lock:
+            self._segments[index].update(fields)
+            self._rewrite(self.dir / "transcript.jsonl", "".join(json.dumps(s) + "\n" for s in self._segments))
+            self._rewrite(self.dir / "transcript.txt",
+                          "".join(display_text(s) + "\n" for s in self._segments if display_text(s)))
+
+    @staticmethod
+    def _rewrite(path: Path, content: str) -> None:
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        tmp.write_text(content)
+        tmp.replace(path)
 
     def save_meta(self) -> None:
         tmp = self.dir / "meta.json.tmp"
@@ -70,6 +91,11 @@ class Session:
             self._audio = None
         self.meta["ended"] = time.time()
         self.save_meta()
+
+
+def display_text(seg: dict) -> str:
+    """The best text for a segment: the cleaned text when cleanup produced one, otherwise the engine's text."""
+    return seg.get("clean") or seg["text"]
 
 
 def list_sessions(data_dir: Path) -> list[dict]:

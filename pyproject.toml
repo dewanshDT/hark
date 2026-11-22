@@ -17,6 +17,7 @@ dependencies = [
 moonshine = ["moonshine-voice"]
 whisper = ["pywhispercpp"]
 whistle = ["cactus-compute"]
+cleanup = ["llama-cpp-python", "huggingface_hub"]   # [cleanup] backend = "llama"; builds llama.cpp from source where no wheel exists
 all = ["moonshine-voice", "pywhispercpp", "cactus-compute"]
 
 [project.scripts]

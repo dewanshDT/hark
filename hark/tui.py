@@ -30,6 +30,14 @@ def level_bar(db: float, width: int = 16) -> str:
     return "█" * filled + "░" * (width - filled)
 
 
+def segment_line(seg: dict, pending: bool = False) -> Text:
+    """One transcript line. While cleanup is pending the engine's text shows dim, then the cleaned text replaces it."""
+    stamp = (f"[{fmt_dur(seg['start'])}] ", "cyan")
+    if pending:
+        return Text.assemble(stamp, (seg["text"], "dim"), (" …", "dim"))
+    return Text.assemble(stamp, storage.display_text(seg))
+
+
 class Picker(ModalScreen[str | None]):
     """A list to choose from; returns the option id or None."""
 
@@ -96,8 +104,8 @@ class HistoryScreen(Screen):
             f"audio {fmt_dur(m.get('audio_s', 0))}  speech {m.get('speech_s', 0):.1f}s  chunks {m.get('chunks', 0)}  "
             f"words {m.get('words', 0)}" + (f"  RTF {rtf:.3f}" if rtf else "") + f"\n{session_dir}\n", style="dim"))
         for seg in storage.load_segments(session_dir):
-            if seg["text"]:
-                log.write(Text.assemble((f"[{fmt_dur(seg['start'])}] ", "cyan"), seg["text"]))
+            if storage.display_text(seg):
+                log.write(segment_line(seg))
 
     def action_open_dir(self) -> None:
         opt = self.query_one(OptionList)
@@ -135,6 +143,9 @@ class HarkApp(App):
         self.recorder = Recorder(cfg, self._make_source(), self._event)
         self._cpu = (time.monotonic(), sum(os.times()[:2]))
         self._cpu_pct = 0.0
+        self.cleanup_status = "loading" if self.recorder.cleaner else "off"
+        self._lines: list[Text | dict] = []  # transcript log, kept so a cleaned segment can replace its raw line
+        self._live: dict[tuple, dict] = {}   # (session id, index) -> segment, for the cleaner's updates
 
     # -- layout -----------------------------------------------------------------------------------
 
@@ -146,8 +157,7 @@ class HarkApp(App):
         yield Footer()
 
     def on_mount(self) -> None:
-        log = self.query_one("#transcript", RichLog)
-        log.write(Text("Press r to start recording. Nothing is captured until you do.", style="dim"))
+        self._say(Text("Press r to start recording. Nothing is captured until you do.", style="dim"))
         self.recorder.set_engine(self.cfg.engine)
         self.set_interval(0.25, self.refresh_panels)
         self.refresh_panels()
@@ -172,27 +182,58 @@ class HarkApp(App):
         except RuntimeError:
             pass  # app is shutting down
 
-    def _handle(self, kind: str, payload) -> None:
+    def _say(self, line: Text | dict) -> None:
+        self._lines.append(line)
+        if len(self._lines) > 1000:
+            del self._lines[:500]
+        self.query_one("#transcript", RichLog).write(self._render_line(line))
+
+    @staticmethod
+    def _render_line(line: Text | dict) -> Text:
+        return line if isinstance(line, Text) else segment_line(line, pending=line.get("cleaning", False))
+
+    def _redraw(self) -> None:
         log = self.query_one("#transcript", RichLog)
+        log.clear()
+        for line in self._lines[-500:]:
+            log.write(self._render_line(line))
+
+    def _handle(self, kind: str, payload) -> None:
+        say = self._say
         if kind == "segment":
             if payload["text"]:
-                log.write(Text.assemble((f"[{fmt_dur(payload['start'])}] ", "cyan"), payload["text"]))
+                self._live[payload["session"], payload["index"]] = payload
+                say(payload)
+        elif kind == "cleaned":
+            seg = self._live.pop((payload["session"], payload["index"]), None)
+            if seg is not None:
+                seg.update(payload, cleaning=False)
+                self._redraw()
         elif kind == "engine_loading":
             self.engine_status, self.engine_name = "loading", payload
-            log.write(Text(f"Loading {payload} (the first time, this downloads the model)…", style="dim"))
+            say(Text(f"Loading {payload} (the first time, this downloads the model)…", style="dim"))
         elif kind == "engine_ready":
             self.engine_status = "ready"
-            log.write(Text(f"{payload} ready in {self.recorder.metrics.load_s:.1f}s", style="dim green"))
+            say(Text(f"{payload} ready in {self.recorder.metrics.load_s:.1f}s", style="dim green"))
         elif kind == "engine_error":
             self.engine_status = "error"
-            log.write(Text(f"Engine error: {payload}", style="bold red"))
+            say(Text(f"Engine error: {payload}", style="bold red"))
+        elif kind == "cleanup_loading":
+            say(Text(f"Loading cleanup model {self.cfg.cleanup_model or self.cfg.cleanup_url}…", style="dim"))
+        elif kind == "cleanup_ready":
+            self.cleanup_status = "ready"
+            say(Text(f"cleanup ready in {payload:.1f}s", style="dim green"))
+        elif kind == "cleanup_error":
+            if self.cleanup_status != "ready":
+                self.cleanup_status = "error"
+            say(Text(f"Cleanup error: {payload} (raw text kept)", style="bold red"))
         elif kind == "state":
             if payload == "recording":
-                log.write(Text("● recording", style="bold red"))
+                say(Text("● recording", style="bold red"))
             elif payload == "paused":
-                log.write(Text("❚❚ paused (microphone closed)", style="yellow"))
+                say(Text("❚❚ paused (microphone closed)", style="yellow"))
         elif kind == "session_closed":
-            log.write(Text(f"■ session saved: {payload.dir}", style="dim"))
+            say(Text(f"■ session saved: {payload.dir}", style="dim"))
         self.refresh_panels()
 
     # -- rendering ----------------------------------------------------------------------------------
@@ -235,6 +276,14 @@ class HarkApp(App):
             ("cpu", f"{self._cpu_pct:.0f}%"),
             ("input level", f"{m.level_db:.0f} dB" if r.state == "recording" else "–"),
         ]
+        if r.cleaner:
+            rows += [
+                ("", ""),
+                ("cleanup", self.cleanup_status),
+                ("cleanup backlog", str(m.clean_pending)),
+                ("cleanup (last)", f"{m.last_clean_s:.2f}s"),
+                ("cleanup rejected", str(m.clean_rejected)),
+            ]
         body = Text("metrics\n", style="bold")
         for k, v in rows:
             body.append(f"{k:<16}", style="dim")
@@ -315,4 +364,4 @@ class HarkApp(App):
         self.recorder.stop(done=lambda: self.call_from_thread(self.exit))
 
     def on_unmount(self) -> None:
-        self.recorder.transcriber.shutdown()
+        self.recorder.close()

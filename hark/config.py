@@ -38,9 +38,17 @@ words = []           # e.g. ["Dewansh", "Storm", "Hark"]
 [vocabulary.replace]
 # Heard = meant, fixed in every engine's output. Case-insensitive, whole words only.
 # "Divange" = "Dewansh"
+
+[cleanup]
+# A local LLM tidies each segment after the engine: punctuation, filler words, "Tuesday, no, Wednesday",
+# misheard vocabulary words. The engine's text is always kept next to the cleaned one. Off by default.
+backend = "off"      # off | llama (in-process, pip install -e '.[cleanup]') | server (OpenAI-compatible, local only)
+model = ""           # llama: GGUF path or org/repo/file.gguf, e.g. "{cleanup_model}"
+url = ""             # server: e.g. "http://127.0.0.1:11434/v1" (Ollama) or "http://127.0.0.1:8080/v1" (llama.cpp)
 """
 
 DEFAULT_ENGINE = "moonshine-base"
+DEFAULT_CLEANUP_MODEL = "unsloth/Qwen3-4B-Instruct-2507-GGUF/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
 
 
 def config_path() -> Path:
@@ -64,6 +72,9 @@ class Config:
     keep_audio: bool = True
     words: list[str] = field(default_factory=list)
     replace: dict[str, str] = field(default_factory=dict)
+    cleanup_backend: str = "off"
+    cleanup_model: str = ""
+    cleanup_url: str = ""
     path: Path | None = None
 
 
@@ -71,7 +82,7 @@ def load(path: Path | None = None) -> Config:
     path = path or config_path()
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(DEFAULT_TOML.format(engine=DEFAULT_ENGINE))
+        path.write_text(DEFAULT_TOML.format(engine=DEFAULT_ENGINE, cleanup_model=DEFAULT_CLEANUP_MODEL))
     raw = tomllib.loads(path.read_text())
     cfg = Config(path=path)
     eng, audio, storage = raw.get("engine", {}), raw.get("audio", {}), raw.get("storage", {})
@@ -88,4 +99,10 @@ def load(path: Path | None = None) -> Config:
     vocab = raw.get("vocabulary", {})
     cfg.words = [str(w).strip() for w in vocab.get("words", []) if str(w).strip()]
     cfg.replace = {str(k): str(v) for k, v in vocab.get("replace", {}).items()}
+    clean = raw.get("cleanup", {})
+    cfg.cleanup_backend = str(clean.get("backend", cfg.cleanup_backend)).strip().lower() or "off"
+    cfg.cleanup_model = str(clean.get("model", cfg.cleanup_model)).strip()
+    cfg.cleanup_url = str(clean.get("url", cfg.cleanup_url)).strip()
+    if cfg.cleanup_backend == "llama" and not cfg.cleanup_model:
+        cfg.cleanup_model = DEFAULT_CLEANUP_MODEL
     return cfg
