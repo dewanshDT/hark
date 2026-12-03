@@ -32,18 +32,7 @@ pub enum Error {
 /// Result alias for this crate.
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// Where an engine's audio is processed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Locality {
-    /// Entirely on this machine.
-    OnDevice,
-    /// Sent to a third-party service. Reserved for future cloud providers; no engine in v1
-    /// returns it.
-    Remote {
-        /// Provider name.
-        provider: String,
-    },
-}
+pub use hark_core::Locality;
 
 /// A speech-to-text engine.
 pub trait SpeechEngine: Send {

@@ -3,6 +3,7 @@
 //! Headless transcription, the engine benchmark, model management and history search.
 
 mod bench;
+mod bench_cleanup;
 mod common;
 mod misc;
 mod transcribe;
@@ -79,8 +80,24 @@ enum Command {
         #[command(subcommand)]
         action: Option<misc::HistoryAction>,
     },
-    /// Compare clean-up language models (not built yet).
-    BenchCleanup,
+    /// Compare clean-up language models (speed, memory, accuracy on dictation samples).
+    BenchCleanup {
+        /// Model ids (default: every clean-up model in the manifest).
+        models: Vec<String>,
+        /// Threads (0 = automatic).
+        #[arg(long, default_value_t = 0)]
+        threads: u32,
+        /// Print every model output.
+        #[arg(short, long)]
+        verbose: bool,
+    },
+    #[command(hide = true)]
+    BenchCleanupChild {
+        model: String,
+        threads: u32,
+        #[arg(long)]
+        verbose: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -139,9 +156,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::History { limit, action } => {
             misc::history(&common::load_config(config.as_deref())?, limit, action)
         }
-        Command::BenchCleanup => {
-            println!("bench-cleanup: not built yet");
-            Ok(())
-        }
+        Command::BenchCleanup {
+            models,
+            threads,
+            verbose,
+        } => bench_cleanup::run(&models, threads, verbose),
+        Command::BenchCleanupChild {
+            model,
+            threads,
+            verbose,
+        } => bench_cleanup::child(&model, threads, verbose),
     }
 }

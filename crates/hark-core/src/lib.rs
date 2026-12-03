@@ -5,9 +5,11 @@
 //! unit-testable in isolation.
 
 pub mod cleanup;
+pub mod locality;
 pub mod segment;
 pub mod session;
 pub mod vad;
 pub mod vocab;
 
+pub use locality::Locality;
 pub use segment::Segment;

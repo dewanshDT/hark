@@ -8,6 +8,7 @@ publish = false
 description = "Offline speech-to-text engines for Hark, backed by sherpa-onnx."
 
 [dependencies]
+hark-core = { path = "../hark-core" }
 sherpa-onnx = "2.0.3"
 thiserror = "2"
 

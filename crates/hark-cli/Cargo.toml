@@ -14,6 +14,7 @@ path = "src/main.rs"
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 hark-audio = { version = "0.2.0", path = "../hark-audio" }
+hark-cleanup = { version = "0.2.0", path = "../hark-cleanup" }
 hark-config = { version = "0.2.0", path = "../hark-config" }
 hark-core = { version = "0.2.0", path = "../hark-core" }
 hark-engines = { version = "0.2.0", path = "../hark-engines" }
