@@ -8,6 +8,7 @@
   hark bench-cleanup       compare local LLMs for [cleanup] on dictation-style samples
   hark sessions            list saved sessions
   hark config              print the config path (it is created with defaults on first run)
+  hark setup               add new defaults to an existing config and pick the cleanup model for this machine
 """
 
 from __future__ import annotations
@@ -45,6 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     bc.add_argument("-v", "--verbose", action="store_true", help="print every model output")
     sub.add_parser("sessions", help="list saved sessions")
     sub.add_parser("config", help="print config path")
+    su = sub.add_parser("setup", help="update the config with new defaults and measure cleanup on this machine")
+    su.add_argument("--no-bench", action="store_true", help="only update the config; leave [cleanup] as it is")
+    su.add_argument("--dry-run", action="store_true", help="show the changes without writing them")
     args = p.parse_args(argv)
 
     cfg = config_mod.load(args.config)
@@ -68,6 +72,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "config":
         print(cfg.path)
         return 0
+    if args.cmd == "setup":
+        from . import setup
+        return setup.main(cfg.path, bench=not args.no_bench, dry_run=args.dry_run, threads=cfg.threads)
     if args.cmd == "sessions":
         from datetime import datetime
 

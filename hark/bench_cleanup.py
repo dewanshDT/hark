@@ -89,17 +89,25 @@ def summarize(r: dict) -> dict:
             "rejected": sum(not x["accepted"] for x in rows), "exact": sum(x["exact"] for x in rows)}
 
 
+def measure(model: str, url: str, threads: int) -> dict:
+    """run_one in a child process. Raises RuntimeError with the child's last error line."""
+    p = subprocess.run([sys.executable, "-c", "import json,sys; from hark.bench_cleanup import run_one; "
+                        "print(json.dumps(run_one(sys.argv[1], sys.argv[2], int(sys.argv[3]))))",
+                        model, url, str(threads)], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise RuntimeError(p.stderr.strip().splitlines()[-1] if p.stderr.strip() else f"exit {p.returncode}")
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
 def run(models: list[str], url: str, threads: int, json_out: str | None, verbose: bool) -> None:
     results = []
     for model in models:
         print(f"… {model}", file=sys.stderr, flush=True)
-        p = subprocess.run([sys.executable, "-c", "import json,sys; from hark.bench_cleanup import run_one; "
-                            "print(json.dumps(run_one(sys.argv[1], sys.argv[2], int(sys.argv[3]))))",
-                            model, url, str(threads)], capture_output=True, text=True)
-        if p.returncode != 0:
-            print(f"  failed: {p.stderr.strip().splitlines()[-1] if p.stderr.strip() else p.returncode}", file=sys.stderr)
+        try:
+            r = measure(model, url, threads)
+        except RuntimeError as e:
+            print(f"  failed: {e}", file=sys.stderr)
             continue
-        r = json.loads(p.stdout.strip().splitlines()[-1])
         results.append(r)
         if verbose:
             for x in r["rows"]:

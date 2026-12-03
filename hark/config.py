@@ -33,11 +33,11 @@ keep_audio = true    # save each session's audio (audio.wav) next to its transcr
 
 [vocabulary]
 # Names and jargon to expect. Engines that support it are biased toward these spellings.
-words = []           # e.g. ["Dewansh", "Storm", "Hark"]
+words = {words}
 
 [vocabulary.replace]
 # Heard = meant, fixed in every engine's output. Case-insensitive, whole words only.
-# "Divange" = "Dewansh"
+{replace}
 
 [cleanup]
 # A local LLM tidies each segment after the engine: punctuation, filler words, "Tuesday, no, Wednesday",
@@ -49,6 +49,20 @@ url = ""             # server: e.g. "http://127.0.0.1:11434/v1" (Ollama) or "htt
 
 DEFAULT_ENGINE = "moonshine-base"
 DEFAULT_CLEANUP_MODEL = "unsloth/Qwen3-4B-Instruct-2507-GGUF/Qwen3-4B-Instruct-2507-Q4_K_M.gguf"
+FAST_CLEANUP_MODEL = "unsloth/gemma-3-1b-it-GGUF/gemma-3-1b-it-Q4_K_M.gguf"
+DEFAULT_WORDS = ["Dewansh", "Storm", "Hark", "Moonshine", "Wispr Flow"]
+DEFAULT_REPLACE = {"Divange": "Dewansh", "Devansh": "Dewansh", "Mool Shah": "Moonshine"}
+
+
+def toml_str(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def default_toml() -> str:
+    return DEFAULT_TOML.format(
+        engine=DEFAULT_ENGINE, cleanup_model=DEFAULT_CLEANUP_MODEL,
+        words="[" + ", ".join(toml_str(w) for w in DEFAULT_WORDS) + "]",
+        replace="\n".join(f"{toml_str(k)} = {toml_str(v)}" for k, v in DEFAULT_REPLACE.items()))
 
 
 def config_path() -> Path:
@@ -82,7 +96,7 @@ def load(path: Path | None = None) -> Config:
     path = path or config_path()
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(DEFAULT_TOML.format(engine=DEFAULT_ENGINE, cleanup_model=DEFAULT_CLEANUP_MODEL))
+        path.write_text(default_toml())
     raw = tomllib.loads(path.read_text())
     cfg = Config(path=path)
     eng, audio, storage = raw.get("engine", {}), raw.get("audio", {}), raw.get("storage", {})

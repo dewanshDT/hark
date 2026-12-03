@@ -34,4 +34,4 @@ def test_config_reads_vocabulary(tmp_path):
 
 def test_default_config_parses(tmp_path):
     cfg = config.load(tmp_path / "new.toml")
-    assert cfg.words == [] and cfg.replace == {}
+    assert cfg.words == config.DEFAULT_WORDS and cfg.replace == config.DEFAULT_REPLACE

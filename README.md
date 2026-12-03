@@ -28,6 +28,13 @@ python3 -m venv .venv
 Linux also needs PortAudio for the mic: `sudo apt install libportaudio2` (Debian/Ubuntu). On macOS, sounddevice
 bundles it. The first time you record, macOS asks to give your terminal microphone access.
 
+Then, and again after each `git pull`:
+
+```sh
+.venv/bin/pip install -e '.[all,cleanup]'   # skip cleanup if you don't want the local LLM
+.venv/bin/hark setup                        # update your config and pick the cleanup model for this machine
+```
+
 Add `.venv/bin` to your PATH, or alias it: `alias hark=~/path/to/hark/.venv/bin/hark`.
 
 ## Use
@@ -103,7 +110,10 @@ words = ["Dewansh", "Storm"]   # names and jargon; engines that support it are b
 "Divange" = "Dewansh"
 ```
 
-An existing config file isn't rewritten when new sections are added; paste the ones you want into it.
+A new config starts with that vocabulary filled in. After a `git pull`, run `hark setup` to bring an existing config up
+to date: it appends sections you don't have yet, fills an empty `words` list, and adds default replacements for words
+you haven't mapped. Nothing you set is changed, the old file is kept as `config.toml.bak`, and `--dry-run` shows the
+changes first.
 Biasing uses whisper.cpp's initial prompt and Whistle's keywords. Moonshine tiny/base can't be biased, so only the replacements apply there.
 When a replacement changes a segment, `transcript.jsonl` keeps the engine's original text as `raw`. `hark bench` ignores the vocabulary.
 
@@ -117,6 +127,10 @@ wait for it. In the TUI the engine's text shows dim until the cleaned line repla
 ```sh
 .venv/bin/pip install -e '.[cleanup]'   # llama-cpp-python (compiles llama.cpp; on macOS it uses Metal)
 ```
+
+The easy way: `hark setup` measures Qwen3-4B on this machine and turns cleanup on with it if it cleans a segment in
+about a second (≤ 1.25 s) and leaves already-clean text alone. If not, it tries the faster gemma-3-1b on the same terms,
+and if neither passes it leaves cleanup off and prints the numbers. It doesn't touch a `server` backend or a model path you chose yourself. To set it by hand:
 
 ```toml
 [cleanup]
@@ -148,6 +162,7 @@ hark/storage.py    sessions on disk (meta.json, transcript.jsonl, transcript.txt
 hark/tui.py        Textual UI
 hark/bench.py      engine comparison
 hark/bench_cleanup.py  cleanup model comparison
+hark/setup.py      `hark setup`: config updates and cleanup model choice
 ```
 
 To add an engine, subclass `hark.engines.base.Engine` and add one line to `ENGINES` in `hark/engines/__init__.py`.
