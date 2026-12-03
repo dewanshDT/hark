@@ -1,0 +1,190 @@
+//! Where the overlay window goes on screen. Coordinates are points, origin top-left, y down.
+
+use hark_config::{CaptionAlign, CaptionCorner, CaptionPosition, Captions};
+
+/// Distance from the screen bottom to the bottom of the overlay.
+pub const BOTTOM_OFFSET: f32 = 104.0;
+/// Distance from the top of the usable screen area to the top of the overlay.
+pub const TOP_OFFSET: f32 = 40.0;
+/// Margin to the side edge and the bottom for the corner placement.
+pub const CORNER_MARGIN: f32 = 32.0;
+/// Widest the overlay gets, centred placements.
+pub const WIDE_WIDTH: f32 = 1100.0;
+/// Widest the overlay gets, corner placement.
+pub const CORNER_WIDTH: f32 = 520.0;
+
+/// A rectangle.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rect {
+    /// Left edge.
+    pub x: f32,
+    /// Top edge.
+    pub y: f32,
+    /// Width.
+    pub w: f32,
+    /// Height.
+    pub h: f32,
+}
+
+/// The screen the overlay appears on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Screen {
+    /// The whole screen.
+    pub frame: Rect,
+    /// The part not covered by the menu bar or Dock.
+    pub visible: Rect,
+}
+
+/// Where the overlay sits, derived from `[captions]`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Placement {
+    /// Widest the overlay may be.
+    pub max_width: f32,
+    /// Which text edge the content hugs.
+    pub align: CaptionAlign,
+}
+
+impl Placement {
+    /// Placement for a `[captions]` section. A corner overrides the alignment with its own side.
+    pub fn from_config(cfg: &Captions) -> Self {
+        match cfg.position {
+            CaptionPosition::Corner => Self {
+                max_width: CORNER_WIDTH,
+                align: match cfg.corner {
+                    CaptionCorner::Left => CaptionAlign::Left,
+                    CaptionCorner::Right => CaptionAlign::Right,
+                },
+            },
+            _ => Self {
+                max_width: WIDE_WIDTH,
+                align: cfg.align,
+            },
+        }
+    }
+}
+
+fn centred_column_x(area: Rect, w: f32, align: CaptionAlign) -> f32 {
+    let column = WIDE_WIDTH.min(area.w);
+    let left = area.x + (area.w - column) / 2.0;
+    match align {
+        CaptionAlign::Left => left,
+        CaptionAlign::Center => left + (column - w) / 2.0,
+        CaptionAlign::Right => left + column - w,
+    }
+}
+
+/// Top-left corner of a window of `size` (`w`, `h`) for `cfg` on `screen`. For the centred
+/// placements the window hugs its content, so left and right alignment pin it to the matching
+/// edge of the 1100 px column.
+pub fn position(screen: Screen, size: (f32, f32), cfg: &Captions) -> (f32, f32) {
+    let (w, h) = size;
+    let f = screen.frame;
+    match cfg.position {
+        CaptionPosition::Bottom => (
+            centred_column_x(f, w, cfg.align),
+            f.y + f.h - BOTTOM_OFFSET - h,
+        ),
+        CaptionPosition::Top => (
+            centred_column_x(screen.visible, w, cfg.align),
+            screen.visible.y + TOP_OFFSET,
+        ),
+        CaptionPosition::Corner => {
+            let x = match cfg.corner {
+                CaptionCorner::Left => f.x + CORNER_MARGIN,
+                CaptionCorner::Right => f.x + f.w - CORNER_MARGIN - w,
+            };
+            (x, f.y + f.h - CORNER_MARGIN - h)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(position: CaptionPosition, corner: CaptionCorner) -> Captions {
+        Captions {
+            position,
+            corner,
+            align: CaptionAlign::Center,
+            size: 20,
+            lines: 2,
+            background: 0.8,
+        }
+    }
+
+    fn screen() -> Screen {
+        Screen {
+            frame: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 1440.0,
+                h: 900.0,
+            },
+            visible: Rect {
+                x: 0.0,
+                y: 24.0,
+                w: 1440.0,
+                h: 850.0,
+            },
+        }
+    }
+
+    #[test]
+    fn bottom_is_centred_104_above_the_bottom() {
+        let p = position(
+            screen(),
+            (1000.0, 110.0),
+            &cfg(CaptionPosition::Bottom, CaptionCorner::Left),
+        );
+        assert_eq!(p, (220.0, 900.0 - 104.0 - 110.0));
+    }
+
+    #[test]
+    fn side_alignment_pins_to_the_column_edge() {
+        let mut c = cfg(CaptionPosition::Bottom, CaptionCorner::Left);
+        c.align = CaptionAlign::Left;
+        assert_eq!(position(screen(), (400.0, 100.0), &c).0, 170.0);
+        c.align = CaptionAlign::Right;
+        assert_eq!(
+            position(screen(), (400.0, 100.0), &c).0,
+            170.0 + 1100.0 - 400.0
+        );
+    }
+
+    #[test]
+    fn top_clears_the_menu_bar() {
+        let p = position(
+            screen(),
+            (600.0, 80.0),
+            &cfg(CaptionPosition::Top, CaptionCorner::Left),
+        );
+        assert_eq!(p, (420.0, 24.0 + TOP_OFFSET));
+    }
+
+    #[test]
+    fn corners_hug_their_side() {
+        let left = position(
+            screen(),
+            (400.0, 100.0),
+            &cfg(CaptionPosition::Corner, CaptionCorner::Left),
+        );
+        let right = position(
+            screen(),
+            (400.0, 100.0),
+            &cfg(CaptionPosition::Corner, CaptionCorner::Right),
+        );
+        assert_eq!(left, (32.0, 900.0 - 32.0 - 100.0));
+        assert_eq!(right, (1440.0 - 32.0 - 400.0, 900.0 - 32.0 - 100.0));
+    }
+
+    #[test]
+    fn corner_text_aligns_to_its_edge() {
+        let mut c = cfg(CaptionPosition::Corner, CaptionCorner::Right);
+        assert_eq!(Placement::from_config(&c).align, CaptionAlign::Right);
+        assert_eq!(Placement::from_config(&c).max_width, CORNER_WIDTH);
+        c.position = CaptionPosition::Bottom;
+        assert_eq!(Placement::from_config(&c).align, CaptionAlign::Center);
+        assert_eq!(Placement::from_config(&c).max_width, WIDE_WIDTH);
+    }
+}
