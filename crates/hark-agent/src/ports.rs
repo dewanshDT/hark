@@ -1,0 +1,211 @@
+//! The small traits the controller talks to, so tests can drive it with fakes.
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use hark_config::{Captions, Config};
+use hark_core::Segment;
+use hark_overlay::{OverlayAction, View};
+use hark_platform::{AppInfo, InsertOutcome, KeyMsg, Pane, Permissions};
+use hark_worker_client::{SessionParams, WorkerEvent};
+
+use crate::menu::{MenuAction, MenuModel};
+
+/// Everything the controller reacts to, delivered on one channel.
+#[derive(Debug)]
+pub enum Input {
+    /// A key event from the tap.
+    Key(KeyMsg),
+    /// A 30 ms mic frame, tagged with the session it belongs to.
+    Audio {
+        /// Session the frame was captured for.
+        session: u64,
+        /// 16 kHz mono samples.
+        samples: Vec<f32>,
+    },
+    /// The mic stream ended and every frame has been delivered.
+    MicClosed {
+        /// Session whose mic closed.
+        session: u64,
+    },
+    /// An event from worker process number `worker`.
+    Worker {
+        /// Which worker process sent it.
+        worker: u64,
+        /// What it said.
+        event: WorkerEvent,
+    },
+    /// A button or timer in the overlay.
+    Overlay(OverlayAction),
+    /// A menu bar item.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Menu(MenuAction),
+    /// The config file changed.
+    Config(Result<Box<Config>, String>),
+    /// Progress of a model download.
+    Download(Download),
+    /// Shut everything down.
+    Quit,
+}
+
+/// Progress of the speech model download.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Download {
+    /// Percent done.
+    Progress(u8),
+    /// Installed.
+    Done,
+    /// Failed, with the reason.
+    Failed(String),
+}
+
+/// Monotonic time, replaceable in tests.
+pub trait Clock {
+    /// Now.
+    fn now(&self) -> Instant;
+}
+
+/// Why the mic could not start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MicError {
+    /// No usable input device.
+    Unavailable(String),
+}
+
+/// Microphone capture. Frames arrive as [`Input::Audio`]; after [`Mic::stop`] every captured
+/// frame is delivered and then one [`Input::MicClosed`].
+pub trait Mic {
+    /// Opens the mic for `session`. `device` is empty for the system default.
+    fn start(&mut self, session: u64, device: &str) -> Result<(), MicError>;
+    /// Closes the mic; safe to call when it is not open.
+    fn stop(&mut self);
+}
+
+/// What starting (or finding) the worker process cost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Spawn {
+    /// Identifies the process in [`Input::Worker`].
+    pub id: u64,
+    /// A new process was started.
+    pub cold: bool,
+    /// Time to start and connect, in ms (0 when warm).
+    pub spawn_ms: u64,
+}
+
+/// The speech worker, as the controller sees it. Events come back as [`Input::Worker`].
+pub trait WorkerPort {
+    /// Whether a worker process is connected.
+    fn is_alive(&self) -> bool;
+    /// Starts a worker unless one is alive. `idle_exit_secs` is how long it lives idle.
+    fn ensure_running(&mut self, idle_exit_secs: u64) -> Result<Spawn, String>;
+    /// Process id of the live worker.
+    fn pid(&self) -> Option<u32>;
+    /// Begins a session.
+    fn start_session(&mut self, params: SessionParams) -> Result<(), String>;
+    /// Sends audio for the running session.
+    fn send_audio(&mut self, samples: &[f32]) -> Result<(), String>;
+    /// Says the audio is over.
+    fn end_audio(&mut self) -> Result<(), String>;
+    /// Drops the session.
+    fn cancel(&mut self);
+}
+
+/// A latency to log once the view has actually been drawn.
+#[derive(Debug, Clone, Copy)]
+pub struct Mark {
+    /// Metric name.
+    pub metric: &'static str,
+    /// Where the clock started.
+    pub since: Instant,
+}
+
+/// The caption overlay.
+pub trait OverlaySink {
+    /// Shows `view`; logs `mark` once it is drawn.
+    fn show(&mut self, view: View, mark: Option<Mark>);
+    /// Hides the overlay.
+    fn hide(&mut self);
+    /// Applies new caption settings.
+    fn set_config(&mut self, cfg: Captions);
+}
+
+/// The menu bar item.
+pub trait Tray {
+    /// Replaces the icon and menu.
+    fn update(&mut self, model: MenuModel);
+}
+
+/// The operating system: permissions, the focused app, typing and the key tap.
+pub trait Host {
+    /// The app that has focus now.
+    fn frontmost_app(&self) -> Option<AppInfo>;
+    /// Types or pastes `text` into `target`.
+    fn insert(&mut self, text: &str, target: Option<i32>) -> Result<InsertOutcome, String>;
+    /// Puts `text` on the clipboard.
+    fn copy(&mut self, text: &str) -> Result<(), String>;
+    /// Sends undo to `pid`; false when it is no longer in front.
+    fn undo(&mut self, pid: i32) -> bool;
+    /// Current permissions.
+    fn permissions(&self) -> Permissions;
+    /// Triggers the microphone prompt.
+    fn request_microphone(&mut self);
+    /// Triggers the Input Monitoring prompt.
+    fn request_input_monitoring(&mut self);
+    /// Triggers the Accessibility prompt.
+    fn request_accessibility(&mut self);
+    /// Opens a System Settings pane.
+    fn open_pane(&mut self, pane: Pane);
+    /// Whether esc is consumed while Hark's result is on screen.
+    fn set_capture_esc(&mut self, on: bool);
+    /// Makes sure the key tap runs; false when it cannot (permission missing).
+    fn ensure_hotkey(&mut self) -> bool;
+    /// Whether `Hark Settings.app` is installed beside this app.
+    fn settings_app_available(&self) -> bool;
+    /// Launches the settings app, optionally on a page.
+    fn open_settings_app(&mut self, page: Option<&str>);
+    /// Resident memory of a process (`None` means this one), in bytes.
+    fn rss_bytes(&self, pid: Option<u32>) -> Option<u64>;
+}
+
+/// One finished dictation, for history.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Record {
+    /// Start, UTC unix ms.
+    pub started_at_ms: i64,
+    /// End, UTC unix ms.
+    pub ended_at_ms: i64,
+    /// App the text was for.
+    pub app: Option<String>,
+    /// Its bundle id (logged; the store has no column for it).
+    pub bundle_id: Option<String>,
+    /// Engine used.
+    pub engine: String,
+    /// Audio length in seconds.
+    pub duration_s: f64,
+    /// Whether the text went into the app.
+    pub inserted: bool,
+    /// Segments with their clean-up time.
+    pub segments: Vec<(Segment, Option<u64>)>,
+    /// The recording, when the user keeps recordings.
+    pub audio: Option<Vec<f32>>,
+}
+
+/// Where finished dictations go.
+pub trait History {
+    /// Stores a dictation and returns its id.
+    fn record(&mut self, rec: Record) -> Option<u64>;
+    /// Marks a stored dictation as inserted.
+    fn mark_inserted(&mut self, id: u64);
+    /// Deletes entries older than `keep_days` (`-1` keeps everything).
+    fn apply_retention(&mut self, keep_days: i32);
+}
+
+/// Model files on disk.
+pub trait Models {
+    /// Where the installed speech model for `engine` lives.
+    fn speech_dir(&self, engine: &str) -> Option<PathBuf>;
+    /// The installed clean-up model named by `[cleanup] model`.
+    fn cleanup_model(&self, model: &str) -> Option<PathBuf>;
+    /// Starts downloading the speech model; progress arrives as [`Input::Download`].
+    fn start_download(&mut self, engine: &str);
+}

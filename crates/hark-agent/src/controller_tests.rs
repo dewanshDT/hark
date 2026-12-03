@@ -1,0 +1,906 @@
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use hark_config::Captions;
+use hark_core::Segment;
+use hark_overlay::OverlayAction;
+use hark_platform::{KeyEvent, Permissions};
+
+use super::*;
+use crate::menu::{Entry, MenuModel};
+use crate::ports::{Spawn, WorkerPort};
+
+#[derive(Default)]
+struct Knobs {
+    perms: Option<Permissions>,
+    alive: bool,
+    speech: bool,
+    cleanup: bool,
+    insert: Option<Result<InsertOutcome, String>>,
+    worker_id: u64,
+}
+
+#[derive(Default)]
+struct Log {
+    calls: Vec<String>,
+    shown: Vec<View>,
+    hidden: usize,
+    menus: Vec<MenuModel>,
+    records: Vec<Record>,
+    marked: Vec<u64>,
+    esc: Vec<bool>,
+    panes: Vec<Pane>,
+    captions: Vec<Captions>,
+    params: Vec<SessionParams>,
+    downloads: usize,
+}
+
+#[derive(Clone)]
+struct Env {
+    log: Rc<RefCell<Log>>,
+    knobs: Rc<RefCell<Knobs>>,
+    now: Rc<Cell<Duration>>,
+    base: Instant,
+}
+
+struct FakeClock(Env);
+impl Clock for FakeClock {
+    fn now(&self) -> Instant {
+        self.0.base + self.0.now.get()
+    }
+}
+
+struct FakeMic(Env);
+impl Mic for FakeMic {
+    fn start(&mut self, session: u64, _: &str) -> Result<(), MicError> {
+        self.0.call(format!("mic.start({session})"));
+        Ok(())
+    }
+    fn stop(&mut self) {
+        self.0.call("mic.stop".into());
+    }
+}
+
+struct FakeWorker(Env);
+impl WorkerPort for FakeWorker {
+    fn is_alive(&self) -> bool {
+        self.0.knobs.borrow().alive
+    }
+    fn ensure_running(&mut self, _: u64) -> Result<Spawn, String> {
+        let mut k = self.0.knobs.borrow_mut();
+        let cold = !k.alive;
+        if cold {
+            k.alive = true;
+            k.worker_id += 1;
+        }
+        let id = k.worker_id;
+        drop(k);
+        self.0.call(format!("worker.ensure(cold={cold})"));
+        Ok(Spawn {
+            id,
+            cold,
+            spawn_ms: 5,
+        })
+    }
+    fn pid(&self) -> Option<u32> {
+        Some(4242)
+    }
+    fn start_session(&mut self, params: SessionParams) -> Result<(), String> {
+        self.0.call("worker.start".into());
+        self.0.log.borrow_mut().params.push(params);
+        Ok(())
+    }
+    fn send_audio(&mut self, samples: &[f32]) -> Result<(), String> {
+        self.0.call(format!("worker.audio({})", samples.len()));
+        Ok(())
+    }
+    fn end_audio(&mut self) -> Result<(), String> {
+        self.0.call("worker.end".into());
+        Ok(())
+    }
+    fn cancel(&mut self) {
+        self.0.call("worker.cancel".into());
+    }
+}
+
+struct FakeHost(Env);
+impl Host for FakeHost {
+    fn frontmost_app(&self) -> Option<AppInfo> {
+        Some(AppInfo {
+            name: "Notes".into(),
+            bundle_id: Some("com.apple.Notes".into()),
+            pid: 77,
+        })
+    }
+    fn insert(&mut self, text: &str, target: Option<i32>) -> Result<InsertOutcome, String> {
+        self.0.call(format!("insert({text:?}, {target:?})"));
+        self.0
+            .knobs
+            .borrow()
+            .insert
+            .clone()
+            .unwrap_or(Ok(InsertOutcome::Pasted))
+    }
+    fn copy(&mut self, text: &str) -> Result<(), String> {
+        self.0.call(format!("copy({text:?})"));
+        Ok(())
+    }
+    fn undo(&mut self, pid: i32) -> bool {
+        self.0.call(format!("undo({pid})"));
+        true
+    }
+    fn permissions(&self) -> Permissions {
+        self.0.knobs.borrow().perms.unwrap()
+    }
+    fn request_microphone(&mut self) {
+        self.0.call("request_microphone".into());
+    }
+    fn request_input_monitoring(&mut self) {}
+    fn request_accessibility(&mut self) {}
+    fn open_pane(&mut self, pane: Pane) {
+        self.0.log.borrow_mut().panes.push(pane);
+    }
+    fn set_capture_esc(&mut self, on: bool) {
+        self.0.log.borrow_mut().esc.push(on);
+    }
+    fn ensure_hotkey(&mut self) -> bool {
+        true
+    }
+    fn settings_app_available(&self) -> bool {
+        true
+    }
+    fn open_settings_app(&mut self, page: Option<&str>) {
+        self.0.call(format!("settings_app({page:?})"));
+    }
+    fn rss_bytes(&self, pid: Option<u32>) -> Option<u64> {
+        Some(if pid.is_some() { 480 } else { 14 } * 1024 * 1024)
+    }
+}
+
+struct FakeOverlay(Env);
+impl OverlaySink for FakeOverlay {
+    fn show(&mut self, view: View, _: Option<Mark>) {
+        self.0.log.borrow_mut().shown.push(view);
+    }
+    fn hide(&mut self) {
+        self.0.log.borrow_mut().hidden += 1;
+    }
+    fn set_config(&mut self, cfg: Captions) {
+        self.0.log.borrow_mut().captions.push(cfg);
+    }
+}
+
+struct FakeTray(Env);
+impl Tray for FakeTray {
+    fn update(&mut self, model: MenuModel) {
+        self.0.log.borrow_mut().menus.push(model);
+    }
+}
+
+struct FakeHistory(Env);
+impl History for FakeHistory {
+    fn record(&mut self, rec: Record) -> Option<u64> {
+        let mut log = self.0.log.borrow_mut();
+        log.records.push(rec);
+        Some(log.records.len() as u64)
+    }
+    fn mark_inserted(&mut self, id: u64) {
+        self.0.log.borrow_mut().marked.push(id);
+    }
+    fn apply_retention(&mut self, _: i32) {}
+}
+
+struct FakeModels(Env);
+impl Models for FakeModels {
+    fn speech_dir(&self, _: &str) -> Option<PathBuf> {
+        self.0
+            .knobs
+            .borrow()
+            .speech
+            .then(|| PathBuf::from("/models/m"))
+    }
+    fn cleanup_model(&self, _: &str) -> Option<PathBuf> {
+        self.0
+            .knobs
+            .borrow()
+            .cleanup
+            .then(|| PathBuf::from("/models/c.gguf"))
+    }
+    fn start_download(&mut self, _: &str) {
+        self.0.log.borrow_mut().downloads += 1;
+    }
+}
+
+impl Env {
+    fn call(&self, s: String) {
+        self.log.borrow_mut().calls.push(s);
+    }
+    fn calls(&self) -> Vec<String> {
+        self.log.borrow().calls.clone()
+    }
+    fn last_view(&self) -> Option<View> {
+        self.log.borrow().shown.last().cloned()
+    }
+    fn advance(&self, ms: u64) {
+        self.now.set(self.now.get() + Duration::from_millis(ms));
+    }
+    fn count(&self, prefix: &str) -> usize {
+        self.calls()
+            .iter()
+            .filter(|c| c.starts_with(prefix))
+            .count()
+    }
+    fn last_menu(&self) -> MenuModel {
+        self.log.borrow().menus.last().cloned().unwrap()
+    }
+}
+
+fn granted() -> Permissions {
+    Permissions {
+        microphone: Permission::Granted,
+        input_monitoring: Permission::Granted,
+        accessibility: Permission::Granted,
+    }
+}
+
+fn setup(toml: &str) -> (Controller, Env) {
+    let env = Env {
+        log: Rc::default(),
+        knobs: Rc::new(RefCell::new(Knobs {
+            perms: Some(granted()),
+            speech: true,
+            ..Knobs::default()
+        })),
+        now: Rc::default(),
+        base: Instant::now(),
+    };
+    let cfg = Config::parse(toml).unwrap();
+    let c = Controller::new(
+        Deps {
+            clock: Box::new(FakeClock(env.clone())),
+            mic: Box::new(FakeMic(env.clone())),
+            worker: Box::new(FakeWorker(env.clone())),
+            host: Box::new(FakeHost(env.clone())),
+            overlay: Box::new(FakeOverlay(env.clone())),
+            tray: Box::new(FakeTray(env.clone())),
+            history: Box::new(FakeHistory(env.clone())),
+            models: Box::new(FakeModels(env.clone())),
+        },
+        cfg,
+    );
+    (c, env)
+}
+
+fn key(c: &mut Controller, env: &Env, event: KeyEvent) {
+    c.handle(Input::Key(KeyMsg {
+        event,
+        at: env.base + env.now.get(),
+    }));
+}
+
+fn frames(c: &mut Controller, session: u64, n: usize) {
+    for _ in 0..n {
+        c.handle(Input::Audio {
+            session,
+            samples: vec![0.0; 480],
+        });
+    }
+}
+
+fn worker(c: &mut Controller, env: &Env, event: WorkerEvent) {
+    let worker = env.knobs.borrow().worker_id;
+    c.handle(Input::Worker { worker, event });
+}
+
+fn segment(raw: &str, text: &str) -> Segment {
+    Segment::new(0.0, 1.0, raw, "moonshine-base").with_replaced(text)
+}
+
+fn listening_view(v: &Option<View>) -> (bool, String) {
+    match v {
+        Some(View::Listening {
+            warming, caption, ..
+        }) => (*warming, caption.text.clone()),
+        other => panic!("not listening: {other:?}"),
+    }
+}
+
+/// One whole cold dictation ending in an insert.
+fn dictate(c: &mut Controller, env: &Env, session: u64) {
+    key(c, env, KeyEvent::FnDown);
+    frames(c, session, 2);
+    env.advance(250);
+    c.tick();
+    worker(c, env, WorkerEvent::Ready { load_ms: 300 });
+    worker(
+        c,
+        env,
+        WorkerEvent::Partial {
+            text: "hello world".into(),
+            stable_words: 1,
+        },
+    );
+    key(c, env, KeyEvent::FnUp);
+    c.handle(Input::MicClosed { session });
+    worker(
+        c,
+        env,
+        WorkerEvent::Segment(segment("um hello world", "hello world")),
+    );
+    worker(c, env, WorkerEvent::SessionDone);
+}
+
+#[test]
+fn cold_start_buffers_audio_until_the_session_is_sent() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(
+        env.calls(),
+        ["mic.start(1)", "worker.ensure(cold=true)"],
+        "no session yet: models would load for a chord"
+    );
+    let (warming, _) = listening_view(&env.last_view());
+    assert!(warming, "getting ready until the worker says so");
+    frames(&mut c, 1, 3);
+    assert_eq!(env.count("worker.audio"), 0);
+
+    env.advance(100);
+    c.tick();
+    assert_eq!(env.count("worker.start"), 0);
+    env.advance(150);
+    c.tick();
+    assert_eq!(
+        &env.calls()[2..],
+        [
+            "worker.start",
+            "worker.audio(480)",
+            "worker.audio(480)",
+            "worker.audio(480)"
+        ]
+    );
+    frames(&mut c, 1, 1);
+    assert_eq!(
+        env.count("worker.audio"),
+        4,
+        "later frames go straight through"
+    );
+
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 400 });
+    assert!(!listening_view(&env.last_view()).0);
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Partial {
+            text: "hello wor".into(),
+            stable_words: 1,
+        },
+    );
+    assert_eq!(listening_view(&env.last_view()).1, "hello wor");
+}
+
+#[test]
+fn a_dictation_is_inserted_into_the_app_that_was_in_front() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    let calls = env.calls();
+    assert!(calls.contains(&"mic.stop".to_string()));
+    assert!(calls.contains(&"worker.end".to_string()));
+    assert!(calls.contains(&"insert(\"hello world\", Some(77))".to_string()));
+    assert_eq!(
+        env.last_view(),
+        Some(View::Inserted {
+            app: "Notes".into(),
+            raw: "um hello world".into(),
+            cleaned: "hello world".into()
+        })
+    );
+    let log = env.log.borrow();
+    assert_eq!(log.records.len(), 1);
+    let rec = &log.records[0];
+    assert!(rec.inserted);
+    assert_eq!(rec.app.as_deref(), Some("Notes"));
+    assert_eq!(rec.segments[0].0.raw, "um hello world");
+    assert!(rec.audio.is_some(), "keep recordings is on by default");
+    assert_eq!(log.params[0].engine, "moonshine-base");
+    assert_eq!(
+        log.esc.first(),
+        Some(&true),
+        "esc is captured while Hark is showing"
+    );
+}
+
+#[test]
+fn end_waits_for_the_mic_to_drain() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    frames(&mut c, 1, 1);
+    key(&mut c, &env, KeyEvent::FnUp);
+    assert_eq!(env.count("worker.end"), 0, "frames may still be in flight");
+    c.handle(Input::MicClosed { session: 1 });
+    let calls = env.calls();
+    let start = calls.iter().position(|c| c == "worker.start").unwrap();
+    let audio = calls.iter().position(|c| c == "worker.audio(480)").unwrap();
+    let end = calls.iter().position(|c| c == "worker.end").unwrap();
+    assert!(start < audio && audio < end, "{calls:?}");
+}
+
+#[test]
+fn frames_after_release_are_still_sent() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    key(&mut c, &env, KeyEvent::FnUp);
+    frames(&mut c, 1, 2);
+    c.handle(Input::MicClosed { session: 1 });
+    assert_eq!(env.count("worker.audio"), 2);
+    let calls = env.calls();
+    assert_eq!(calls.last().map(String::as_str), Some("worker.end"));
+}
+
+#[test]
+fn cleanup_text_is_what_gets_inserted() {
+    let toml = "[cleanup]\nbackend = \"llama\"\nmodel = \"c.gguf\"\n";
+    let (mut c, env) = setup(toml);
+    env.knobs.borrow_mut().cleanup = true;
+    c.handle(Input::Config(Ok(Box::new(Config::parse(toml).unwrap()))));
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    assert!(env.log.borrow().params[0].cleanup.is_some());
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 1 });
+    key(&mut c, &env, KeyEvent::FnUp);
+    c.handle(Input::MicClosed { session: 1 });
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Segment(segment("um hi", "um hi")),
+    );
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Cleaned {
+            index: 0,
+            clean: Some("Hi.".into()),
+            rejected: None,
+            clean_ms: 90,
+        },
+    );
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Segment(segment("there", "there")),
+    );
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Cleaned {
+            index: 1,
+            clean: None,
+            rejected: Some("Bad".into()),
+            clean_ms: 10,
+        },
+    );
+    worker(&mut c, &env, WorkerEvent::SessionDone);
+    assert!(
+        env.calls()
+            .contains(&"insert(\"Hi. there\", Some(77))".to_string())
+    );
+    let rec = env.log.borrow().records[0].clone();
+    assert_eq!(rec.segments[0].1, Some(90));
+    assert_eq!(rec.segments[1].0.clean_rejected.as_deref(), Some("Bad"));
+}
+
+#[test]
+fn a_quick_tap_still_starts_the_session_before_ending_it() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    frames(&mut c, 1, 2);
+    env.advance(80);
+    key(&mut c, &env, KeyEvent::FnUp);
+    c.handle(Input::MicClosed { session: 1 });
+    assert_eq!(
+        &env.calls()[2..],
+        [
+            "mic.stop",
+            "worker.start",
+            "worker.audio(480)",
+            "worker.audio(480)",
+            "worker.end"
+        ]
+    );
+}
+
+#[test]
+fn an_fn_chord_cancels_without_loading_models() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(60);
+    key(&mut c, &env, KeyEvent::FnChord);
+    env.advance(400);
+    c.tick();
+    key(&mut c, &env, KeyEvent::FnUp);
+    assert_eq!(env.count("worker.start"), 0);
+    assert!(env.calls().contains(&"mic.stop".to_string()));
+    assert!(env.log.borrow().records.is_empty());
+    assert_eq!(env.count("insert"), 0);
+    assert!(env.log.borrow().hidden >= 1, "nothing is left on screen");
+}
+
+#[test]
+fn esc_while_listening_keeps_nothing() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    frames(&mut c, 1, 2);
+    key(&mut c, &env, KeyEvent::Esc);
+    assert_eq!(env.count("worker.cancel"), 1);
+    frames(&mut c, 1, 2);
+    c.handle(Input::MicClosed { session: 1 });
+    worker(&mut c, &env, WorkerEvent::SessionDone);
+    assert_eq!(env.count("insert"), 0);
+    assert!(env.log.borrow().records.is_empty());
+    assert_eq!(
+        env.count("worker.audio"),
+        2,
+        "frames after cancel are dropped"
+    );
+    assert_eq!(env.log.borrow().esc.last(), Some(&false));
+}
+
+#[test]
+fn events_from_before_ready_belong_to_an_old_session() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Segment(segment("stale", "stale")),
+    );
+    worker(&mut c, &env, WorkerEvent::SessionDone);
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 1 });
+    key(&mut c, &env, KeyEvent::FnUp);
+    c.handle(Input::MicClosed { session: 1 });
+    worker(&mut c, &env, WorkerEvent::SessionDone);
+    assert_eq!(env.count("insert"), 0);
+    assert!(matches!(env.last_view(), Some(View::NothingHeard)));
+}
+
+#[test]
+fn nothing_heard_fades_after_two_seconds() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 1 });
+    key(&mut c, &env, KeyEvent::FnUp);
+    c.handle(Input::MicClosed { session: 1 });
+    worker(&mut c, &env, WorkerEvent::SessionDone);
+    assert_eq!(env.last_view(), Some(View::NothingHeard));
+    let hidden = env.log.borrow().hidden;
+    assert!(c.wait() <= Duration::from_secs(2));
+    env.advance(2_100);
+    c.tick();
+    assert_eq!(env.log.borrow().hidden, hidden + 1);
+}
+
+#[test]
+fn the_undo_toast_expires_without_coming_back() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    let shown = env.log.borrow().shown.len();
+    env.advance(5_100);
+    c.handle(Input::Overlay(OverlayAction::Expired));
+    c.tick();
+    assert_eq!(env.log.borrow().shown.len(), shown, "no repaint");
+    assert_eq!(c.state_kind(), StateKind::Idle);
+}
+
+#[test]
+fn undo_goes_to_the_same_app() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    c.handle(Input::Overlay(OverlayAction::Undo));
+    assert!(env.calls().contains(&"undo(77)".to_string()));
+    assert_eq!(c.state_kind(), StateKind::Idle);
+}
+
+#[test]
+fn a_denied_microphone_offers_the_settings_pane() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(Permissions {
+        microphone: Permission::Denied,
+        ..granted()
+    });
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(env.last_view(), Some(View::Notice(Notice::MicDenied)));
+    assert_eq!(env.count("mic.start"), 0);
+    c.tick();
+    assert_eq!(c.sticky, Some(Notice::MicDenied), "stays until dismissed");
+    c.handle(Input::Overlay(OverlayAction::OpenSettings));
+    assert_eq!(env.log.borrow().panes, [Pane::Microphone]);
+    assert_eq!(c.sticky, None);
+}
+
+#[test]
+fn an_undetermined_microphone_asks_and_explains() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(Permissions {
+        microphone: Permission::NotDetermined,
+        ..granted()
+    });
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(env.count("request_microphone"), 1);
+    assert_eq!(env.last_view(), Some(View::Notice(Notice::MicDenied)));
+}
+
+#[test]
+fn without_accessibility_the_text_is_copied_and_the_user_told() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(Permissions {
+        accessibility: Permission::Denied,
+        ..granted()
+    });
+    env.knobs.borrow_mut().insert = Some(Ok(InsertOutcome::Copied));
+    dictate(&mut c, &env, 1);
+    assert_eq!(
+        env.last_view(),
+        Some(View::Notice(Notice::CannotType {
+            app: "Notes".into()
+        }))
+    );
+    assert!(!env.log.borrow().records[0].inserted);
+    let hidden = env.log.borrow().hidden;
+    key(&mut c, &env, KeyEvent::Esc);
+    assert!(c.sticky.is_none());
+    assert!(env.log.borrow().hidden > hidden);
+}
+
+#[test]
+fn an_insert_error_copies_the_text_as_a_fallback() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().insert = Some(Err("boom".into()));
+    dictate(&mut c, &env, 1);
+    assert!(env.calls().contains(&"copy(\"hello world\")".to_string()));
+    assert!(matches!(
+        env.last_view(),
+        Some(View::Notice(Notice::Message { .. }))
+    ));
+}
+
+#[test]
+fn review_mode_waits_for_fn_or_esc() {
+    let (mut c, env) = setup("[behaviour]\nafter = \"review\"\n");
+    dictate(&mut c, &env, 1);
+    assert_eq!(
+        env.last_view(),
+        Some(View::Review {
+            raw: "um hello world".into(),
+            cleaned: "hello world".into()
+        })
+    );
+    assert_eq!(env.count("insert"), 0);
+    assert_eq!(env.log.borrow().records.len(), 1);
+    assert!(!env.log.borrow().records[0].inserted);
+
+    c.handle(Input::Overlay(OverlayAction::Copy));
+    assert!(env.calls().contains(&"copy(\"hello world\")".to_string()));
+
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert!(
+        env.calls()
+            .contains(&"insert(\"hello world\", Some(77))".to_string())
+    );
+    assert_eq!(env.log.borrow().marked, [1]);
+    assert_eq!(env.log.borrow().records.len(), 1, "same dictation, updated");
+}
+
+#[test]
+fn dismissing_a_review_inserts_nothing() {
+    let (mut c, env) = setup("[behaviour]\nafter = \"review\"\n");
+    dictate(&mut c, &env, 1);
+    c.handle(Input::Overlay(OverlayAction::Dismiss));
+    assert_eq!(env.count("insert"), 0);
+    assert_eq!(c.state_kind(), StateKind::Idle);
+    assert!(env.log.borrow().hidden >= 1);
+}
+
+#[test]
+fn review_insert_button_inserts() {
+    let (mut c, env) = setup("[behaviour]\nafter = \"review\"\n");
+    dictate(&mut c, &env, 1);
+    c.handle(Input::Overlay(OverlayAction::Insert));
+    assert_eq!(env.count("insert"), 1);
+}
+
+#[test]
+fn a_missing_speech_model_says_so_instead_of_failing_silently() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().speech = false;
+    env.advance(2_100);
+    c.tick();
+    assert_eq!(env.last_menu().icon, crate::menu::IconState::NeedsYou);
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert!(matches!(
+        env.last_view(),
+        Some(View::Notice(Notice::Message { .. }))
+    ));
+    assert_eq!(env.count("mic.start"), 0);
+
+    c.handle(Input::Menu(MenuAction::DownloadModel));
+    c.handle(Input::Menu(MenuAction::DownloadModel));
+    assert_eq!(env.log.borrow().downloads, 1);
+    c.handle(Input::Download(Download::Progress(40)));
+    let menu = env.last_menu();
+    let Entry::Item { label, .. } = &menu.entries[0] else {
+        panic!()
+    };
+    assert!(label.contains("40%"), "{label}");
+
+    env.knobs.borrow_mut().speech = true;
+    c.handle(Input::Download(Download::Done));
+    assert_eq!(env.last_menu().icon, crate::menu::IconState::Ready);
+}
+
+#[test]
+fn the_worker_dying_mid_session_ends_in_an_error() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 1 });
+    worker(&mut c, &env, WorkerEvent::Exited);
+    assert!(matches!(
+        env.last_view(),
+        Some(View::Notice(Notice::Message { .. }))
+    ));
+    assert!(env.calls().contains(&"mic.stop".to_string()));
+}
+
+#[test]
+fn engine_load_failures_are_fatal_but_cleanup_load_failures_are_not() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Error {
+            kind: WorkerErrorKind::ModelLoad,
+            message: "cannot load /models/c.gguf".into(),
+        },
+    );
+    assert!(matches!(c.machine.state(), State::Listening { .. }));
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Error {
+            kind: WorkerErrorKind::ModelLoad,
+            message: "could not load engine `moonshine-base`: bad".into(),
+        },
+    );
+    assert!(matches!(c.machine.state(), State::Error { .. }));
+}
+
+#[test]
+fn a_dead_worker_is_respawned_on_the_next_key_down() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    worker(&mut c, &env, WorkerEvent::Exited);
+    env.knobs.borrow_mut().alive = false;
+    env.advance(6_000);
+    c.tick();
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(env.count("worker.ensure(cold=true)"), 2);
+    assert!(listening_view(&env.last_view()).0, "warming again");
+}
+
+#[test]
+fn a_warm_worker_gets_the_session_at_once() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    env.advance(6_000);
+    c.tick();
+    let before = env.count("worker.start");
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(env.count("worker.start"), before + 1);
+    assert!(
+        !listening_view(&env.last_view()).0,
+        "no getting-ready chip when warm"
+    );
+}
+
+#[test]
+fn pause_ignores_fn_and_resume_restores_it() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::TogglePause));
+    let menu = env.last_menu();
+    let labels: Vec<_> = menu
+        .entries
+        .iter()
+        .filter_map(|e| match e {
+            Entry::Item { label, .. } => Some(label.as_str()),
+            Entry::Separator => None,
+        })
+        .collect();
+    assert_eq!(labels[0], "Hark is paused");
+    assert!(labels.contains(&"Resume Hark"));
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(env.count("mic.start"), 0);
+    c.handle(Input::Menu(MenuAction::TogglePause));
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(env.count("mic.start"), 1);
+}
+
+#[test]
+fn config_changes_apply_live() {
+    let (mut c, env) = setup("");
+    let cfg = Config::parse("[captions]\nsize = 32\n[shortcut]\nmode = \"toggle\"\n").unwrap();
+    c.handle(Input::Config(Ok(Box::new(cfg))));
+    assert_eq!(env.log.borrow().captions[0].size, 32);
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert!(matches!(
+        env.last_view(),
+        Some(View::Listening { toggle: true, .. })
+    ));
+    c.handle(Input::Config(Err("bad".into())));
+    assert!(c.config_error);
+}
+
+#[test]
+fn the_menu_reports_memory_and_a_warm_worker() {
+    let (mut c, env) = setup("");
+    let first = env.log.borrow().menus[0].clone();
+    let Entry::Item { label, .. } = &first.entries[1] else {
+        panic!()
+    };
+    assert_eq!(label, "Using 14 MB \u{b7} models load when you talk");
+    dictate(&mut c, &env, 1);
+    env.advance(2_100);
+    c.tick();
+    let menu = env.last_menu();
+    let Entry::Item { label, .. } = &menu.entries[1] else {
+        panic!()
+    };
+    assert_eq!(label, "Using 14 MB \u{b7} 480 MB while talking");
+}
+
+#[test]
+fn quitting_stops_the_mic_and_the_worker() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    assert!(!c.handle(Input::Menu(MenuAction::Quit)));
+    assert!(env.calls().contains(&"worker.cancel".to_string()));
+    assert!(env.calls().contains(&"mic.stop".to_string()));
+}
+
+#[test]
+fn wait_never_exceeds_the_poll_interval_and_ticks_the_elapsed_clock() {
+    let (mut c, env) = setup("");
+    assert!(c.wait() <= POLL_EVERY);
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(300);
+    c.tick();
+    assert!(c.wait() <= Duration::from_secs(1));
+    env.advance(1_000);
+    c.tick();
+    let Some(View::Listening { elapsed, .. }) = env.last_view() else {
+        panic!()
+    };
+    assert_eq!(elapsed, Duration::from_secs(1));
+}
+
+#[test]
+fn history_can_be_turned_off() {
+    let (mut c, env) = setup("[history]\nkeep_days = 0\n");
+    dictate(&mut c, &env, 1);
+    assert_eq!(env.count("insert"), 1);
+    assert!(env.log.borrow().records.is_empty());
+}
