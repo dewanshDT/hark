@@ -431,6 +431,73 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'Caption band',
+    'CaptionBand',
+    'White Inter 500 on a band cloned per line. The newest two words stay dim until settled; older lines roll away.',
+    (_) => const CaptionBand(
+      text:
+          'so the Mac pass has time to finish. Can you ping Dewansh about the release and the notes from today?',
+      size: 16,
+    ),
+    onStage: true,
+  ),
+  GalleryEntry(
+    'Caption preview',
+    'CaptionStage',
+    'The Captions page preview: placement, alignment, size, lines and background update live.',
+    (_) => const CaptionStage(
+      text: 'Can you ping Dewansh about the release?',
+      size: 16,
+      height: 200,
+    ),
+  ),
+  GalleryEntry(
+    'Before and after',
+    'BeforeAfter',
+    'Shown with clean-up so the benefit is concrete. What you said is always kept.',
+    (_) => const BeforeAfter(
+      said: "um so let's meet on tuesday no wait wednesday at three",
+      wrote: "Let's meet on Wednesday at three.",
+    ),
+  ),
+  GalleryEntry(
+    'Choice',
+    'ChoiceCard',
+    'One of a few exclusive choices with an explanation. Recommended is a badge, never a default you cannot change.',
+    (_) => _state<bool>(
+      true,
+      (v, set) => Column(
+        spacing: 8,
+        children: [
+          ChoiceCard(
+            title: 'Hold fn',
+            badge: 'Recommended',
+            description: 'Hold while you talk, let go to finish.',
+            selected: v,
+            onSelect: () => set(true),
+          ),
+          ChoiceCard(
+            title: 'Tap fn to start and stop',
+            description: 'Tap once to start, tap again to finish.',
+            selected: !v,
+            onSelect: () => set(false),
+          ),
+        ],
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'Inline confirm',
+    'InlineConfirm',
+    'Destructive actions ask in place, with plain buttons. Never red.',
+    (_) => InlineConfirm(
+      label: 'Clear all history…',
+      question: 'Delete all 1,287 dictations?',
+      confirmLabel: 'Delete them',
+      onConfirm: () {},
+    ),
+  ),
+  GalleryEntry(
     'Steps',
     'StepDots',
     "Done steps turn green, so you can see how far you've come.",

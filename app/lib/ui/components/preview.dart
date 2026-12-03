@@ -1,0 +1,303 @@
+import 'package:flutter/material.dart';
+
+import '../tokens.dart';
+
+enum CaptionAnchor { bottom, top, corner }
+
+TextStyle captionTextStyle(double size) => TextStyle(
+  fontFamily: HarkType.family,
+  fontSize: size,
+  fontWeight: FontWeight.w500,
+  height: 1.5,
+  color: HarkColors.captionText,
+);
+
+/// Greedy word wrap that measures with the caption font, so the band hugs
+/// each line the way the overlay does.
+List<List<String>> wrapCaptionWords(
+  List<String> words,
+  TextStyle style,
+  double maxWidth,
+) {
+  final lines = <List<String>>[];
+  var current = <String>[];
+  double measure(String s) {
+    final p = TextPainter(
+      text: TextSpan(text: s, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
+
+  for (final word in words) {
+    final tentative = [...current, word];
+    if (current.isNotEmpty && measure(tentative.join(' ')) > maxWidth) {
+      lines.add(current);
+      current = [word];
+    } else {
+      current = tentative;
+    }
+  }
+  if (current.isNotEmpty) lines.add(current);
+  return lines;
+}
+
+/// The caption band from the spec: white Inter 500 on a band cloned per line,
+/// the newest words dim until settled, older lines rolled away.
+class CaptionBand extends StatelessWidget {
+  const CaptionBand({
+    super.key,
+    required this.text,
+    this.size = 20,
+    this.lines = 2,
+    this.background = 0.8,
+    this.textAlign = TextAlign.center,
+    this.settling = 2,
+  });
+
+  final String text;
+  final int size;
+  final int lines;
+
+  /// Band opacity, 0.4 to 1.
+  final double background;
+  final TextAlign textAlign;
+
+  /// How many of the newest words show dim.
+  final int settling;
+
+  static const padH = 12.0;
+  static const padV = 3.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = captionTextStyle(size.toDouble());
+    final words = text
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wrapped = wrapCaptionWords(words, style, box.maxWidth - 2 * padH);
+        final first = (wrapped.length - lines).clamp(0, wrapped.length);
+        var offset = wrapped.take(first).fold<int>(0, (a, l) => a + l.length);
+        final bands = <Widget>[];
+        for (final line in wrapped.skip(first)) {
+          final start = offset;
+          offset += line.length;
+          bands.add(_band(line, start, words.length, style));
+        }
+        final cross = switch (textAlign) {
+          TextAlign.left || TextAlign.start => CrossAxisAlignment.start,
+          TextAlign.right || TextAlign.end => CrossAxisAlignment.end,
+          _ => CrossAxisAlignment.center,
+        };
+        return Semantics(
+          label: 'Caption: $text',
+          excludeSemantics: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: cross,
+            children: bands,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _band(List<String> line, int start, int total, TextStyle style) {
+    final dim = style.copyWith(
+      color: HarkColors.captionText.withValues(alpha: 0.55),
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: padH, vertical: padV),
+      decoration: BoxDecoration(
+        color: HarkColors.captionBandSolid.withValues(alpha: background),
+        borderRadius: BorderRadius.circular(HarkRadius.caption),
+      ),
+      child: Text.rich(
+        TextSpan(
+          style: style,
+          children: [
+            for (var i = 0; i < line.length; i++)
+              TextSpan(
+                text: i == 0 ? line[i] : ' ${line[i]}',
+                style: start + i >= total - settling ? dim : null,
+              ),
+          ],
+        ),
+        maxLines: 1,
+        softWrap: false,
+        textScaler: TextScaler.noScaling,
+      ),
+    );
+  }
+}
+
+/// A miniature desktop with the caption band placed as the settings say.
+class CaptionStage extends StatelessWidget {
+  const CaptionStage({
+    super.key,
+    required this.text,
+    this.placement = CaptionAnchor.bottom,
+    this.cornerRight = false,
+    this.textAlign = TextAlign.center,
+    this.size = 20,
+    this.lines = 2,
+    this.background = 0.8,
+    this.height = 270,
+  });
+
+  final String text;
+  final CaptionAnchor placement;
+  final bool cornerRight;
+  final TextAlign textAlign;
+  final int size;
+  final int lines;
+  final double background;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HarkColors.of(context);
+    return Semantics(
+      label: 'Caption preview',
+      child: Container(
+        height: height,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: c.stage,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: c.line),
+        ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final corner = placement == CaptionAnchor.corner;
+            final width = box.maxWidth * (corner ? 0.48 : 0.88);
+            final band = SizedBox(
+              width: width,
+              child: CaptionBand(
+                text: text,
+                size: size,
+                lines: lines,
+                background: background,
+                textAlign: corner
+                    ? (cornerRight ? TextAlign.right : TextAlign.left)
+                    : textAlign,
+              ),
+            );
+            return Stack(
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: 12,
+                  child: const ColoredBox(color: Color(0xE614161A)),
+                ),
+                Positioned(
+                  top: 34,
+                  left: box.maxWidth * 0.16,
+                  right: box.maxWidth * 0.16,
+                  height: 150,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF4F4F2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 6,
+                  left: box.maxWidth / 2 - 100,
+                  width: 200,
+                  height: 24,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0x24FFFFFF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+                switch (placement) {
+                  CaptionAnchor.top => Positioned(
+                    top: 20,
+                    left: 0,
+                    right: 0,
+                    child: Center(child: band),
+                  ),
+                  CaptionAnchor.bottom => Positioned(
+                    bottom: 36,
+                    left: 0,
+                    right: 0,
+                    child: Center(child: band),
+                  ),
+                  CaptionAnchor.corner => Positioned(
+                    bottom: 36,
+                    left: cornerRight ? null : 16,
+                    right: cornerRight ? 16 : null,
+                    child: band,
+                  ),
+                },
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// What you said next to what Hark writes, for the clean-up examples.
+class BeforeAfter extends StatelessWidget {
+  const BeforeAfter({super.key, required this.said, required this.wrote});
+
+  final String said;
+  final String wrote;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HarkColors.of(context);
+    Widget row(String label, String text, TextStyle style) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(label, style: HarkType.small.copyWith(color: c.muted)),
+        ),
+        Expanded(child: Text(text, style: style)),
+      ],
+    );
+    return Semantics(
+      container: true,
+      label: 'You said: $said. Hark writes: $wrote',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: c.raised,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: c.line),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            row('You said', said, HarkType.body.copyWith(color: c.muted)),
+            const SizedBox(height: 8),
+            row(
+              'Hark writes',
+              wrote,
+              HarkType.body.copyWith(
+                color: c.text,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -1,9 +1,11 @@
 export 'components/buttons.dart';
 export 'components/caption.dart';
+export 'components/choice.dart';
 export 'components/inputs.dart';
 export 'components/keycap.dart';
 export 'components/model.dart';
 export 'components/pressable.dart';
+export 'components/preview.dart';
 export 'components/rows.dart';
 export 'components/shell.dart';
 export 'icons.dart';
