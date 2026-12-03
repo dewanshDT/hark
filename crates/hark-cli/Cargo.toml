@@ -1,0 +1,13 @@
+[package]
+name = "hark-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "hark-rs"
+path = "src/main.rs"
+
+[dependencies]

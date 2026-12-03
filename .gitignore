@@ -5,3 +5,5 @@ __pycache__/
 /models/
 *.egg-info/
 /testdata/
+/target/
+**/target/
