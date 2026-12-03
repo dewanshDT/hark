@@ -3,16 +3,29 @@ import 'package:go_router/go_router.dart';
 
 import '../screens/history_screen.dart';
 import '../screens/settings_screens.dart';
-import '../screens/welcome_frame.dart';
+import '../screens/first_run/steps.dart';
+import '../data/repositories.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/providers.dart';
 import '../ui/tokens.dart';
 import 'sections.dart';
 import 'settings_shell.dart';
 
-GoRouter buildRouter({String? initialLocation}) {
+/// Opens on the first-run step you left off at until first run is finished,
+/// otherwise on General.
+GoRouter buildRouter({String? initialLocation, ConfigRepository? config}) {
   return GoRouter(
-    initialLocation: initialLocation ?? SettingsSection.general.path,
+    initialLocation: initialLocation ?? '/',
     routes: [
-      GoRoute(path: '/', redirect: (_, _) => SettingsSection.general.path),
+      GoRoute(
+        path: '/',
+        redirect: (_, _) async {
+          final s = await config?.get();
+          if (s == null || s.firstRunDone) return SettingsSection.general.path;
+          final step = s.firstRunStep.clamp(0, WelcomeStep.values.length - 1);
+          return WelcomeStep.values[step].path;
+        },
+      ),
       GoRoute(path: '/welcome', redirect: (_, _) => WelcomeStep.welcome.path),
       GoRoute(
         path: '/welcome/:step',
@@ -20,7 +33,7 @@ GoRouter buildRouter({String? initialLocation}) {
             WelcomeStep.fromSlug(state.pathParameters['step']!) == null
             ? WelcomeStep.welcome.path
             : null,
-        builder: (_, state) => WelcomeFrame(
+        builder: (_, state) => FirstRunStep(
           step: WelcomeStep.fromSlug(state.pathParameters['step']!)!,
         ),
       ),
@@ -54,19 +67,20 @@ GoRouter buildRouter({String? initialLocation}) {
   );
 }
 
-class HarkApp extends StatefulWidget {
+class HarkApp extends ConsumerStatefulWidget {
   const HarkApp({super.key, this.initialLocation, this.themeMode});
 
   final String? initialLocation;
   final ThemeMode? themeMode;
 
   @override
-  State<HarkApp> createState() => _HarkAppState();
+  ConsumerState<HarkApp> createState() => _HarkAppState();
 }
 
-class _HarkAppState extends State<HarkApp> {
+class _HarkAppState extends ConsumerState<HarkApp> {
   late final GoRouter _router = buildRouter(
     initialLocation: widget.initialLocation,
+    config: ref.read(configRepositoryProvider),
   );
 
   @override

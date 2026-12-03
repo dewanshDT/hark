@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../ui/ui.dart';
+import '../section_page.dart';
+
+const captionSample =
+    'so the Mac pass has time to finish. Can you ping Dewansh about the release and the notes from today?';
+
+CaptionAnchor anchorOf(CaptionPlacement p) => switch (p) {
+  CaptionPlacement.bottom => CaptionAnchor.bottom,
+  CaptionPlacement.top => CaptionAnchor.top,
+  CaptionPlacement.corner => CaptionAnchor.corner,
+};
+
+TextAlign textAlignOf(TextAlignment a) => switch (a) {
+  TextAlignment.left => TextAlign.left,
+  TextAlignment.center => TextAlign.center,
+  TextAlignment.right => TextAlign.right,
+};
+
+class CaptionsSection extends ConsumerWidget {
+  const CaptionsSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider).value;
+    if (s == null) return const SizedBox.shrink();
+    final ctl = ref.read(settingsProvider.notifier);
+    final corner = s.placement == CaptionPlacement.corner;
+    return SectionPage(
+      title: 'Captions',
+      subtitle:
+          'How your words look while you talk. The preview updates as you change things.',
+      children: [
+        CaptionStage(
+          text: captionSample,
+          placement: anchorOf(s.placement),
+          cornerRight: s.cornerSide == Side.right,
+          textAlign: textAlignOf(s.alignment),
+          size: s.captionSize,
+          lines: s.captionLines,
+          background: s.captionBackground,
+        ),
+        SettingGroup(
+          children: [
+            SettingRow(
+              title: 'Position',
+              trailing: Segmented<CaptionPlacement>(
+                semanticLabel: 'Position',
+                value: s.placement,
+                options: const [
+                  SegmentOption(CaptionPlacement.bottom, 'Bottom'),
+                  SegmentOption(CaptionPlacement.top, 'Top'),
+                  SegmentOption(CaptionPlacement.corner, 'Corner'),
+                ],
+                onChanged: (v) => ctl.change((s) => s.copyWith(placement: v)),
+              ),
+            ),
+            if (corner)
+              SettingRow(
+                title: 'Corner',
+                trailing: Segmented<Side>(
+                  semanticLabel: 'Corner',
+                  value: s.cornerSide,
+                  options: const [
+                    SegmentOption(Side.left, 'Left'),
+                    SegmentOption(Side.right, 'Right'),
+                  ],
+                  onChanged: (v) =>
+                      ctl.change((s) => s.copyWith(cornerSide: v)),
+                ),
+              )
+            else
+              SettingRow(
+                title: 'Text alignment',
+                trailing: Segmented<TextAlignment>(
+                  semanticLabel: 'Text alignment',
+                  value: s.alignment,
+                  options: const [
+                    SegmentOption(TextAlignment.left, 'Left'),
+                    SegmentOption(TextAlignment.center, 'Centre'),
+                    SegmentOption(TextAlignment.right, 'Right'),
+                  ],
+                  onChanged: (v) => ctl.change((s) => s.copyWith(alignment: v)),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: HarkSlider(
+                label: 'Text size',
+                value: s.captionSize.toDouble(),
+                min: 14,
+                max: 40,
+                divisions: 26,
+                valueText: '${s.captionSize} px',
+                onChanged: (v) =>
+                    ctl.change((s) => s.copyWith(captionSize: v.round())),
+              ),
+            ),
+            SettingRow(
+              title: 'Lines on screen',
+              description: 'Older lines scroll away as you keep talking.',
+              trailing: Segmented<int>(
+                semanticLabel: 'Lines on screen',
+                value: s.captionLines,
+                options: const [
+                  SegmentOption(1, '1'),
+                  SegmentOption(2, '2'),
+                  SegmentOption(3, '3'),
+                  SegmentOption(4, '4'),
+                ],
+                onChanged: (v) =>
+                    ctl.change((s) => s.copyWith(captionLines: v)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: HarkSlider(
+                label: 'Background',
+                value: (s.captionBackground * 100).roundToDouble(),
+                min: 40,
+                max: 100,
+                divisions: 12,
+                valueText: '${(s.captionBackground * 100).round()}%',
+                onChanged: (v) => ctl.change(
+                  (s) => s.copyWith(captionBackground: v.round() / 100),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,144 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../ui/ui.dart';
+import '../cleanup_check.dart';
+import '../section_page.dart';
+
+const cleanupExample = (
+  said: "um so let's meet on tuesday no wait wednesday at three",
+  wrote: "Let's meet on Wednesday at three.",
+);
+
+/// The Speech model and Clean-up sections: one list of [ModelTile]s each.
+class ModelSection extends ConsumerStatefulWidget {
+  const ModelSection({super.key, required this.kind});
+
+  final ModelKind kind;
+
+  @override
+  ConsumerState<ModelSection> createState() => _ModelSectionState();
+}
+
+class _ModelSectionState extends ConsumerState<ModelSection> {
+  final Map<String, double> _progress = {};
+  bool _measuring = false;
+
+  ModelKind get kind => widget.kind;
+
+  Future<void> _measureAll(List<ModelInfo> models) async {
+    final repo = ref.read(modelsRepositoryProvider);
+    setState(() => _measuring = true);
+    for (final m in models.where((m) => m.status == ModelStatus.ready)) {
+      await repo.measure(m.id);
+      ref.invalidate(modelsProvider(kind));
+    }
+    if (mounted) setState(() => _measuring = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(downloadProgressProvider, (_, next) {
+      final p = next.value;
+      if (p == null) return;
+      setState(
+        () => p.done
+            ? _progress.remove(p.modelId)
+            : _progress[p.modelId] = p.fraction,
+      );
+      ref.invalidate(modelsProvider(kind));
+    });
+    final models = ref.watch(modelsProvider(kind)).value ?? const [];
+    final s = ref.watch(settingsProvider).value;
+    final ctl = ref.read(settingsProvider.notifier);
+    final repo = ref.read(modelsRepositoryProvider);
+    final speech = kind == ModelKind.speech;
+    final selected = speech ? s?.speechModelId : s?.cleanupModelId;
+    final showTiles = speech || (s?.cleanupEnabled ?? false);
+    final measurable = models.any((m) => m.status == ModelStatus.ready);
+
+    return SectionPage(
+      title: speech ? 'Speech model' : 'Clean-up',
+      subtitle: speech
+          ? 'The model that turns your voice into words. It loads when you start talking and unloads after you stop.'
+          : 'A small language model on this Mac tidies your words before they are inserted. What you actually said is always kept.',
+      children: [
+        if (speech && measurable)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: HarkButton(
+              label: _measuring ? 'Measuring…' : 'Measure on this Mac',
+              onPressed: _measuring ? null : () => _measureAll(models),
+            ),
+          ),
+        if (!speech && s != null) ...[
+          SettingGroup(
+            children: [
+              SettingRow(
+                title: 'Clean up my text',
+                description: s.cleanupEnabled
+                    ? 'Removes "um"s, fixes punctuation and applies corrections as you go.'
+                    : 'Off. Your words are inserted as the speech model heard them.',
+                trailing: HarkSwitch(
+                  semanticLabel: 'Clean up text',
+                  value: s.cleanupEnabled,
+                  onChanged: (v) =>
+                      ctl.change((s) => s.copyWith(cleanupEnabled: v)),
+                ),
+              ),
+            ],
+          ),
+          const CleanupCheckPanel(),
+          BeforeAfter(said: cleanupExample.said, wrote: cleanupExample.wrote),
+        ],
+        if (showTiles)
+          Column(
+            children: [
+              for (final m in models)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ModelTile(
+                    name: m.name,
+                    description: m.description,
+                    accuracy: m.accuracy,
+                    speed: m.speed,
+                    recommended: m.recommended,
+                    selected: m.id == selected,
+                    progress: _progress[m.id] ?? 0,
+                    state: switch (m.status) {
+                      ModelStatus.ready => ModelTileState.ready,
+                      ModelStatus.downloading => ModelTileState.downloading,
+                      ModelStatus.notDownloaded => ModelTileState.notDownloaded,
+                    },
+                    onSelect: () => ctl.change(
+                      (s) => speech
+                          ? s.copyWith(speechModelId: m.id)
+                          : s.copyWith(cleanupModelId: m.id),
+                    ),
+                    onDownload: () async {
+                      await repo.download(m.id);
+                      ref.invalidate(modelsProvider(kind));
+                    },
+                    onCancel: () async {
+                      await repo.cancelDownload(m.id);
+                      ref.invalidate(modelsProvider(kind));
+                    },
+                    onMeasure: () async {
+                      await repo.measure(m.id);
+                      ref.invalidate(modelsProvider(kind));
+                    },
+                  ),
+                ),
+            ],
+          ),
+        if (speech)
+          Text(
+            'Accuracy is the share of words right on a standard English test set (LibriSpeech), so models compare fairly. Your voice and mic will differ. Speed is how much faster than you talk, measured on this Mac.',
+            style: HarkType.small.copyWith(color: HarkColors.of(context).muted),
+          ),
+      ],
+    );
+  }
+}

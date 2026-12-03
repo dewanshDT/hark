@@ -36,6 +36,9 @@ abstract interface class ModelsRepository {
 
   /// Runs the speed benchmark on this device and returns the updated model.
   Future<ModelInfo> measure(String id);
+
+  /// Times a clean-up model on this device against the D24 thresholds.
+  Future<CleanupCheck> checkCleanup(String id);
 }
 
 abstract interface class AgentRepository {
@@ -45,4 +48,8 @@ abstract interface class AgentRepository {
   Future<void> requestPermission(HarkPermission permission);
   Future<void> openSettingsPane(HarkPermission permission);
   Future<MemoryFigures> memory();
+  Future<StorageFigures> storage();
+
+  /// Opens the system keyboard settings, to free fn from the emoji picker.
+  Future<void> openKeyboardSettings();
 }
