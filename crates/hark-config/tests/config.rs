@@ -1,0 +1,166 @@
+use hark_config::{
+    CaptionAlign, CaptionCorner, CaptionPosition, CleanupBackend, Config, ConfigError, MemoryLoad,
+};
+use hark_core::session::{AfterMode, ShortcutMode};
+
+fn invalid_key(text: &str) -> String {
+    match Config::parse(text) {
+        Err(ConfigError::Invalid { key, .. }) => key,
+        other => panic!("expected Invalid, got {other:?}"),
+    }
+}
+
+#[test]
+fn defaults_match_the_brief() {
+    let c = Config::default();
+    assert_eq!(c.engine.name, "moonshine-base");
+    assert_eq!(
+        (c.shortcut.key.as_str(), c.shortcut.mode),
+        ("fn", ShortcutMode::Hold)
+    );
+    assert_eq!(
+        (c.behaviour.after, c.behaviour.undo_seconds),
+        (AfterMode::Insert, 5)
+    );
+    assert_eq!(c.captions.position, CaptionPosition::Bottom);
+    assert_eq!(
+        (c.captions.corner, c.captions.align),
+        (CaptionCorner::Left, CaptionAlign::Center)
+    );
+    assert_eq!(
+        (c.captions.size, c.captions.lines, c.captions.background),
+        (20, 2, 0.8)
+    );
+    assert_eq!(
+        (c.memory.load, c.memory.unload_after_s),
+        (MemoryLoad::OnTalk, 120)
+    );
+    assert_eq!((c.history.keep_days, c.history.keep_audio), (30, true));
+    assert_eq!(c.cleanup.backend, CleanupBackend::Off);
+    assert_eq!(
+        c.vocabulary.words,
+        ["Dewansh", "Storm", "Hark", "Moonshine", "Wispr Flow"]
+    );
+    assert_eq!(c.vocabulary.replace.len(), 3);
+    assert_eq!(c.vad, hark_core::vad::VadConfig::default());
+}
+
+#[test]
+fn empty_text_is_all_defaults_except_vocabulary() {
+    let c = Config::parse("").unwrap();
+    assert_eq!(c.engine.name, "moonshine-base");
+    assert!(c.vocabulary.words.is_empty());
+}
+
+#[test]
+fn reads_vocabulary_like_python() {
+    let c = Config::parse("[vocabulary]\nwords = [\"Dewansh\", \" \", \"Hark\"]\n[vocabulary.replace]\n\"Divange\" = \"Dewansh\"\n").unwrap();
+    assert_eq!(c.vocabulary.words, ["Dewansh", "Hark"]);
+    assert_eq!(
+        c.vocabulary.replace,
+        [("Divange".to_owned(), "Dewansh".to_owned())]
+    );
+    assert_eq!(c.replacer().apply("hi divange"), "hi Dewansh");
+}
+
+#[test]
+fn llama_backend_without_model_gets_the_default_model() {
+    let c = Config::parse("[cleanup]\nbackend = \"llama\"\n").unwrap();
+    assert_eq!(c.cleanup.model, hark_config::DEFAULT_CLEANUP_MODEL);
+    assert!(c.session_config().cleanup);
+}
+
+#[test]
+fn integers_are_accepted_for_vad_floats_and_device() {
+    let c = Config::parse("[vad]\nthreshold_db = 12\n[audio]\ndevice = 2\n").unwrap();
+    assert_eq!(c.vad.threshold_db, 12.0);
+    assert_eq!(c.audio.device, "2");
+}
+
+#[test]
+fn errors_name_the_key() {
+    assert_eq!(
+        invalid_key("[shortcut]\nmode = \"press\"\n"),
+        "shortcut.mode"
+    );
+    assert_eq!(invalid_key("[captions]\nsize = 2\n"), "captions.size");
+    assert_eq!(
+        invalid_key("[captions]\nbackground = 1.5\n"),
+        "captions.background"
+    );
+    assert_eq!(
+        invalid_key("[captions]\nposition = \"middle\"\n"),
+        "captions.position"
+    );
+    assert_eq!(
+        invalid_key("[history]\nkeep_days = -5\n"),
+        "history.keep_days"
+    );
+    assert_eq!(invalid_key("[memory]\nload = 3\n"), "memory.load");
+    assert_eq!(invalid_key("[engine]\nname = \"\"\n"), "engine.name");
+    assert_eq!(
+        invalid_key("[vad]\nsilence_ms = \"long\"\n"),
+        "vad.silence_ms"
+    );
+    assert_eq!(
+        invalid_key("[cleanup]\nbackend = \"cloud\"\n"),
+        "cleanup.backend"
+    );
+    assert_eq!(invalid_key("engine = 3\n"), "engine");
+    assert_eq!(
+        invalid_key("[vocabulary]\nwords = \"x\"\n"),
+        "vocabulary.words"
+    );
+}
+
+#[test]
+fn keep_days_special_values_are_valid() {
+    assert_eq!(
+        Config::parse("[history]\nkeep_days = 0\n")
+            .unwrap()
+            .history
+            .keep_days,
+        0
+    );
+    assert_eq!(
+        Config::parse("[history]\nkeep_days = -1\n")
+            .unwrap()
+            .history
+            .keep_days,
+        -1
+    );
+}
+
+#[test]
+fn parse_error_is_reported() {
+    assert!(matches!(
+        Config::parse("[engine"),
+        Err(ConfigError::Parse(_))
+    ));
+}
+
+#[test]
+fn load_or_create_writes_the_default_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nested/config.toml");
+    let c = Config::load_or_create(&path).unwrap();
+    assert_eq!(c, Config::default());
+    std::fs::write(&path, "[engine]\nname = \"whistle\"\n").unwrap();
+    assert_eq!(
+        Config::load_or_create(&path).unwrap().engine.name,
+        "whistle"
+    );
+}
+
+#[test]
+fn session_config_follows_behaviour() {
+    let c = Config::parse(
+        "[behaviour]\nafter = \"review\"\nundo_seconds = 8\n[shortcut]\nmode = \"toggle\"\n",
+    )
+    .unwrap();
+    let s = c.session_config();
+    assert_eq!(
+        (s.after, s.shortcut, s.undo_window.as_secs()),
+        (AfterMode::Review, ShortcutMode::Toggle, 8)
+    );
+}
