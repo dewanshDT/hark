@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../ui/ui.dart';
+import '../section_page.dart';
+
+class GeneralSection extends ConsumerWidget {
+  const GeneralSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider).value;
+    if (s == null) return const SizedBox.shrink();
+    final ctl = ref.read(settingsProvider.notifier);
+    return SectionPage(
+      title: 'General',
+      subtitle: 'How you start and finish dictating.',
+      children: [
+        SettingGroup(
+          children: [
+            SettingRow(
+              title: 'Shortcut',
+              description: 'Works in every app.',
+              trailing: ShortcutField(
+                keys: s.shortcut,
+                prefix: s.startMode == StartMode.hold ? 'Hold' : 'Tap',
+                onChange: () {},
+              ),
+            ),
+            SettingRow(
+              title: 'Start and stop',
+              trailing: Segmented<StartMode>(
+                semanticLabel: 'Start and stop',
+                value: s.startMode,
+                options: const [
+                  SegmentOption(StartMode.hold, 'Hold to talk'),
+                  SegmentOption(StartMode.toggle, 'Press to toggle'),
+                ],
+                onChanged: (v) => ctl.change((s) => s.copyWith(startMode: v)),
+              ),
+            ),
+            SettingRow(
+              title: 'When you finish',
+              trailing: Segmented<InsertMode>(
+                semanticLabel: 'When you finish',
+                value: s.insertMode,
+                options: const [
+                  SegmentOption(InsertMode.auto, 'Insert right away'),
+                  SegmentOption(InsertMode.review, 'Let me review'),
+                ],
+                onChanged: (v) => ctl.change((s) => s.copyWith(insertMode: v)),
+              ),
+            ),
+          ],
+        ),
+        SettingGroup(
+          children: [
+            SettingRow(
+              title: 'Open at login',
+              description:
+                  'Hark waits in the menu bar and uses a few MB until you talk.',
+              trailing: HarkSwitch(
+                semanticLabel: 'Open at login',
+                value: s.openAtLogin,
+                onChanged: (v) => ctl.change((s) => s.copyWith(openAtLogin: v)),
+              ),
+            ),
+            SettingRow(
+              title: 'Sound when listening starts',
+              description: 'A soft tick, for when your eyes are elsewhere.',
+              trailing: HarkSwitch(
+                semanticLabel: 'Sound when listening starts',
+                value: s.startSound,
+                onChanged: (v) => ctl.change((s) => s.copyWith(startSound: v)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}

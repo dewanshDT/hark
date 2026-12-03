@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hark_settings/app/router.dart';
+import 'package:hark_settings/data/fakes.dart';
+import 'package:hark_settings/data/models.dart';
+import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/ui/ui.dart';
 
 extension PumpHark on WidgetTester {
@@ -25,3 +29,66 @@ extension PumpHark on WidgetTester {
     await pump();
   }
 }
+
+class Rig {
+  Rig({
+    HarkSettings? settings,
+    FakeAgentRepository? agent,
+    FakeModelsRepository? models,
+    FakeHistoryRepository? history,
+  }) : config = FakeConfigRepository(settings ?? const HarkSettings()),
+       agent = agent ?? FakeAgentRepository(),
+       models = models ?? FakeModelsRepository(),
+       history = history ?? FakeHistoryRepository();
+
+  final FakeConfigRepository config;
+  final FakeAgentRepository agent;
+  final FakeModelsRepository models;
+  final FakeHistoryRepository history;
+
+  Future<HarkSettings> get settings => config.get();
+
+  /// [settle] also runs the fakes' timers (checks, downloads) to completion.
+  Future<void> pump(
+    WidgetTester t,
+    String route, {
+    bool settle = true,
+    GlobalKey? boundary,
+    ThemeMode? themeMode,
+    Size size = const Size(1100, 900),
+  }) async {
+    t.view.physicalSize = size;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          configRepositoryProvider.overrideWithValue(config),
+          agentRepositoryProvider.overrideWithValue(agent),
+          modelsRepositoryProvider.overrideWithValue(models),
+          historyRepositoryProvider.overrideWithValue(history),
+        ],
+        child: RepaintBoundary(
+          key: boundary,
+          child: HarkApp(initialLocation: route, themeMode: themeMode),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    if (settle) await t.settle();
+  }
+}
+
+extension Settle on WidgetTester {
+  Future<void> settle() async {
+    for (var i = 0; i < 3; i++) {
+      await pumpAndSettle();
+      await pump(const Duration(seconds: 5));
+    }
+    await pumpAndSettle();
+  }
+}
+
+bool enabled(WidgetTester t, String label) =>
+    t.widget<HarkButton>(find.widgetWithText(HarkButton, label)).onPressed !=
+    null;
