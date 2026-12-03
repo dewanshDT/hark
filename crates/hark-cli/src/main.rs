@@ -1,1 +1,147 @@
-fn main() {}
+//! `hark-rs`: the command-line front end of Hark.
+//!
+//! Headless transcription, the engine benchmark, model management and history search.
+
+mod bench;
+mod common;
+mod misc;
+mod transcribe;
+mod wer;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use hark_engines::ENGINE_IDS;
+
+#[derive(Parser)]
+#[command(name = "hark-rs", version, about = "Local speech-to-text.")]
+struct Cli {
+    /// Config file (default: HARK_CONFIG or the platform config directory).
+    #[arg(long, global = true, value_name = "PATH")]
+    config: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Run a WAV through the full pipeline and print the segments as they arrive.
+    Transcribe {
+        wav: PathBuf,
+        /// Engine id (default: the configured engine).
+        #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(ENGINE_IDS))]
+        engine: Option<String>,
+        /// Feed the file at real-time pace, as a microphone would.
+        #[arg(long)]
+        realtime: bool,
+        /// Do not write the dictation to the history database.
+        #[arg(long)]
+        no_store: bool,
+    },
+    /// Compare engines on a refs.json, a directory of wav+txt, or WAV files.
+    Bench {
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// Comma-separated engine ids (default: all).
+        #[arg(long, value_delimiter = ',')]
+        engines: Option<Vec<String>>,
+        /// CPU threads (default: the configured value; 0 is automatic).
+        #[arg(long)]
+        threads: Option<u32>,
+        /// Also write the results to this file.
+        #[arg(long, value_name = "FILE")]
+        json: Option<PathBuf>,
+    },
+    #[command(hide = true)]
+    BenchChild {
+        engine: String,
+        items: PathBuf,
+        threads: u32,
+    },
+    /// List, download or locate speech models.
+    Models {
+        #[command(subcommand)]
+        action: Option<misc::ModelsAction>,
+    },
+    /// List input devices.
+    Devices,
+    /// Show the config path or bring the config file up to date.
+    Config {
+        #[command(subcommand)]
+        action: Option<misc::ConfigAction>,
+    },
+    /// List or search saved dictations.
+    History {
+        /// Maximum number of dictations to show.
+        #[arg(long, global = true, default_value_t = 20)]
+        limit: usize,
+        #[command(subcommand)]
+        action: Option<misc::HistoryAction>,
+    },
+    /// Compare clean-up language models (not built yet).
+    BenchCleanup,
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("error: {err:#}");
+            if err.chain().any(|e| e.is::<hark_config::ConfigError>()) {
+                ExitCode::from(2)
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+    }
+}
+
+fn run(cli: Cli) -> anyhow::Result<()> {
+    let config = cli.config;
+    match cli.command {
+        Command::Transcribe {
+            wav,
+            engine,
+            realtime,
+            no_store,
+        } => transcribe::run(
+            &common::load_config(config.as_deref())?,
+            &wav,
+            engine,
+            realtime,
+            !no_store,
+        ),
+        Command::Bench {
+            inputs,
+            engines,
+            threads,
+            json,
+        } => {
+            let cfg = common::load_config(config.as_deref())?;
+            let engines =
+                engines.unwrap_or_else(|| ENGINE_IDS.iter().map(|s| (*s).to_owned()).collect());
+            bench::run(
+                &engines,
+                &inputs,
+                threads.unwrap_or(cfg.engine.threads),
+                json.as_deref(),
+            )
+        }
+        Command::BenchChild {
+            engine,
+            items,
+            threads,
+        } => bench::child(&engine, &items, threads),
+        Command::Models { action } => misc::models(action),
+        Command::Devices => misc::devices(),
+        Command::Config { action } => misc::config(config.as_deref(), action),
+        Command::History { limit, action } => {
+            misc::history(&common::load_config(config.as_deref())?, limit, action)
+        }
+        Command::BenchCleanup => {
+            println!("bench-cleanup: not built yet");
+            Ok(())
+        }
+    }
+}
