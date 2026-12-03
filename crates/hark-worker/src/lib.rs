@@ -11,11 +11,8 @@
 //! chunk, `Segment` and (with clean-up) `Cleaned`; after `EndAudio` it sends `SessionDone`.
 //! `Cancel` drops the session without any reply.
 
-mod client;
 mod models;
-mod params;
 mod server;
 
-pub use client::{ClientError, WorkerClient, WorkerEvent};
-pub use params::SessionParams;
+pub use hark_worker_client::{ClientError, SessionParams, WorkerClient, WorkerEvent};
 pub use server::{Error, ServeOptions, serve};
