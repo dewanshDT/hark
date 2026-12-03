@@ -23,7 +23,7 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev cmake
+          sudo apt-get install -y libasound2-dev cmake libfontconfig1-dev libxkbcommon-dev
       - run: cargo fmt --check
       - run: cargo clippy --workspace -- -D warnings
       - name: Fresh sherpa-onnx prebuilt libs
