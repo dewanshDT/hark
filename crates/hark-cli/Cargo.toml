@@ -18,7 +18,9 @@ hark-cleanup = { version = "0.2.0", path = "../hark-cleanup" }
 hark-config = { version = "0.2.0", path = "../hark-config" }
 hark-core = { version = "0.2.0", path = "../hark-core" }
 hark-engines = { version = "0.2.0", path = "../hark-engines" }
+hark-ipc = { version = "0.2.0", path = "../hark-ipc" }
 hark-models = { version = "0.2.0", path = "../hark-models" }
+hark-worker = { version = "0.2.0", path = "../hark-worker" }
 hark-store = { version = "0.2.0", path = "../hark-store" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
