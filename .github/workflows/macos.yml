@@ -44,6 +44,16 @@ jobs:
           prototypes/overlay-slint/build.sh
       - name: Build the AppKit prototype
         run: prototypes/overlay-appkit/build.sh
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: Build Hark Settings (release)
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build macos --release
       - uses: actions/upload-artifact@v4
         with:
           name: overlay-slint

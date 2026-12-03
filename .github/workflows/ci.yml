@@ -46,3 +46,30 @@ jobs:
           sudo apt-get install -y libportaudio2
       - run: pip install -e . pytest numpy textual
       - run: pytest -q
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: Hark Settings app
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Widgetbook catalogue
+        working-directory: app/widgetbook
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: app/build/screens
+          retention-days: 7

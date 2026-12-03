@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hark_settings/app/router.dart';
+import 'package:hark_settings/app/sections.dart';
+import 'package:hark_settings/ui/ui.dart';
+
+Future<void> pumpApp(WidgetTester t, String location) async {
+  t.view.physicalSize = const Size(1100, 760);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(ProviderScope(child: HarkApp(initialLocation: location)));
+  await t.pumpAndSettle();
+}
+
+void main() {
+  test('sections are in D34 order', () {
+    expect(SettingsSection.values.map((s) => s.label), [
+      'General',
+      'Captions',
+      'Speech model',
+      'Clean-up',
+      'Vocabulary',
+      'History',
+      'Memory and storage',
+    ]);
+  });
+
+  testWidgets('sidebar lists all seven sections and navigates', (t) async {
+    await pumpApp(t, '/settings/general');
+    expect(find.byType(NavItem), findsNWidgets(7));
+    await t.tap(find.widgetWithText(NavItem, 'Speech model'));
+    await t.pumpAndSettle();
+    expect(
+      find.text(
+        'Accuracy is words right on LibriSpeech. Speed is measured on this Mac.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Moonshine Base'), findsOneWidget);
+    await t.tap(find.widgetWithText(NavItem, 'History'));
+    await t.pumpAndSettle();
+    expect(find.text('History arrives next'), findsOneWidget);
+  });
+
+  testWidgets('settings change through the fake repository', (t) async {
+    await pumpApp(t, '/settings/general');
+    await t.tap(find.text('Press to toggle'));
+    await t.pumpAndSettle();
+    final seg = t.widget<Segmented<dynamic>>(
+      find.byWidgetPredicate(
+        (w) => w is Segmented && w.semanticLabel == 'Start and stop',
+      ),
+    );
+    expect(seg.value.toString(), contains('toggle'));
+  });
+
+  testWidgets('corner side only shows for Corner placement', (t) async {
+    await pumpApp(t, '/settings/captions');
+    expect(find.text('Corner'), findsNWidgets(1)); // segment label only
+    await t.tap(find.text('Corner'));
+    await t.pumpAndSettle();
+    expect(find.text('Left'), findsOneWidget);
+  });
+
+  testWidgets('unknown settings section falls back to General', (t) async {
+    await pumpApp(t, '/settings/nope');
+    expect(find.text('How you start and finish dictating.'), findsOneWidget);
+  });
+
+  testWidgets('welcome steps show dots and move forward and back', (t) async {
+    await pumpApp(t, '/welcome/welcome');
+    expect(find.bySemanticsLabel('Step 1 of 6'), findsOneWidget);
+    expect(find.text('Back'), findsNothing);
+    await t.tap(find.text('Continue'));
+    await t.pumpAndSettle();
+    expect(find.text('Let Hark hear you'), findsOneWidget);
+    expect(find.bySemanticsLabel('Step 2 of 6'), findsOneWidget);
+    await t.tap(find.text('Back'));
+    await t.pumpAndSettle();
+    expect(find.text('Talk anywhere. Hark writes it down.'), findsOneWidget);
+  });
+
+  testWidgets('last welcome step finishes into settings', (t) async {
+    await pumpApp(t, '/welcome/try-it');
+    await t.tap(find.text('Finish'));
+    await t.pumpAndSettle();
+    expect(find.byType(NavItem), findsNWidgets(7));
+  });
+
+  testWidgets('bad welcome step redirects to the first', (t) async {
+    await pumpApp(t, '/welcome/zzz');
+    expect(find.text('Talk anywhere. Hark writes it down.'), findsOneWidget);
+  });
+}

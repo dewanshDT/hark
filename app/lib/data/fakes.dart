@@ -1,0 +1,320 @@
+import 'dart:async';
+
+import 'models.dart';
+import 'repositories.dart';
+
+class FakeConfigRepository implements ConfigRepository {
+  FakeConfigRepository([HarkSettings? initial])
+    : _value = initial ?? const HarkSettings();
+
+  HarkSettings _value;
+  final _controller = StreamController<HarkSettings>.broadcast();
+
+  @override
+  Future<HarkSettings> get() async => _value;
+
+  @override
+  Future<void> set(HarkSettings settings) async {
+    _value = settings;
+    _controller.add(settings);
+  }
+
+  @override
+  Stream<HarkSettings> watch() => _controller.stream;
+}
+
+class FakeHistoryRepository implements HistoryRepository {
+  FakeHistoryRepository({DateTime? now, int count = 420})
+    : _entries = _generate(now ?? DateTime.now(), count);
+
+  final List<HistoryEntry> _entries;
+
+  static const _apps = [
+    'Notes',
+    'Slack',
+    'Mail',
+    'Safari',
+    'Xcode',
+    'Messages',
+  ];
+  static const _lines = [
+    (
+      'can you send the report by friday thanks',
+      'Can you send the report by Friday? Thanks.',
+    ),
+    (
+      'um so the plan is we ship on monday',
+      'So the plan is, we ship on Monday.',
+    ),
+    (
+      'remind me to email Mool Shah about the benchmark',
+      'Remind me to email Moonshine about the benchmark.',
+    ),
+    (
+      'i think we should uh move the release to friday',
+      'I think we should move the release to Friday.',
+    ),
+    ('thanks for the quick turnaround', 'Thanks for the quick turnaround.'),
+    (
+      'hey Divange are you free at three',
+      'Hey Dewansh, are you free at three?',
+    ),
+    (
+      'the build is green and the tests pass',
+      'The build is green and the tests pass.',
+    ),
+  ];
+
+  static List<HistoryEntry> _generate(DateTime now, int count) {
+    final out = <HistoryEntry>[];
+    var t = now.subtract(const Duration(minutes: 3));
+    for (var i = 0; i < count; i++) {
+      final line = _lines[(i * 5 + i ~/ 3) % _lines.length];
+      out.add(
+        HistoryEntry(
+          id: count - i,
+          at: t,
+          app: _apps[(i * 7) % _apps.length],
+          text: line.$2,
+          raw: line.$1,
+          durationMs: 2000 + (i * 397) % 9000,
+        ),
+      );
+      t = t.subtract(Duration(minutes: 11 + (i * 13) % 97));
+    }
+    return out;
+  }
+
+  Iterable<HistoryEntry> _match(HistoryQuery q) {
+    final s = q.search.trim().toLowerCase();
+    return _entries.where((e) {
+      if (q.app != null && e.app != q.app) return false;
+      if (q.from != null && e.at.isBefore(q.from!)) return false;
+      if (q.to != null && !e.at.isBefore(q.to!)) return false;
+      if (s.isEmpty) return true;
+      return e.text.toLowerCase().contains(s) ||
+          e.raw.toLowerCase().contains(s);
+    });
+  }
+
+  @override
+  Future<HistoryPage> page(
+    HistoryQuery query, {
+    HistoryCursor? after,
+    int limit = 50,
+  }) async {
+    var it = _match(query);
+    if (after != null) {
+      it = it.where(
+        (e) =>
+            e.at.isBefore(after.at) ||
+            (e.at.isAtSameMomentAs(after.at) && e.id < after.id),
+      );
+    }
+    final list = it.take(limit + 1).toList();
+    final more = list.length > limit;
+    final page = more ? list.sublist(0, limit) : list;
+    return HistoryPage(
+      page,
+      more ? HistoryCursor(page.last.at, page.last.id) : null,
+    );
+  }
+
+  @override
+  Future<int> count(HistoryQuery query) async => _match(query).length;
+
+  @override
+  Future<List<String>> apps() async => _apps.toList()..sort();
+
+  @override
+  Future<void> delete(int id) async => _entries.removeWhere((e) => e.id == id);
+
+  @override
+  Future<void> clearDay(DateTime day) async {
+    _entries.removeWhere(
+      (e) =>
+          e.at.year == day.year &&
+          e.at.month == day.month &&
+          e.at.day == day.day,
+    );
+  }
+
+  @override
+  Future<void> clearAll() async => _entries.clear();
+}
+
+class FakeModelsRepository implements ModelsRepository {
+  FakeModelsRepository({this.tick = const Duration(milliseconds: 300)});
+
+  final Duration tick;
+  final _progress = StreamController<DownloadProgress>.broadcast();
+  final _timers = <String, Timer>{};
+  final _models = <ModelInfo>[
+    const ModelInfo(
+      id: 'moonshine-base',
+      kind: ModelKind.speech,
+      name: 'Moonshine Base',
+      description: 'Best all-rounder for English · ~460 MB while talking',
+      status: ModelStatus.ready,
+      accuracy: 91.8,
+      speed: 35,
+      memoryMb: 460,
+      diskMb: 270,
+      recommended: true,
+    ),
+    const ModelInfo(
+      id: 'moonshine-tiny',
+      kind: ModelKind.speech,
+      name: 'Moonshine Tiny',
+      description: 'A little less accurate · ~230 MB',
+      status: ModelStatus.ready,
+      accuracy: 87.7,
+      memoryMb: 230,
+      diskMb: 110,
+    ),
+    const ModelInfo(
+      id: 'whisper-base',
+      kind: ModelKind.speech,
+      name: 'Whisper Base',
+      description: 'Small and steady · ~320 MB',
+      status: ModelStatus.notDownloaded,
+      accuracy: 90.9,
+      memoryMb: 320,
+      diskMb: 150,
+    ),
+    const ModelInfo(
+      id: 'whisper-tiny',
+      kind: ModelKind.speech,
+      name: 'Whisper Tiny',
+      description: 'Small · ~200 MB',
+      status: ModelStatus.notDownloaded,
+      accuracy: 90.3,
+      memoryMb: 200,
+      diskMb: 75,
+    ),
+    const ModelInfo(
+      id: 'parakeet-tdt',
+      kind: ModelKind.speech,
+      name: 'Parakeet TDT',
+      description: 'Most accurate · larger download',
+      status: ModelStatus.notDownloaded,
+      accuracy: 94.1,
+      memoryMb: 900,
+      diskMb: 640,
+    ),
+    const ModelInfo(
+      id: 'qwen3-4b',
+      kind: ModelKind.cleanup,
+      name: 'Qwen3 4B',
+      description:
+          'Gets 99% of words right after clean-up and leaves text that was already fine untouched · 2.4 GB on disk, ~4 GB while working',
+      status: ModelStatus.ready,
+      accuracy: 99,
+      speed: 1,
+      memoryMb: 3900,
+      diskMb: 2400,
+      recommended: true,
+    ),
+    const ModelInfo(
+      id: 'gemma3-1b',
+      kind: ModelKind.cleanup,
+      name: 'Gemma 3 1B',
+      description:
+          'Faster, but changed 11% of words in text that was already fine · ~1.2 GB while working',
+      status: ModelStatus.notDownloaded,
+      accuracy: 87,
+      memoryMb: 1200,
+      diskMb: 800,
+    ),
+  ];
+
+  @override
+  Future<List<ModelInfo>> list(ModelKind kind) async =>
+      _models.where((m) => m.kind == kind).toList();
+
+  void _replace(String id, ModelInfo Function(ModelInfo) f) {
+    final i = _models.indexWhere((m) => m.id == id);
+    if (i >= 0) _models[i] = f(_models[i]);
+  }
+
+  @override
+  Future<void> download(String id) async {
+    _replace(id, (m) => m.copyWith(status: ModelStatus.downloading));
+    var f = 0.0;
+    _timers[id]?.cancel();
+    _timers[id] = Timer.periodic(tick, (t) {
+      f += 0.1;
+      final done = f >= 1;
+      if (done) {
+        t.cancel();
+        _timers.remove(id);
+        _replace(id, (m) => m.copyWith(status: ModelStatus.ready));
+      }
+      _progress.add(DownloadProgress(id, done ? 1 : f, done: done));
+    });
+  }
+
+  @override
+  Future<void> cancelDownload(String id) async {
+    _timers.remove(id)?.cancel();
+    _replace(id, (m) => m.copyWith(status: ModelStatus.notDownloaded));
+    _progress.add(DownloadProgress(id, 0, done: true));
+  }
+
+  @override
+  Stream<DownloadProgress> downloads() => _progress.stream;
+
+  @override
+  Future<ModelInfo> measure(String id) async {
+    await Future<void>.delayed(tick);
+    _replace(id, (m) => m.copyWith(speed: 18));
+    return _models.firstWhere((m) => m.id == id);
+  }
+}
+
+class FakeAgentRepository implements AgentRepository {
+  FakeAgentRepository({
+    Map<HarkPermission, PermissionStatus>? permissions,
+    this.state = const AgentState(AgentPhase.ready, 'Ready · using 14 MB'),
+  }) : _permissions =
+           permissions ??
+           {
+             HarkPermission.microphone: PermissionStatus.granted,
+             HarkPermission.accessibility: PermissionStatus.notDetermined,
+             HarkPermission.inputMonitoring: PermissionStatus.notDetermined,
+           };
+
+  final AgentState state;
+  final Map<HarkPermission, PermissionStatus> _permissions;
+  final _controller =
+      StreamController<Map<HarkPermission, PermissionStatus>>.broadcast();
+  final List<HarkPermission> openedPanes = [];
+
+  @override
+  Stream<AgentState> watchState() async* {
+    yield state;
+  }
+
+  @override
+  Future<Map<HarkPermission, PermissionStatus>> permissions() async =>
+      Map.of(_permissions);
+
+  @override
+  Stream<Map<HarkPermission, PermissionStatus>> watchPermissions() =>
+      _controller.stream;
+
+  @override
+  Future<void> requestPermission(HarkPermission permission) async {
+    _permissions[permission] = PermissionStatus.granted;
+    _controller.add(Map.of(_permissions));
+  }
+
+  @override
+  Future<void> openSettingsPane(HarkPermission permission) async {
+    openedPanes.add(permission);
+  }
+
+  @override
+  Future<MemoryFigures> memory() async =>
+      const MemoryFigures(rightNowMb: 14, whileTalkingMb: 474);
+}
