@@ -26,6 +26,9 @@ jobs:
           sudo apt-get install -y libasound2-dev cmake
       - run: cargo fmt --check
       - run: cargo clippy --workspace -- -D warnings
+      - name: Re-run sherpa-onnx's build script if its prebuilt libs weren't restored
+        # rust-cache keeps the build-script fingerprint but not target/sherpa-onnx-prebuilt
+        run: '[ -d target/sherpa-onnx-prebuilt ] || cargo clean -p sherpa-onnx-sys'
       - run: cargo test --workspace
 
   python:
