@@ -449,6 +449,79 @@ final galleryEntries = <GalleryEntry>[
       ],
     ),
   ),
+  GalleryEntry(
+    'History row',
+    'HistoryRow',
+    'One line that expands in place to the raw text (removed words struck through) and its actions.',
+    (_) => _state<bool>(
+      true,
+      (open, set) => Column(
+        children: [
+          DayHeader(label: 'Today', count: 2, onClear: () {}),
+          HistoryRow(
+            time: '10:42',
+            app: 'Notes',
+            text: 'So the plan is, we ship on Monday.',
+            raw: 'um so the plan is we ship on monday',
+            expanded: open,
+            onToggle: () => set(!open),
+            onCopy: () {},
+            onInsertAgain: () {},
+            onCopyRaw: () {},
+            onAddReplacement: (_, _) {},
+            onDelete: () {},
+          ),
+          HistoryRow(
+            time: '09:15',
+            app: 'Slack',
+            text: 'Thanks for the quick turnaround.',
+            raw: 'thanks for the quick turnaround',
+            expanded: false,
+            onToggle: () {},
+            onCopy: () {},
+            onInsertAgain: () {},
+            onCopyRaw: () {},
+            onAddReplacement: (_, _) {},
+            onDelete: () {},
+          ),
+        ],
+      ),
+    ),
+  ),
+  GalleryEntry(
+    'Day header',
+    'DayHeader',
+    'Sticky in the list. Clear day confirms inline and is never red.',
+    (_) => DayHeader(label: 'Yesterday', count: 12, onClear: () {}),
+  ),
+  GalleryEntry(
+    'Replace form',
+    'ReplaceWordForm',
+    'Heard to meant; adds a vocabulary replacement.',
+    (_) => ReplaceWordForm(
+      initialHeard: 'Mool Shah',
+      onAdd: (_, _) {},
+      onCancel: () {},
+    ),
+  ),
+  GalleryEntry(
+    'Select',
+    'HarkSelect',
+    'A button that opens a keyboard-navigable menu.',
+    (_) => _state<String?>(
+      null,
+      (v, set) => HarkSelect<String?>(
+        semanticLabel: 'App',
+        value: v,
+        onChanged: set,
+        options: const [
+          SelectOption(null, 'All apps'),
+          SelectOption('Notes', 'Notes'),
+          SelectOption('Slack', 'Slack'),
+        ],
+      ),
+    ),
+  ),
 ];
 
 class ComponentCard extends StatelessWidget {

@@ -198,6 +198,16 @@ class HistoryPage {
   final HistoryCursor? next;
 }
 
+/// How many dictations fall on one local day (mirrors the store's day groups).
+@immutable
+class DayGroup {
+  const DayGroup(this.day, this.count);
+
+  /// Local midnight of the day.
+  final DateTime day;
+  final int count;
+}
+
 enum ModelKind { speech, cleanup }
 
 enum ModelStatus { notDownloaded, downloading, ready }

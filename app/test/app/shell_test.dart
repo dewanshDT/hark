@@ -40,7 +40,7 @@ void main() {
     expect(find.text('Moonshine Base'), findsOneWidget);
     await t.tap(find.widgetWithText(NavItem, 'History'));
     await t.pumpAndSettle();
-    expect(find.text('History arrives next'), findsOneWidget);
+    expect(find.text('Search everything you\'ve said'), findsOneWidget);
   });
 
   testWidgets('settings change through the fake repository', (t) async {

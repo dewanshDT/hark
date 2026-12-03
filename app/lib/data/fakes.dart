@@ -29,6 +29,12 @@ class FakeHistoryRepository implements HistoryRepository {
 
   final List<HistoryEntry> _entries;
 
+  /// Instrumentation for tests: how the list was read.
+  int pageCalls = 0;
+  int entriesServed = 0;
+  int largestLimit = 0;
+  final List<int> inserted = [];
+
   static const _apps = [
     'Notes',
     'Slack',
@@ -85,9 +91,27 @@ class FakeHistoryRepository implements HistoryRepository {
     return out;
   }
 
-  Iterable<HistoryEntry> _match(HistoryQuery q) {
+  /// Binary search: entries are sorted newest first by (at, id).
+  int _firstAfter(HistoryCursor c) {
+    var lo = 0;
+    var hi = _entries.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      final e = _entries[mid];
+      final after =
+          e.at.isBefore(c.at) || (e.at.isAtSameMomentAs(c.at) && e.id < c.id);
+      if (after) {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    return lo;
+  }
+
+  Iterable<HistoryEntry> _match(HistoryQuery q, [int start = 0]) {
     final s = q.search.trim().toLowerCase();
-    return _entries.where((e) {
+    return _entries.skip(start).where((e) {
       if (q.app != null && e.app != q.app) return false;
       if (q.from != null && e.at.isBefore(q.from!)) return false;
       if (q.to != null && !e.at.isBefore(q.to!)) return false;
@@ -103,17 +127,13 @@ class FakeHistoryRepository implements HistoryRepository {
     HistoryCursor? after,
     int limit = 50,
   }) async {
-    var it = _match(query);
-    if (after != null) {
-      it = it.where(
-        (e) =>
-            e.at.isBefore(after.at) ||
-            (e.at.isAtSameMomentAs(after.at) && e.id < after.id),
-      );
-    }
-    final list = it.take(limit + 1).toList();
+    pageCalls++;
+    if (limit > largestLimit) largestLimit = limit;
+    final start = after == null ? 0 : _firstAfter(after);
+    final list = _match(query, start).take(limit + 1).toList();
     final more = list.length > limit;
     final page = more ? list.sublist(0, limit) : list;
+    entriesServed += page.length;
     return HistoryPage(
       page,
       more ? HistoryCursor(page.last.at, page.last.id) : null,
@@ -125,6 +145,23 @@ class FakeHistoryRepository implements HistoryRepository {
 
   @override
   Future<List<String>> apps() async => _apps.toList()..sort();
+
+  @override
+  Future<List<DayGroup>> dayGroups(HistoryQuery query) async {
+    final out = <DayGroup>[];
+    for (final e in _match(query)) {
+      final day = DateTime(e.at.year, e.at.month, e.at.day);
+      if (out.isNotEmpty && out.last.day == day) {
+        out[out.length - 1] = DayGroup(day, out.last.count + 1);
+      } else {
+        out.add(DayGroup(day, 1));
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<void> insertAgain(int id) async => inserted.add(id);
 
   @override
   Future<void> delete(int id) async => _entries.removeWhere((e) => e.id == id);

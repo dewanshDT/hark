@@ -52,6 +52,16 @@ void main() {
     expect(await repo.count(const HistoryQuery()), 0);
   });
 
+  test('history day groups add up to the count', () async {
+    final repo = FakeHistoryRepository(
+      now: DateTime(2026, 12, 4, 12),
+      count: 200,
+    );
+    final groups = await repo.dayGroups(const HistoryQuery());
+    expect(groups.fold<int>(0, (a, g) => a + g.count), 200);
+    expect(groups.first.day, DateTime(2026, 12, 4));
+  });
+
   test('config round trips and streams', () async {
     final repo = FakeConfigRepository();
     final next = (await repo.get()).copyWith(captionSize: 28);
