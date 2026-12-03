@@ -33,6 +33,11 @@ jobs:
           codesign --force --sign - target/release/hark-rs
           target/release/hark-rs --version
           (cd target/release && zip -q ../../hark-rs-macos.zip hark-rs)
+      - name: Build platform_probe (ad-hoc signed)
+        run: |
+          cargo build --release -p hark-platform --example platform_probe
+          codesign --force --sign - target/release/examples/platform_probe
+          (cd target/release/examples && zip -q ../../../platform-probe.zip platform_probe)
       - name: Test and build the Slint prototype
         run: |
           cargo test --manifest-path prototypes/overlay-slint/Cargo.toml
@@ -53,6 +58,11 @@ jobs:
         with:
           name: hark-rs-macos
           path: hark-rs-macos.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: platform-probe
+          path: platform-probe.zip
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
