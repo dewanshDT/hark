@@ -7,21 +7,39 @@ import '../app/sections.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
 
-/// Frame for the six first-run steps. Step content is passed as [child];
-/// [footerSlot] shows download progress by default.
+/// Frame for the six first-run steps: content, step dots, the speech model
+/// download in the footer, and Back / skip / Continue. Moving between steps
+/// is saved in config, so closing the window resumes where you were.
 class WelcomeFrame extends ConsumerWidget {
   const WelcomeFrame({
     super.key,
     required this.step,
     this.child,
-    this.footerSlot,
     this.canContinue = true,
+    this.skipLabel,
   });
 
   final WelcomeStep step;
   final Widget? child;
-  final Widget? footerSlot;
   final bool canContinue;
+
+  /// A secondary way past a step that needs something from the user.
+  final String? skipLabel;
+
+  Future<void> _move(WidgetRef ref, BuildContext context, int to) async {
+    final settings = ref.read(settingsProvider.notifier);
+    await ref.read(settingsProvider.future);
+    await settings.change((s) => s.copyWith(firstRunStep: to));
+    if (context.mounted) context.go(WelcomeStep.values[to].path);
+  }
+
+  Future<void> _finish(WidgetRef ref, BuildContext context) async {
+    await ref.read(settingsProvider.future);
+    await ref
+        .read(settingsProvider.notifier)
+        .change((s) => s.copyWith(firstRunDone: true, firstRunStep: 0));
+    if (context.mounted) context.go(SettingsSection.general.path);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +55,7 @@ class WelcomeFrame extends ConsumerWidget {
           ),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(64, 24, 64, 0),
+              padding: const EdgeInsets.fromLTRB(64, 24, 64, 24),
               child: Align(
                 alignment: Alignment.topLeft,
                 child: ConstrainedBox(
@@ -53,11 +71,7 @@ class WelcomeFrame extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      child ??
-                          Text(
-                            'Step content comes with first run.',
-                            style: HarkType.body.copyWith(color: c.muted),
-                          ),
+                      child ?? const SizedBox.shrink(),
                     ],
                   ),
                 ),
@@ -73,25 +87,33 @@ class WelcomeFrame extends ConsumerWidget {
               children: [
                 StepDots(count: WelcomeStep.values.length, current: index),
                 const SizedBox(width: 24),
-                Expanded(child: footerSlot ?? const _DownloadFooter()),
-                if (index > 0) ...[
+                const Expanded(child: SpeechModelFooter()),
+                if (index == 0)
+                  HarkButton(
+                    label: 'Set up later',
+                    variant: HarkButtonVariant.ghost,
+                    onPressed: () => context.go(SettingsSection.general.path),
+                  ),
+                if (index > 0)
                   HarkButton(
                     label: 'Back',
                     variant: HarkButtonVariant.ghost,
-                    onPressed: () =>
-                        context.go(WelcomeStep.values[index - 1].path),
+                    onPressed: () => _move(ref, context, index - 1),
                   ),
-                  const SizedBox(width: 8),
-                ],
+                if (skipLabel != null && !canContinue)
+                  HarkButton(
+                    label: skipLabel!,
+                    variant: HarkButtonVariant.ghost,
+                    onPressed: () => _move(ref, context, index + 1),
+                  ),
+                const SizedBox(width: 8),
                 HarkButton(
                   label: last ? 'Finish' : 'Continue',
                   variant: HarkButtonVariant.primary,
                   onPressed: canContinue
-                      ? () => context.go(
-                          last
-                              ? SettingsSection.general.path
-                              : WelcomeStep.values[index + 1].path,
-                        )
+                      ? () => last
+                            ? _finish(ref, context)
+                            : _move(ref, context, index + 1)
                       : null,
                 ),
               ],
@@ -103,19 +125,56 @@ class WelcomeFrame extends ConsumerWidget {
   }
 }
 
-class _DownloadFooter extends ConsumerWidget {
-  const _DownloadFooter();
+/// Speech model download status. Reading the bootstrap provider is what
+/// starts the download, so it begins on whichever step the app opens at.
+class SpeechModelFooter extends ConsumerWidget {
+  const SpeechModelFooter({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = HarkColors.of(context);
+    final boot = ref.watch(speechBootstrapProvider);
     final p = ref.watch(downloadProgressProvider).value;
-    if (p == null || p.done) return const SizedBox.shrink();
+    final style = HarkType.tabularOf(HarkType.small).copyWith(color: c.muted);
+    final String text;
+    if (p != null && !p.done) {
+      text = 'Downloading speech model · ${(p.fraction * 100).round()}%';
+    } else if (p?.done == true || boot.value == true) {
+      text = 'Speech model ready';
+    } else {
+      text = 'Preparing the speech model…';
+    }
     return Align(
       alignment: Alignment.centerLeft,
-      child: Text(
-        'Downloading speech model · ${(p.fraction * 100).round()}%',
-        style: HarkType.tabularOf(HarkType.small).copyWith(color: c.muted),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (p != null && !p.done)
+              SizedBox(
+                width: 96,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: p.fraction,
+                    minHeight: 4,
+                    color: c.focus,
+                    backgroundColor: c.line,
+                  ),
+                ),
+              ),
+            if (p != null && !p.done) const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                text,
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
