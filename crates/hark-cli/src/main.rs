@@ -8,6 +8,7 @@ mod common;
 mod misc;
 mod transcribe;
 mod wer;
+mod worker_demo;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -91,6 +92,23 @@ enum Command {
         #[arg(short, long)]
         verbose: bool,
     },
+    /// Dev: stream a WAV to a `hark-worker` over IPC and print partials with timestamps.
+    #[command(hide = true)]
+    WorkerDemo {
+        wav: PathBuf,
+        /// Engine id (default: the configured engine).
+        #[arg(long, value_parser = clap::builder::PossibleValuesParser::new(ENGINE_IDS))]
+        engine: Option<String>,
+        /// Also run this clean-up model (an id from the model manifest).
+        #[arg(long)]
+        cleanup: Option<String>,
+        /// The worker binary (default: `hark-worker` next to this executable).
+        #[arg(long)]
+        worker: Option<PathBuf>,
+        /// Send audio as fast as possible instead of at real-time pace.
+        #[arg(long)]
+        fast: bool,
+    },
     #[command(hide = true)]
     BenchCleanupChild {
         model: String,
@@ -161,6 +179,20 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             threads,
             verbose,
         } => bench_cleanup::run(&models, threads, verbose),
+        Command::WorkerDemo {
+            wav,
+            engine,
+            cleanup,
+            worker,
+            fast,
+        } => worker_demo::run(
+            &common::load_config(config.as_deref())?,
+            &wav,
+            engine,
+            cleanup,
+            worker,
+            fast,
+        ),
         Command::BenchCleanupChild {
             model,
             threads,

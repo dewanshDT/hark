@@ -80,6 +80,13 @@ impl<B: CleanupBackend> Cleaner<B> {
         self.context.clear();
     }
 
+    /// Replaces the vocabulary and forgets the previous segments, for reusing the backend in a
+    /// new session.
+    pub fn set_words(&mut self, words: Vec<String>) {
+        self.words = words;
+        self.context.clear();
+    }
+
     /// The wrapped backend.
     pub fn backend(&self) -> &B {
         &self.backend

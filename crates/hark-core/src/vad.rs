@@ -179,6 +179,19 @@ impl Segmenter {
             .collect()
     }
 
+    /// The speech heard so far in the chunk that has not closed yet, trailing silence included,
+    /// or `None` outside speech. For live partial transcripts; it does not change the segmenter.
+    pub fn open_chunk(&self) -> Option<Chunk> {
+        if !self.in_speech || self.frames.is_empty() {
+            return None;
+        }
+        Some(Chunk {
+            samples: self.frames.clone(),
+            start: self.chunk_start,
+            end: self.chunk_start + self.frames.len() as f64 / SAMPLE_RATE as f64,
+        })
+    }
+
     /// Ends the input (stop or pause): emits whatever speech is in progress and drops any
     /// partial frame.
     pub fn flush(&mut self) -> Option<Chunk> {
@@ -303,6 +316,22 @@ mod tests {
 
     fn cat(parts: &[Vec<f32>]) -> Vec<f32> {
         parts.concat()
+    }
+
+    #[test]
+    fn open_chunk_tracks_speech_in_progress() {
+        let mut rng = Lcg(7);
+        let mut seg = Segmenter::new(&VadConfig::default());
+        seg.push(&noise(&mut rng, 1.0, 0.003));
+        assert!(seg.open_chunk().is_none());
+        seg.push(&burst(&mut rng, 1.5));
+        let open = seg.open_chunk().expect("speech is open");
+        assert!(open.duration() > 1.0 && open.duration() < 2.0);
+        assert!(open.start < 1.1);
+        let before = seg.clone().flush().unwrap();
+        assert!(open.samples.len() >= before.samples.len());
+        seg.push(&noise(&mut rng, 2.0, 0.003));
+        assert!(seg.open_chunk().is_none());
     }
 
     #[test]

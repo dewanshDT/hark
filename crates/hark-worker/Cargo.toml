@@ -1,0 +1,30 @@
+[package]
+name = "hark-worker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Hark's speech worker: runs the engine and clean-up model for the agent, and the client that drives it."
+
+[lib]
+name = "hark_worker"
+
+[[bin]]
+name = "hark-worker"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+hark-cleanup = { version = "0.2.0", path = "../hark-cleanup" }
+hark-core = { version = "0.2.0", path = "../hark-core" }
+hark-engines = { version = "0.2.0", path = "../hark-engines" }
+hark-ipc = { version = "0.2.0", path = "../hark-ipc" }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+
+[dev-dependencies]
+hark-audio = { path = "../hark-audio", default-features = false }
+hark-models = { path = "../hark-models" }
+tempfile = "3"

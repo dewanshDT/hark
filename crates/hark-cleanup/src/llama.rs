@@ -1,6 +1,8 @@
 use std::num::NonZeroU32;
 use std::path::Path;
 use std::sync::OnceLock;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread::JoinHandle;
 
 use hark_core::cleanup::ChatMessage;
 use llama_cpp_2::context::LlamaContext;
@@ -36,13 +38,18 @@ fn runtime() -> Result<&'static Runtime> {
 /// Decoding is greedy and stops at the model's end-of-generation token. The few-shot prompt is
 /// identical for every segment, so the KV cache is kept between calls and only the differing
 /// tail of each prompt is evaluated.
+///
+/// The model and its context live on a dedicated thread that owns both, so the context can
+/// borrow the model without any lifetime tricks; this handle talks to it over channels.
 pub struct LlamaBackend {
-    // Declared first so it drops before the model it borrows.
-    ctx: LlamaContext<'static>,
-    cached: Vec<LlamaToken>,
-    template: LlamaChatTemplate,
-    model: Box<LlamaModel>,
+    jobs: Option<Sender<Job>>,
+    thread: Option<JoinHandle<()>>,
     model_id: String,
+}
+
+struct Job {
+    messages: Vec<ChatMessage>,
+    reply: Sender<Result<String>>,
 }
 
 impl LlamaBackend {
@@ -51,34 +58,24 @@ impl LlamaBackend {
     /// The model id is the file name, which selects model-specific prompt tweaks.
     pub fn load(path: &Path, threads: usize) -> Result<Self> {
         let rt = runtime()?;
-        let load_err = |e: &dyn std::fmt::Display| Error::Load(format!("{}: {e}", path.display()));
-        let model = Box::new(
-            LlamaModel::load_from_file(rt, path, &LlamaModelParams::default())
-                .map_err(|e| load_err(&e))?,
-        );
-        let template = model.chat_template(None).map_err(|e| load_err(&e))?;
-        let threads = if threads == 0 {
-            std::thread::available_parallelism()
-                .map_or(4, usize::from)
-                .min(4)
-        } else {
-            threads
-        };
-        let threads = i32::try_from(threads).unwrap_or(i32::MAX);
-        let params = LlamaContextParams::default()
-            .with_n_ctx(NonZeroU32::new(N_CTX))
-            .with_n_batch(N_BATCH as u32)
-            .with_n_threads(threads)
-            .with_n_threads_batch(threads);
-        let ctx = model.new_context(rt, params).map_err(|e| load_err(&e))?;
-        // SAFETY: the model lives in a Box that is never moved out of or replaced, and `ctx` is
-        // declared before `model`, so the context is dropped first.
-        let ctx = unsafe { std::mem::transmute::<LlamaContext<'_>, LlamaContext<'static>>(ctx) };
+        let (jobs_tx, jobs_rx) = mpsc::channel();
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let owned = path.to_path_buf();
+        let thread = std::thread::Builder::new()
+            .name("hark-llama".into())
+            .spawn(move || serve(rt, &owned, threads, &ready_tx, &jobs_rx))
+            .map_err(|e| Error::Load(e.to_string()))?;
+        match ready_rx.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => {
+                let _ = thread.join();
+                return Err(e);
+            }
+            Err(_) => return Err(Error::Load("model thread died while loading".into())),
+        }
         Ok(Self {
-            ctx,
-            cached: Vec::new(),
-            template,
-            model,
+            jobs: Some(jobs_tx),
+            thread: Some(thread),
             model_id: path
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
@@ -91,7 +88,105 @@ impl LlamaBackend {
         self.model_id = id.into();
         self
     }
+}
 
+impl Drop for LlamaBackend {
+    fn drop(&mut self) {
+        self.jobs.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl CleanupBackend for LlamaBackend {
+    fn chat(&mut self, messages: &[ChatMessage]) -> Result<String> {
+        let gone = || Error::Chat("model thread has stopped".into());
+        let (reply, answer) = mpsc::channel();
+        self.jobs
+            .as_ref()
+            .ok_or_else(gone)?
+            .send(Job {
+                messages: messages.to_vec(),
+                reply,
+            })
+            .map_err(|_| gone())?;
+        answer.recv().map_err(|_| gone())?
+    }
+
+    fn locality(&self) -> Locality {
+        Locality::OnDevice
+    }
+
+    fn model_id(&self) -> &str {
+        &self.model_id
+    }
+}
+
+fn serve(
+    rt: &'static Runtime,
+    path: &Path,
+    threads: usize,
+    ready: &Sender<Result<()>>,
+    jobs: &Receiver<Job>,
+) {
+    let load_err = |e: &dyn std::fmt::Display| Error::Load(format!("{}: {e}", path.display()));
+    let model = match LlamaModel::load_from_file(rt, path, &LlamaModelParams::default()) {
+        Ok(m) => m,
+        Err(e) => {
+            let _ = ready.send(Err(load_err(&e)));
+            return;
+        }
+    };
+    let template = match model.chat_template(None) {
+        Ok(t) => t,
+        Err(e) => {
+            let _ = ready.send(Err(load_err(&e)));
+            return;
+        }
+    };
+    let threads = if threads == 0 {
+        std::thread::available_parallelism()
+            .map_or(4, usize::from)
+            .min(4)
+    } else {
+        threads
+    };
+    let threads = i32::try_from(threads).unwrap_or(i32::MAX);
+    let params = LlamaContextParams::default()
+        .with_n_ctx(NonZeroU32::new(N_CTX))
+        .with_n_batch(N_BATCH as u32)
+        .with_n_threads(threads)
+        .with_n_threads_batch(threads);
+    let ctx = match model.new_context(rt, params) {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = ready.send(Err(load_err(&e)));
+            return;
+        }
+    };
+    if ready.send(Ok(())).is_err() {
+        return;
+    }
+    let mut chat = Chat {
+        model: &model,
+        ctx,
+        cached: Vec::new(),
+        template,
+    };
+    for job in jobs {
+        let _ = job.reply.send(chat.complete(&job.messages));
+    }
+}
+
+struct Chat<'m> {
+    model: &'m LlamaModel,
+    ctx: LlamaContext<'m>,
+    cached: Vec<LlamaToken>,
+    template: LlamaChatTemplate,
+}
+
+impl Chat<'_> {
     /// Evaluates `tokens[from..]`, producing logits for the last one.
     fn eval_prompt(&mut self, tokens: &[LlamaToken], from: usize) -> Result<()> {
         let mut batch = LlamaBatch::new(N_BATCH, 1);
@@ -110,14 +205,8 @@ impl LlamaBackend {
         }
         Ok(())
     }
-}
 
-fn chat_err(e: impl std::fmt::Display) -> Error {
-    Error::Chat(e.to_string())
-}
-
-impl CleanupBackend for LlamaBackend {
-    fn chat(&mut self, messages: &[ChatMessage]) -> Result<String> {
+    fn complete(&mut self, messages: &[ChatMessage]) -> Result<String> {
         let chat = messages
             .iter()
             .map(|m| LlamaChatMessage::new(m.role.clone(), m.content.clone()))
@@ -181,12 +270,8 @@ impl CleanupBackend for LlamaBackend {
         }
         Ok(String::from_utf8_lossy(&out).into_owned())
     }
+}
 
-    fn locality(&self) -> Locality {
-        Locality::OnDevice
-    }
-
-    fn model_id(&self) -> &str {
-        &self.model_id
-    }
+fn chat_err(e: impl std::fmt::Display) -> Error {
+    Error::Chat(e.to_string())
 }

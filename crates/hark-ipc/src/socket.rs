@@ -2,15 +2,17 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use directories::ProjectDirs;
 use interprocess::local_socket::{
-    GenericFilePath, ListenerOptions, Name, Stream, ToFsName, traits::Stream as _,
+    GenericFilePath, ListenerNonblockingMode, ListenerOptions, Name, ToFsName,
+    traits::{Listener as _, Stream as _},
 };
 
 use crate::Role;
 
-pub use interprocess::local_socket::Listener;
+pub use interprocess::local_socket::{Listener, Stream};
 
 fn file_name(role: Role) -> &'static str {
     match role {
@@ -68,6 +70,34 @@ pub fn listen_at(path: &Path) -> io::Result<Listener> {
 /// Connects to an explicit socket path.
 pub fn connect_at(path: &Path) -> io::Result<Stream> {
     Stream::connect(path_name(path)?)
+}
+
+/// Waits up to `timeout` for a connection, polling `give_up` every few milliseconds (for
+/// example to notice that the process that should connect has died). Returns `None` on timeout
+/// or when `give_up` returns true.
+pub fn accept_within(
+    listener: &Listener,
+    timeout: Duration,
+    mut give_up: impl FnMut() -> bool,
+) -> io::Result<Option<Stream>> {
+    listener.set_nonblocking(ListenerNonblockingMode::Accept)?;
+    let deadline = Instant::now() + timeout;
+    let accepted = loop {
+        match listener.accept() {
+            Ok(stream) => break Some(stream),
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                if Instant::now() >= deadline || give_up() {
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(e) => return Err(e),
+        }
+    };
+    if let Some(stream) = &accepted {
+        stream.set_nonblocking(false)?;
+    }
+    Ok(accepted)
 }
 
 #[cfg(test)]
