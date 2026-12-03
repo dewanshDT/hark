@@ -15,6 +15,12 @@ abstract interface class HistoryRepository {
   });
   Future<int> count(HistoryQuery query);
   Future<List<String>> apps();
+
+  /// Counts per local day for the query, newest day first.
+  Future<List<DayGroup>> dayGroups(HistoryQuery query);
+
+  /// Asks the agent to type this dictation's cleaned text into the focused app.
+  Future<void> insertAgain(int id);
   Future<void> delete(int id);
   Future<void> clearDay(DateTime day);
   Future<void> clearAll();
