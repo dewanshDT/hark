@@ -19,5 +19,15 @@ pub use overlay::{Overlay, OverlayError, OverlayHandle};
 pub use platform::set_accessory_policy;
 pub use view::{Caption, Notice, OverlayAction, View};
 
+/// Main-thread helpers for code that shares the overlay's event loop, such as the menu bar.
+pub mod event_loop {
+    pub use slint::{Timer, TimerMode};
+
+    /// Runs `f` on the main thread inside the event loop (queued until the loop starts).
+    pub fn invoke(f: impl FnOnce() + Send + 'static) {
+        let _ = slint::invoke_from_event_loop(f);
+    }
+}
+
 /// Licence notice for the About screen: Slint is used under its royalty-free licence.
 pub const ATTRIBUTION: &str = "Captions are drawn with Slint (slint.dev), used under the Slint Royalty-Free License. Inter is licensed under the SIL Open Font License 1.1.";
