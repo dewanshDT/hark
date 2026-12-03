@@ -16,6 +16,7 @@ pub use mac::{MacTray, install};
 #[cfg(target_os = "macos")]
 mod mac {
     use std::cell::RefCell;
+    use std::sync::Arc;
     use std::sync::mpsc::Sender;
     use std::time::Duration;
 
@@ -51,7 +52,12 @@ mod mac {
 
     fn set_icon(st: &State) {
         let (icon, template) = icon(st.icon, st.frame);
-        if let Err(e) = st.tray.set_icon_with_as_template(Some(icon), template) {
+        let result = if template {
+            st.tray.set_icon_templated(Some(icon))
+        } else {
+            st.tray.set_icon(Some(icon))
+        };
+        if let Err(e) = result {
             tracing::warn!("cannot set the menu bar icon: {e}");
         }
     }
@@ -59,16 +65,16 @@ mod mac {
     /// Creates the menu bar item. Must run on the main thread, inside the event loop.
     pub fn install(tx: Sender<Input>) {
         event_loop::invoke(move || {
-            MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+            let handler: Arc<dyn Fn(MenuEvent) + Send + Sync> = Arc::new(move |event: MenuEvent| {
                 if let Some(action) = MenuAction::from_id(&event.id.0) {
                     let _ = tx.send(Input::Menu(action));
                 }
-            }));
-            let (first, template) = icon(IconState::Ready, 0);
+            });
+            MenuEvent::set_event_handler(Some(handler));
+            let (first, _) = icon(IconState::Ready, 0);
             let tray = TrayIconBuilder::new()
                 .with_menu(Box::new(Menu::new()))
-                .with_icon(first)
-                .with_icon_as_template(template)
+                .with_icon_templated(first)
                 .with_tooltip("Hark")
                 .build();
             match tray {
