@@ -1,0 +1,36 @@
+use std::path::PathBuf;
+
+use hark_ipc::{CleanupSpec, Message};
+
+/// Everything the worker needs to run one dictation session.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionParams {
+    /// Identifies the session in logs and storage.
+    pub session_id: u64,
+    /// Engine id, e.g. `moonshine-base`.
+    pub engine: String,
+    /// Directory holding the engine's model files.
+    pub model_dir: PathBuf,
+    /// Vocabulary for the engine (where supported) and the clean-up model.
+    pub vocabulary_words: Vec<String>,
+    /// `(heard, meant)` replacements applied to engine text.
+    pub replacements: Vec<(String, String)>,
+    /// Clean-up model, if clean-up is on.
+    pub cleanup: Option<CleanupSpec>,
+    /// CPU threads for the engine; 0 means automatic.
+    pub threads: u32,
+}
+
+impl SessionParams {
+    pub(crate) fn into_message(self) -> Message {
+        Message::StartSession {
+            session_id: self.session_id,
+            engine: self.engine,
+            model_dir: self.model_dir,
+            vocabulary_words: self.vocabulary_words,
+            replacements: self.replacements,
+            cleanup: self.cleanup,
+            threads: self.threads,
+        }
+    }
+}
