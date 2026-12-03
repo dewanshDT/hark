@@ -5,5 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+description = "Offline speech-to-text engines for Hark, backed by sherpa-onnx."
 
 [dependencies]
+sherpa-onnx = "2.0.3"
+thiserror = "2"
+
+[dev-dependencies]
+hark-audio = { path = "../hark-audio", default-features = false }
+hark-models = { path = "../hark-models" }
+tempfile = "3"
