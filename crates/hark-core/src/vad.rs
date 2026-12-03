@@ -172,7 +172,9 @@ impl Segmenter {
         self.pending.extend_from_slice(samples);
         let usable = self.pending.len() / FRAME_SAMPLES * FRAME_SAMPLES;
         let data: Vec<f32> = self.pending.drain(..usable).collect();
-        data.chunks_exact(FRAME_SAMPLES)
+        data.as_chunks::<FRAME_SAMPLES>()
+            .0
+            .iter()
             .filter_map(|f| self.frame(f))
             .collect()
     }

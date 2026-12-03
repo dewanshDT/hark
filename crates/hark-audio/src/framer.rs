@@ -10,7 +10,7 @@ impl Framer {
     pub(crate) fn push(&mut self, samples: &[f32], mut emit: impl FnMut(Frame)) {
         self.buf.extend_from_slice(samples);
         let full = self.buf.len() / FRAME_SAMPLES * FRAME_SAMPLES;
-        for chunk in self.buf[..full].chunks_exact(FRAME_SAMPLES) {
+        for chunk in self.buf[..full].as_chunks::<FRAME_SAMPLES>().0 {
             emit(chunk.to_vec());
         }
         self.buf.drain(..full);

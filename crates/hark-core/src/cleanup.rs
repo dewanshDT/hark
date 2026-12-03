@@ -135,10 +135,11 @@ pub fn build_messages(text: &str, context: &[String], words: &[String]) -> Vec<C
 /// segment. Appends `/no_think` to the last message for those (not for "instruct" variants).
 pub fn for_model(mut messages: Vec<ChatMessage>, model: &str) -> Vec<ChatMessage> {
     let m = model.to_lowercase();
-    if m.contains("qwen3") && !m.contains("instruct") {
-        if let Some(last) = messages.last_mut() {
-            last.content.push_str(" /no_think");
-        }
+    if m.contains("qwen3")
+        && !m.contains("instruct")
+        && let Some(last) = messages.last_mut()
+    {
+        last.content.push_str(" /no_think");
     }
     messages
 }
