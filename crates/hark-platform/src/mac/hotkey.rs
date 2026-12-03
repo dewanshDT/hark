@@ -15,7 +15,7 @@ use core_graphics::event::{
 
 use super::perms::is_trusted;
 use crate::keys::Tracker;
-use crate::{Error, KeyEvent, KeyMsg, Result};
+use crate::{Error, KeyMsg, Result};
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
