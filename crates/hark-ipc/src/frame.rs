@@ -72,10 +72,12 @@ pub fn read_frame<R: Read>(r: &mut R) -> Result<Frame> {
     r.read_exact(&mut payload)?;
     match header[0] {
         KIND_CONTROL => Ok(Frame::Control(serde_json::from_slice(&payload)?)),
-        KIND_AUDIO if len % 4 == 0 => Ok(Frame::Audio(
+        KIND_AUDIO if len.is_multiple_of(4) => Ok(Frame::Audio(
             payload
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect(),
         )),
         KIND_AUDIO => Err(Error::BadAudioLength(len)),
