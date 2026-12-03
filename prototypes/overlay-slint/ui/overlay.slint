@@ -1,0 +1,88 @@
+component Band inherits Rectangle {
+    in property <string> head;
+    in property <string> tail;
+    background: #080808cc;
+    border-radius: 4px;
+    height: 30px;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        Text {
+            text: root.head;
+            color: white;
+            font-size: 20px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.tail;
+            color: #ffffff8c;
+            font-size: 20px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Overlay inherits Window {
+    in property <string> chip-text;
+    in property <string> head1;
+    in property <string> tail1;
+    in property <string> head2;
+    in property <string> tail2;
+    in property <bool> has1;
+    in property <bool> has2;
+
+    width: 1140px;
+    height: 110px;
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+
+    VerticalLayout {
+        alignment: end;
+        spacing: 8px;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                background: #080808c7;
+                border-radius: 14px;
+                height: 28px;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            background: #ff5a5f;
+                            border-radius: 4px;
+                        }
+                    }
+                    Text {
+                        text: root.chip-text;
+                        color: white;
+                        font-size: 13px;
+                        font-weight: 500;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            if root.has1: HorizontalLayout {
+                alignment: center;
+                Band { head: root.head1; tail: root.tail1; }
+            }
+            if root.has2: HorizontalLayout {
+                alignment: center;
+                Band { head: root.head2; tail: root.tail2; }
+            }
+        }
+    }
+}
