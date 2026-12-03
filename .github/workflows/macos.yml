@@ -1,0 +1,47 @@
+name: macos
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            prototypes/overlay-slint -> target
+      - run: cargo test --workspace
+      - name: Test and build the Slint prototype
+        run: |
+          cargo test --manifest-path prototypes/overlay-slint/Cargo.toml
+          prototypes/overlay-slint/build.sh
+      - name: Build the AppKit prototype
+        run: prototypes/overlay-appkit/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overlay-slint
+          path: prototypes/overlay-slint/overlay-slint.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overlay-appkit
+          path: prototypes/overlay-appkit/overlay-appkit.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: measure-scripts
+          path: prototypes/measure.sh
+          retention-days: 14
