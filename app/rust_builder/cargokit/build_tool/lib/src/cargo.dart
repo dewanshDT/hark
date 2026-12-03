@@ -27,6 +27,9 @@ class CrateInfo {
 
   final String packageName;
 
+  /// Cargo names the library file after the package with `-` turned into `_`.
+  String get libraryName => packageName.replaceAll('-', '_');
+
   static CrateInfo parseManifest(String manifest, {final String? fileName}) {
     final toml = TomlDocument.parse(manifest);
     final package = toml.toMap()['package'];
