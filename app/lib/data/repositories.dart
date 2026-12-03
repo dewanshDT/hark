@@ -1,0 +1,42 @@
+import 'models.dart';
+
+abstract interface class ConfigRepository {
+  Future<HarkSettings> get();
+  Future<void> set(HarkSettings settings);
+  Stream<HarkSettings> watch();
+}
+
+abstract interface class HistoryRepository {
+  /// Newest first, keyset-paged: pass [HistoryPage.next] to get older entries.
+  Future<HistoryPage> page(
+    HistoryQuery query, {
+    HistoryCursor? after,
+    int limit = 50,
+  });
+  Future<int> count(HistoryQuery query);
+  Future<List<String>> apps();
+  Future<void> delete(int id);
+  Future<void> clearDay(DateTime day);
+  Future<void> clearAll();
+}
+
+abstract interface class ModelsRepository {
+  Future<List<ModelInfo>> list(ModelKind kind);
+  Future<void> download(String id);
+  Future<void> cancelDownload(String id);
+
+  /// Progress for every model currently downloading.
+  Stream<DownloadProgress> downloads();
+
+  /// Runs the speed benchmark on this device and returns the updated model.
+  Future<ModelInfo> measure(String id);
+}
+
+abstract interface class AgentRepository {
+  Stream<AgentState> watchState();
+  Future<Map<HarkPermission, PermissionStatus>> permissions();
+  Stream<Map<HarkPermission, PermissionStatus>> watchPermissions();
+  Future<void> requestPermission(HarkPermission permission);
+  Future<void> openSettingsPane(HarkPermission permission);
+  Future<MemoryFigures> memory();
+}
