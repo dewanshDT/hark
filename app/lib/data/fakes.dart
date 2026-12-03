@@ -144,7 +144,17 @@ class FakeHistoryRepository implements HistoryRepository {
 }
 
 class FakeModelsRepository implements ModelsRepository {
-  FakeModelsRepository({this.tick = const Duration(milliseconds: 300)});
+  FakeModelsRepository({
+    this.tick = const Duration(milliseconds: 300),
+    Set<String> notDownloaded = const {},
+    this.checks = const {},
+  }) {
+    for (final id in notDownloaded) {
+      _replace(id, (m) => m.copyWith(status: ModelStatus.notDownloaded));
+    }
+  }
+
+  final Map<String, CleanupCheck> checks;
 
   final Duration tick;
   final _progress = StreamController<DownloadProgress>.broadcast();
@@ -270,29 +280,95 @@ class FakeModelsRepository implements ModelsRepository {
     _replace(id, (m) => m.copyWith(speed: 18));
     return _models.firstWhere((m) => m.id == id);
   }
+
+  @override
+  Future<CleanupCheck> checkCleanup(String id) async {
+    await Future<void>.delayed(tick);
+    return checks[id] ??
+        switch (id) {
+          'gemma3-1b' => const CleanupCheck(
+            modelId: 'gemma3-1b',
+            secondsPerSegment: 0.38,
+            keepChangedPct: 11.3,
+          ),
+          _ => CleanupCheck(
+            modelId: id,
+            secondsPerSegment: 1.05,
+            keepChangedPct: 0,
+          ),
+        };
+  }
 }
 
 class FakeAgentRepository implements AgentRepository {
   FakeAgentRepository({
     Map<HarkPermission, PermissionStatus>? permissions,
     this.state = const AgentState(AgentPhase.ready, 'Ready · using 14 MB'),
+    this.grantOnRequest = true,
   }) : _permissions =
            permissions ??
            {
              HarkPermission.microphone: PermissionStatus.granted,
              HarkPermission.accessibility: PermissionStatus.notDetermined,
              HarkPermission.inputMonitoring: PermissionStatus.notDetermined,
-           };
+           },
+       _state = state;
 
   final AgentState state;
+
+  /// When false, a permission request ends in [PermissionStatus.denied].
+  final bool grantOnRequest;
   final Map<HarkPermission, PermissionStatus> _permissions;
+  AgentState _state;
+  final _states = StreamController<AgentState>.broadcast();
   final _controller =
       StreamController<Map<HarkPermission, PermissionStatus>>.broadcast();
   final List<HarkPermission> openedPanes = [];
+  final List<HarkPermission> requested = [];
+  int keyboardSettingsOpened = 0;
 
   @override
   Stream<AgentState> watchState() async* {
-    yield state;
+    yield _state;
+    yield* _states.stream;
+  }
+
+  void emit(AgentState next) {
+    _state = next;
+    _states.add(next);
+  }
+
+  /// Plays one dictation through the state stream, as the agent would.
+  Future<void> simulateDictation({
+    String text = 'Can you send the report by Friday? Thanks.',
+    String app = 'Hark Settings',
+    Duration step = const Duration(milliseconds: 200),
+  }) async {
+    final words = text.split(' ');
+    for (var i = 1; i <= words.length; i++) {
+      emit(
+        AgentState(
+          AgentPhase.listening,
+          'Listening',
+          caption: words.take(i).join(' '),
+        ),
+      );
+      await Future<void>.delayed(step);
+    }
+    emit(const AgentState(AgentPhase.working, 'Tidying up'));
+    await Future<void>.delayed(step);
+    emit(
+      AgentState(
+        AgentPhase.ready,
+        'Inserted',
+        inserted: InsertedEvent(text, app),
+      ),
+    );
+  }
+
+  void setPermission(HarkPermission p, PermissionStatus status) {
+    _permissions[p] = status;
+    _controller.add(Map.of(_permissions));
   }
 
   @override
@@ -305,8 +381,11 @@ class FakeAgentRepository implements AgentRepository {
 
   @override
   Future<void> requestPermission(HarkPermission permission) async {
-    _permissions[permission] = PermissionStatus.granted;
-    _controller.add(Map.of(_permissions));
+    requested.add(permission);
+    setPermission(
+      permission,
+      grantOnRequest ? PermissionStatus.granted : PermissionStatus.denied,
+    );
   }
 
   @override
@@ -315,6 +394,19 @@ class FakeAgentRepository implements AgentRepository {
   }
 
   @override
+  Future<void> openKeyboardSettings() async {
+    keyboardSettingsOpened++;
+  }
+
+  @override
   Future<MemoryFigures> memory() async =>
       const MemoryFigures(rightNowMb: 14, whileTalkingMb: 474);
+
+  @override
+  Future<StorageFigures> storage() async => const StorageFigures(
+    modelsMb: 2800,
+    modelCount: 2,
+    recordingsMb: 412,
+    recordingCount: 1287,
+  );
 }
