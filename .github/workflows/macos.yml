@@ -24,6 +24,12 @@ jobs:
             . -> target
             prototypes/overlay-slint -> target
       - run: cargo test --workspace
+      - name: Build hark-rs (release, ad-hoc signed)
+        run: |
+          cargo build --release -p hark-cli
+          codesign --force --sign - target/release/hark-rs
+          target/release/hark-rs --version
+          (cd target/release && zip -q ../../hark-rs-macos.zip hark-rs)
       - name: Test and build the Slint prototype
         run: |
           cargo test --manifest-path prototypes/overlay-slint/Cargo.toml
@@ -39,6 +45,11 @@ jobs:
         with:
           name: overlay-appkit
           path: prototypes/overlay-appkit/overlay-appkit.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-rs-macos
+          path: hark-rs-macos.zip
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
