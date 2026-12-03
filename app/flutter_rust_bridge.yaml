@@ -1,0 +1,4 @@
+rust_input: crate::api
+rust_root: ../crates/hark-ffi/
+dart_output: lib/data/ffi/generated
+dart_entrypoint_class_name: HarkNative

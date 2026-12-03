@@ -1,0 +1,70 @@
+import 'dart:async';
+
+import 'ffi/generated/api/models.dart';
+import 'models.dart';
+import 'repositories.dart';
+
+/// [ModelsRepository] over the model cache through the native library.
+class FfiModelsRepository implements ModelsRepository {
+  final _progress = StreamController<DownloadProgress>.broadcast();
+  final _active = <String>{};
+  final _errors = <String, String>{};
+
+  @override
+  Future<List<ModelInfo>> list(ModelKind kind) async {
+    final models = await modelsList(
+      kind: kind == ModelKind.speech ? 'speech' : 'cleanup',
+    );
+    return models.map(_fromFfi).toList();
+  }
+
+  @override
+  Future<void> download(String id) async {
+    if (!_active.add(id)) return;
+    _errors.remove(id);
+    modelsDownload(id: id).listen(
+      (e) {
+        if (e.error != null) _errors[id] = e.error!;
+        _progress.add(DownloadProgress(id, e.fraction, done: e.done));
+      },
+      onError: (Object e) {
+        _errors[id] = '$e';
+        _progress.add(DownloadProgress(id, 0, done: true));
+      },
+      onDone: () => _active.remove(id),
+    );
+  }
+
+  @override
+  Future<void> cancelDownload(String id) => modelsCancel(id: id);
+
+  @override
+  Stream<DownloadProgress> downloads() => _progress.stream;
+
+  @override
+  Future<ModelInfo> measure(String id) async =>
+      _fromFfi(await modelsMeasure(id: id));
+
+  /// Deletes an installed model.
+  Future<void> delete(String id) => modelsDelete(id: id);
+
+  /// Why the last download of [id] failed, if it did.
+  String? downloadError(String id) => _errors[id];
+}
+
+ModelInfo _fromFfi(FfiModel m) => ModelInfo(
+  id: m.id,
+  kind: m.kind == 'speech' ? ModelKind.speech : ModelKind.cleanup,
+  name: m.name,
+  description: m.description,
+  status: switch (m.status) {
+    'ready' => ModelStatus.ready,
+    'downloading' => ModelStatus.downloading,
+    _ => ModelStatus.notDownloaded,
+  },
+  accuracy: m.accuracy,
+  speed: m.speed,
+  memoryMb: m.memoryMb,
+  diskMb: m.diskMb,
+  recommended: m.recommended,
+);

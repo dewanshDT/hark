@@ -1,17 +1,30 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'fakes.dart';
+import 'ffi_config.dart';
+import 'ffi_history.dart';
+import 'ffi_models.dart';
 import 'models.dart';
 import 'repositories.dart';
 
+/// True once the native library has loaded; main overrides it. Tests and Widgetbook keep the
+/// fakes.
+final nativeReadyProvider = Provider<bool>((_) => false);
+
 final configRepositoryProvider = Provider<ConfigRepository>(
-  (ref) => FakeConfigRepository(),
+  (ref) => ref.watch(nativeReadyProvider)
+      ? FfiConfigRepository()
+      : FakeConfigRepository(),
 );
 final historyRepositoryProvider = Provider<HistoryRepository>(
-  (ref) => FakeHistoryRepository(),
+  (ref) => ref.watch(nativeReadyProvider)
+      ? FfiHistoryRepository()
+      : FakeHistoryRepository(),
 );
 final modelsRepositoryProvider = Provider<ModelsRepository>(
-  (ref) => FakeModelsRepository(),
+  (ref) => ref.watch(nativeReadyProvider)
+      ? FfiModelsRepository()
+      : FakeModelsRepository(),
 );
 final agentRepositoryProvider = Provider<AgentRepository>(
   (ref) => FakeAgentRepository(),
