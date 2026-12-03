@@ -5,5 +5,17 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
+description = "Audio sources for Hark: WAV files and the microphone, as 16 kHz mono 30 ms frames."
+
+[features]
+default = ["mic"]
+mic = ["dep:cpal"]
 
 [dependencies]
+cpal = { version = "0.18", optional = true }
+hound = "3.5"
+rubato = "5"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
