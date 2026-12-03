@@ -1,0 +1,67 @@
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Sender;
+
+use crate::{AppInfo, Error, KeyMsg, Permission, Permissions, Result};
+
+pub(crate) struct HotkeyInner;
+
+impl HotkeyInner {
+    pub(crate) fn start(_: Sender<KeyMsg>, _: Arc<AtomicBool>) -> Result<Self> {
+        Err(Error::Unsupported)
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        false
+    }
+}
+
+pub(crate) fn permissions() -> Permissions {
+    Permissions {
+        microphone: Permission::Denied,
+        input_monitoring: Permission::Denied,
+        accessibility: Permission::Denied,
+    }
+}
+
+pub(crate) fn request_microphone(done: Box<dyn FnOnce(bool) + Send>) {
+    done(false);
+}
+
+pub(crate) fn request_input_monitoring() {}
+
+pub(crate) fn request_accessibility() -> bool {
+    false
+}
+
+pub(crate) fn open_url(_: &str) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn frontmost_app() -> Option<AppInfo> {
+    None
+}
+
+pub(crate) fn copy_to_clipboard(_: &str) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn paste(_: &str) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn type_text(_: &str) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn send_undo() -> Result<()> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn login_item_enabled() -> bool {
+    false
+}
+
+pub(crate) fn set_login_item(_: bool) -> Result<()> {
+    Err(Error::Unsupported)
+}
