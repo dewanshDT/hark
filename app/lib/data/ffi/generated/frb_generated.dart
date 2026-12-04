@@ -71,7 +71,7 @@ class HarkNative
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1161842208;
+  int get rustContentHash => -1867057615;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -83,15 +83,31 @@ class HarkNative
 }
 
 abstract class HarkNativeApi extends BaseApi {
+  Future<void> crateApiAgentAgentGetStatus();
+
   Future<void> crateApiAgentAgentInsertAgain({required PlatformInt64 id});
 
+  Future<void> crateApiAgentAgentInsertText({required String text});
+
+  Future<bool> crateApiAgentAgentIsRunning();
+
+  Future<void> crateApiAgentAgentOpenSettings({required String pane});
+
   Future<bool> crateApiAgentAgentReloadConfig();
+
+  Future<void> crateApiAgentAgentRequestPermission({required String kind});
+
+  Future<void> crateApiAgentAgentTestDictation({required bool start});
+
+  Stream<FfiAgentEvent> crateApiAgentAgentWatch();
 
   Future<FfiSettings> crateApiConfigConfigGet();
 
   Future<void> crateApiConfigConfigSet({required FfiSettings settings});
 
   Stream<FfiSettings> crateApiConfigConfigWatch();
+
+  Future<FfiAgentEvent> crateApiAgentFfiAgentEventDefault();
 
   Future<PlatformInt64> crateApiHistoryHistoryApplyRetention({
     required int keepDays,
@@ -131,6 +147,10 @@ abstract class HarkNativeApi extends BaseApi {
 
   Future<void> crateApiModelsModelsCancel({required String id});
 
+  Future<FfiCleanupCheck> crateApiModelsModelsCheckCleanup({
+    required String id,
+  });
+
   Future<void> crateApiModelsModelsDelete({required String id});
 
   Stream<FfiDownloadEvent> crateApiModelsModelsDownload({required String id});
@@ -138,6 +158,8 @@ abstract class HarkNativeApi extends BaseApi {
   Future<List<FfiModel>> crateApiModelsModelsList({required String kind});
 
   Future<FfiModel> crateApiModelsModelsMeasure({required String id});
+
+  Future<FfiStorage> crateApiModelsStorageFigures();
 }
 
 class HarkNativeApiImpl extends HarkNativeApiImplPlatform
@@ -150,6 +172,33 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   });
 
   @override
+  Future<void> crateApiAgentAgentGetStatus() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAgentAgentGetStatusConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAgentAgentGetStatusConstMeta =>
+      const TaskConstMeta(debugName: "agent_get_status", argNames: []);
+
+  @override
   Future<void> crateApiAgentAgentInsertAgain({required PlatformInt64 id}) {
     return handler.executeNormal(
       NormalTask(
@@ -159,7 +208,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 2,
             port: port_,
           );
         },
@@ -178,6 +227,89 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "agent_insert_again", argNames: ["id"]);
 
   @override
+  Future<void> crateApiAgentAgentInsertText({required String text}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAgentAgentInsertTextConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAgentAgentInsertTextConstMeta =>
+      const TaskConstMeta(debugName: "agent_insert_text", argNames: ["text"]);
+
+  @override
+  Future<bool> crateApiAgentAgentIsRunning() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAgentAgentIsRunningConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAgentAgentIsRunningConstMeta =>
+      const TaskConstMeta(debugName: "agent_is_running", argNames: []);
+
+  @override
+  Future<void> crateApiAgentAgentOpenSettings({required String pane}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(pane, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAgentAgentOpenSettingsConstMeta,
+        argValues: [pane],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAgentAgentOpenSettingsConstMeta =>
+      const TaskConstMeta(debugName: "agent_open_settings", argNames: ["pane"]);
+
+  @override
   Future<bool> crateApiAgentAgentReloadConfig() {
     return handler.executeNormal(
       NormalTask(
@@ -186,7 +318,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 2,
+            funcId: 6,
             port: port_,
           );
         },
@@ -205,6 +337,100 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "agent_reload_config", argNames: []);
 
   @override
+  Future<void> crateApiAgentAgentRequestPermission({required String kind}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(kind, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAgentAgentRequestPermissionConstMeta,
+        argValues: [kind],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAgentAgentRequestPermissionConstMeta =>
+      const TaskConstMeta(
+        debugName: "agent_request_permission",
+        argNames: ["kind"],
+      );
+
+  @override
+  Future<void> crateApiAgentAgentTestDictation({required bool start}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(start, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAgentAgentTestDictationConstMeta,
+        argValues: [start],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAgentAgentTestDictationConstMeta =>
+      const TaskConstMeta(
+        debugName: "agent_test_dictation",
+        argNames: ["start"],
+      );
+
+  @override
+  Stream<FfiAgentEvent> crateApiAgentAgentWatch() {
+    final sink = RustStreamSink<FfiAgentEvent>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_StreamSink_ffi_agent_event_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 9,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiAgentAgentWatchConstMeta,
+          argValues: [sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiAgentAgentWatchConstMeta =>
+      const TaskConstMeta(debugName: "agent_watch", argNames: ["sink"]);
+
+  @override
   Future<FfiSettings> crateApiConfigConfigGet() {
     return handler.executeNormal(
       NormalTask(
@@ -213,7 +439,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 3,
+            funcId: 10,
             port: port_,
           );
         },
@@ -241,7 +467,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 4,
+            funcId: 11,
             port: port_,
           );
         },
@@ -271,7 +497,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 5,
+              funcId: 12,
               port: port_,
             );
           },
@@ -292,6 +518,33 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "config_watch", argNames: ["sink"]);
 
   @override
+  Future<FfiAgentEvent> crateApiAgentFfiAgentEventDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_agent_event,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAgentFfiAgentEventDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAgentFfiAgentEventDefaultConstMeta =>
+      const TaskConstMeta(debugName: "ffi_agent_event_default", argNames: []);
+
+  @override
   Future<PlatformInt64> crateApiHistoryHistoryApplyRetention({
     required int keepDays,
   }) {
@@ -303,7 +556,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 14,
             port: port_,
           );
         },
@@ -333,7 +586,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 15,
             port: port_,
           );
         },
@@ -360,7 +613,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 16,
             port: port_,
           );
         },
@@ -396,7 +649,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 17,
             port: port_,
           );
         },
@@ -429,7 +682,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 18,
             port: port_,
           );
         },
@@ -461,7 +714,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 19,
             port: port_,
           );
         },
@@ -492,7 +745,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 20,
             port: port_,
           );
         },
@@ -526,7 +779,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 21,
             port: port_,
           );
         },
@@ -555,7 +808,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 22,
             port: port_,
           );
         },
@@ -583,7 +836,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 23,
             port: port_,
           );
         },
@@ -611,7 +864,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 24,
             port: port_,
           );
         },
@@ -630,6 +883,36 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "models_cancel", argNames: ["id"]);
 
   @override
+  Future<FfiCleanupCheck> crateApiModelsModelsCheckCleanup({
+    required String id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_cleanup_check,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiModelsModelsCheckCleanupConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiModelsModelsCheckCleanupConstMeta =>
+      const TaskConstMeta(debugName: "models_check_cleanup", argNames: ["id"]);
+
+  @override
   Future<void> crateApiModelsModelsDelete({required String id}) {
     return handler.executeNormal(
       NormalTask(
@@ -639,7 +922,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 26,
             port: port_,
           );
         },
@@ -670,7 +953,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 18,
+              funcId: 27,
               port: port_,
             );
           },
@@ -703,7 +986,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 28,
             port: port_,
           );
         },
@@ -731,7 +1014,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 29,
             port: port_,
           );
         },
@@ -749,10 +1032,45 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   TaskConstMeta get kCrateApiModelsModelsMeasureConstMeta =>
       const TaskConstMeta(debugName: "models_measure", argNames: ["id"]);
 
+  @override
+  Future<FfiStorage> crateApiModelsStorageFigures() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 30,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_storage,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiModelsStorageFiguresConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiModelsStorageFiguresConstMeta =>
+      const TaskConstMeta(debugName: "storage_figures", argNames: []);
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return AnyhowException(raw as String);
+  }
+
+  @protected
+  RustStreamSink<FfiAgentEvent> dco_decode_StreamSink_ffi_agent_event_Sse(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
   }
 
   @protected
@@ -790,6 +1108,12 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  FfiAgentStatus dco_decode_box_autoadd_ffi_agent_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_ffi_agent_status(raw);
+  }
+
+  @protected
   FfiCursor dco_decode_box_autoadd_ffi_cursor(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_ffi_cursor(raw);
@@ -820,9 +1144,72 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_u_64(raw);
+  }
+
+  @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   double dco_decode_f_64(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as double;
+  }
+
+  @protected
+  FfiAgentEvent dco_decode_ffi_agent_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return FfiAgentEvent(
+      kind: dco_decode_String(arr[0]),
+      status: dco_decode_opt_box_autoadd_ffi_agent_status(arr[1]),
+      state: dco_decode_opt_String(arr[2]),
+      text: dco_decode_opt_String(arr[3]),
+      app: dco_decode_opt_String(arr[4]),
+      stableWords: dco_decode_u_32(arr[5]),
+      page: dco_decode_opt_String(arr[6]),
+    );
+  }
+
+  @protected
+  FfiAgentStatus dco_decode_ffi_agent_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return FfiAgentStatus(
+      state: dco_decode_String(arr[0]),
+      microphone: dco_decode_String(arr[1]),
+      inputMonitoring: dco_decode_String(arr[2]),
+      accessibility: dco_decode_String(arr[3]),
+      agentMb: dco_decode_opt_box_autoadd_u_64(arr[4]),
+      workerMb: dco_decode_opt_box_autoadd_u_64(arr[5]),
+      whileTalkingMb: dco_decode_opt_box_autoadd_u_64(arr[6]),
+      modelReady: dco_decode_bool(arr[7]),
+      modelDownload: dco_decode_opt_box_autoadd_u_8(arr[8]),
+      paused: dco_decode_bool(arr[9]),
+      hotkeyOk: dco_decode_bool(arr[10]),
+    );
+  }
+
+  @protected
+  FfiCleanupCheck dco_decode_ffi_cleanup_check(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return FfiCleanupCheck(
+      modelId: dco_decode_String(arr[0]),
+      secondsPerSegment: dco_decode_f_64(arr[1]),
+      keepChangedPct: dco_decode_f_64(arr[2]),
+    );
   }
 
   @protected
@@ -957,8 +1344,8 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiSettings dco_decode_ffi_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 21)
-      throw Exception('unexpected arr length: expect 21 but see ${arr.length}');
+    if (arr.length != 23)
+      throw Exception('unexpected arr length: expect 23 but see ${arr.length}');
     return FfiSettings(
       shortcut: dco_decode_list_String(arr[0]),
       startMode: dco_decode_String(arr[1]),
@@ -981,6 +1368,22 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       loadPolicy: dco_decode_String(arr[18]),
       unloadAfterSeconds: dco_decode_i_32(arr[19]),
       keepRecordings: dco_decode_bool(arr[20]),
+      firstRunDone: dco_decode_bool(arr[21]),
+      firstRunStep: dco_decode_i_32(arr[22]),
+    );
+  }
+
+  @protected
+  FfiStorage dco_decode_ffi_storage(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return FfiStorage(
+      modelsMb: dco_decode_f_64(arr[0]),
+      modelCount: dco_decode_u_32(arr[1]),
+      recordingsMb: dco_decode_f_64(arr[2]),
+      recordingCount: dco_decode_u_32(arr[3]),
     );
   }
 
@@ -1045,6 +1448,12 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  FfiAgentStatus? dco_decode_opt_box_autoadd_ffi_agent_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_ffi_agent_status(raw);
+  }
+
+  @protected
   FfiCursor? dco_decode_opt_box_autoadd_ffi_cursor(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_ffi_cursor(raw);
@@ -1057,9 +1466,27 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_64(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_8(raw);
+  }
+
+  @protected
   int dco_decode_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeU64(raw);
   }
 
   @protected
@@ -1079,6 +1506,14 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_String(deserializer);
     return AnyhowException(inner);
+  }
+
+  @protected
+  RustStreamSink<FfiAgentEvent> sse_decode_StreamSink_ffi_agent_event_Sse(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
   }
 
   @protected
@@ -1117,6 +1552,14 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  FfiAgentStatus sse_decode_box_autoadd_ffi_agent_status(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_ffi_agent_status(deserializer));
+  }
+
+  @protected
   FfiCursor sse_decode_box_autoadd_ffi_cursor(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_ffi_cursor(deserializer));
@@ -1151,9 +1594,84 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_64(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_8(deserializer));
+  }
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  FfiAgentEvent sse_decode_ffi_agent_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_String(deserializer);
+    var var_status = sse_decode_opt_box_autoadd_ffi_agent_status(deserializer);
+    var var_state = sse_decode_opt_String(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_app = sse_decode_opt_String(deserializer);
+    var var_stableWords = sse_decode_u_32(deserializer);
+    var var_page = sse_decode_opt_String(deserializer);
+    return FfiAgentEvent(
+      kind: var_kind,
+      status: var_status,
+      state: var_state,
+      text: var_text,
+      app: var_app,
+      stableWords: var_stableWords,
+      page: var_page,
+    );
+  }
+
+  @protected
+  FfiAgentStatus sse_decode_ffi_agent_status(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_state = sse_decode_String(deserializer);
+    var var_microphone = sse_decode_String(deserializer);
+    var var_inputMonitoring = sse_decode_String(deserializer);
+    var var_accessibility = sse_decode_String(deserializer);
+    var var_agentMb = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_workerMb = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_whileTalkingMb = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_modelReady = sse_decode_bool(deserializer);
+    var var_modelDownload = sse_decode_opt_box_autoadd_u_8(deserializer);
+    var var_paused = sse_decode_bool(deserializer);
+    var var_hotkeyOk = sse_decode_bool(deserializer);
+    return FfiAgentStatus(
+      state: var_state,
+      microphone: var_microphone,
+      inputMonitoring: var_inputMonitoring,
+      accessibility: var_accessibility,
+      agentMb: var_agentMb,
+      workerMb: var_workerMb,
+      whileTalkingMb: var_whileTalkingMb,
+      modelReady: var_modelReady,
+      modelDownload: var_modelDownload,
+      paused: var_paused,
+      hotkeyOk: var_hotkeyOk,
+    );
+  }
+
+  @protected
+  FfiCleanupCheck sse_decode_ffi_cleanup_check(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_modelId = sse_decode_String(deserializer);
+    var var_secondsPerSegment = sse_decode_f_64(deserializer);
+    var var_keepChangedPct = sse_decode_f_64(deserializer);
+    return FfiCleanupCheck(
+      modelId: var_modelId,
+      secondsPerSegment: var_secondsPerSegment,
+      keepChangedPct: var_keepChangedPct,
+    );
   }
 
   @protected
@@ -1310,6 +1828,8 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     var var_loadPolicy = sse_decode_String(deserializer);
     var var_unloadAfterSeconds = sse_decode_i_32(deserializer);
     var var_keepRecordings = sse_decode_bool(deserializer);
+    var var_firstRunDone = sse_decode_bool(deserializer);
+    var var_firstRunStep = sse_decode_i_32(deserializer);
     return FfiSettings(
       shortcut: var_shortcut,
       startMode: var_startMode,
@@ -1332,6 +1852,23 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       loadPolicy: var_loadPolicy,
       unloadAfterSeconds: var_unloadAfterSeconds,
       keepRecordings: var_keepRecordings,
+      firstRunDone: var_firstRunDone,
+      firstRunStep: var_firstRunStep,
+    );
+  }
+
+  @protected
+  FfiStorage sse_decode_ffi_storage(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_modelsMb = sse_decode_f_64(deserializer);
+    var var_modelCount = sse_decode_u_32(deserializer);
+    var var_recordingsMb = sse_decode_f_64(deserializer);
+    var var_recordingCount = sse_decode_u_32(deserializer);
+    return FfiStorage(
+      modelsMb: var_modelsMb,
+      modelCount: var_modelCount,
+      recordingsMb: var_recordingsMb,
+      recordingCount: var_recordingCount,
     );
   }
 
@@ -1443,6 +1980,19 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  FfiAgentStatus? sse_decode_opt_box_autoadd_ffi_agent_status(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_ffi_agent_status(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   FfiCursor? sse_decode_opt_box_autoadd_ffi_cursor(
     SseDeserializer deserializer,
   ) {
@@ -1467,9 +2017,37 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_8(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint32();
+  }
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getBigUint64();
   }
 
   @protected
@@ -1490,6 +2068,23 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void sse_encode_StreamSink_ffi_agent_event_Sse(
+    RustStreamSink<FfiAgentEvent> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_agent_event,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
   }
 
   @protected
@@ -1545,6 +2140,15 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_ffi_agent_status(
+    FfiAgentStatus self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_ffi_agent_status(self, serializer);
+  }
+
+  @protected
   void sse_encode_box_autoadd_ffi_cursor(
     FfiCursor self,
     SseSerializer serializer,
@@ -1590,9 +2194,66 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self, serializer);
+  }
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_ffi_agent_event(
+    FfiAgentEvent self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_box_autoadd_ffi_agent_status(self.status, serializer);
+    sse_encode_opt_String(self.state, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_String(self.app, serializer);
+    sse_encode_u_32(self.stableWords, serializer);
+    sse_encode_opt_String(self.page, serializer);
+  }
+
+  @protected
+  void sse_encode_ffi_agent_status(
+    FfiAgentStatus self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.state, serializer);
+    sse_encode_String(self.microphone, serializer);
+    sse_encode_String(self.inputMonitoring, serializer);
+    sse_encode_String(self.accessibility, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.agentMb, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.workerMb, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.whileTalkingMb, serializer);
+    sse_encode_bool(self.modelReady, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.modelDownload, serializer);
+    sse_encode_bool(self.paused, serializer);
+    sse_encode_bool(self.hotkeyOk, serializer);
+  }
+
+  @protected
+  void sse_encode_ffi_cleanup_check(
+    FfiCleanupCheck self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.modelId, serializer);
+    sse_encode_f_64(self.secondsPerSegment, serializer);
+    sse_encode_f_64(self.keepChangedPct, serializer);
   }
 
   @protected
@@ -1717,6 +2378,17 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_String(self.loadPolicy, serializer);
     sse_encode_i_32(self.unloadAfterSeconds, serializer);
     sse_encode_bool(self.keepRecordings, serializer);
+    sse_encode_bool(self.firstRunDone, serializer);
+    sse_encode_i_32(self.firstRunStep, serializer);
+  }
+
+  @protected
+  void sse_encode_ffi_storage(FfiStorage self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_64(self.modelsMb, serializer);
+    sse_encode_u_32(self.modelCount, serializer);
+    sse_encode_f_64(self.recordingsMb, serializer);
+    sse_encode_u_32(self.recordingCount, serializer);
   }
 
   @protected
@@ -1819,6 +2491,19 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_ffi_agent_status(
+    FfiAgentStatus? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_ffi_agent_status(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_ffi_cursor(
     FfiCursor? self,
     SseSerializer serializer,
@@ -1845,9 +2530,35 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_8(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint32(self);
+  }
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putBigUint64(self);
   }
 
   @protected

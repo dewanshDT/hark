@@ -62,7 +62,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Native library for the FFI tests
-        run: cargo build -p hark-ffi --examples
+        run: cargo build -p hark-ffi --lib --examples
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.8

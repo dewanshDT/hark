@@ -260,3 +260,101 @@ fn find_hark_rs() -> Option<PathBuf> {
     ));
     dirs.into_iter().map(|d| d.join(name)).find(|p| p.is_file())
 }
+
+/// How a clean-up model did on this machine.
+pub struct FfiCleanupCheck {
+    /// Which model.
+    pub model_id: String,
+    /// Mean seconds per segment.
+    pub seconds_per_segment: f64,
+    /// Percent of words changed in text that was already fine.
+    pub keep_changed_pct: f64,
+}
+
+/// Times a clean-up model on this device by running `hark-rs bench-cleanup-child`.
+pub fn models_check_cleanup(id: String) -> Result<FfiCleanupCheck> {
+    let s = spec(&id).ok_or_else(|| anyhow!("unknown model `{id}`"))?;
+    if s.kind != Kind::Llm {
+        bail!("only clean-up models can be checked");
+    }
+    let store = store();
+    if !matches!(store.status(s.manifest_id)?, Status::Ready { .. }) {
+        bail!("download {} first", s.name);
+    }
+    let rs = find_hark_rs().ok_or_else(|| anyhow!("hark-rs was not found next to the app"))?;
+    let out = Command::new(&rs)
+        .args(["bench-cleanup-child", s.manifest_id, "0", "--json"])
+        .env("HARK_MODELS_DIR", store.root())
+        .stderr(Stdio::null())
+        .output()
+        .with_context(|| format!("starting {}", rs.display()))?;
+    if !out.status.success() {
+        bail!("the check failed ({})", out.status);
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let row: serde_json::Value = stdout
+        .lines()
+        .rev()
+        .find(|l| l.starts_with('{'))
+        .and_then(|l| serde_json::from_str(l).ok())
+        .ok_or_else(|| anyhow!("the check returned no result"))?;
+    Ok(FfiCleanupCheck {
+        model_id: id,
+        seconds_per_segment: row["mean_s"].as_f64().unwrap_or(f64::MAX),
+        keep_changed_pct: row["keep_wer"].as_f64().unwrap_or(100.0),
+    })
+}
+
+/// What Hark keeps on disk.
+pub struct FfiStorage {
+    /// Installed models, in MB.
+    pub models_mb: f64,
+    /// How many models are installed.
+    pub model_count: u32,
+    /// Saved recordings, in MB.
+    pub recordings_mb: f64,
+    /// How many recordings.
+    pub recording_count: u32,
+}
+
+/// Disk use of the model cache and the saved recordings.
+pub fn storage_figures() -> Result<FfiStorage> {
+    let store = store();
+    let mut models = 0u64;
+    let mut model_count = 0u32;
+    for s in SPECS {
+        if matches!(store.status(s.manifest_id)?, Status::Ready { .. }) {
+            model_count += 1;
+            models += dir_size(&store.root().join(s.manifest_id)).0;
+        }
+    }
+    let (rec, rec_count) = dir_size(&paths::data_dir()?.join("audio"));
+    Ok(FfiStorage {
+        models_mb: models as f64 / 1e6,
+        model_count,
+        recordings_mb: rec as f64 / 1e6,
+        recording_count: rec_count as u32,
+    })
+}
+
+fn dir_size(dir: &Path) -> (u64, u64) {
+    let mut bytes = 0;
+    let mut files = 0;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&d) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            match e.metadata() {
+                Ok(m) if m.is_dir() => stack.push(e.path()),
+                Ok(m) => {
+                    bytes += m.len();
+                    files += 1;
+                }
+                Err(_) => {}
+            }
+        }
+    }
+    (bytes, files)
+}

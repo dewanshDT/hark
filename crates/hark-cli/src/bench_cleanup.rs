@@ -44,7 +44,7 @@ pub fn run(models: &[String], threads: u32, verbose: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn child(id: &str, threads: u32, verbose: bool) -> Result<()> {
+pub fn child(id: &str, threads: u32, verbose: bool, json: bool) -> Result<()> {
     let store = ModelStore::open_default();
     let path = store
         .path(id)
@@ -68,6 +68,14 @@ pub fn child(id: &str, threads: u32, verbose: bool) -> Result<()> {
             );
         }
     }
-    println!("{}", result.table_row());
+    if json {
+        let s = result.summary();
+        println!(
+            "{}",
+            serde_json::json!({"mean_s": s.mean_s, "keep_wer": s.keep_wer})
+        );
+    } else {
+        println!("{}", result.table_row());
+    }
     Ok(())
 }

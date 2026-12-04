@@ -66,6 +66,10 @@ pub struct FfiSettings {
     pub unload_after_seconds: i32,
     /// Keep audio recordings.
     pub keep_recordings: bool,
+    /// `[behaviour] first_run_done`.
+    pub first_run_done: bool,
+    /// `[app] first_run_step`: where the welcome flow resumes.
+    pub first_run_step: i32,
 }
 
 /// Loads the settings, writing a default `config.toml` first if there is none.
@@ -86,7 +90,7 @@ pub fn config_set(settings: FfiSettings) -> Result<()> {
     let out = apply(&text, &current, &settings)?;
     if out != text {
         write_atomic(&path, &out)?;
-        crate::api::agent::reload(Duration::from_millis(500));
+        crate::api::agent::reload();
     }
     Ok(())
 }
@@ -121,14 +125,15 @@ fn write_atomic(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
-fn app_flags(text: &str) -> (bool, bool) {
-    let doc = text.parse::<toml_edit::DocumentMut>().ok();
-    let flag = |key: &str, default: bool| {
-        doc.as_ref()
-            .and_then(|d| d.get("app")?.get(key)?.as_bool())
-            .unwrap_or(default)
-    };
-    (flag("open_at_login", true), flag("start_sound", false))
+fn app_item(text: &str, key: &str) -> Option<toml_edit::Item> {
+    let doc = text.parse::<toml_edit::DocumentMut>().ok()?;
+    doc.get("app")?.get(key).cloned()
+}
+
+fn app_flag(text: &str, key: &str, default: bool) -> bool {
+    app_item(text, key)
+        .and_then(|i| i.as_bool())
+        .unwrap_or(default)
 }
 
 fn cleanup_id(model: &str) -> &'static str {
@@ -148,7 +153,11 @@ fn cleanup_model(id: &str) -> &'static str {
 }
 
 fn settings_of(cfg: &Config, text: &str) -> FfiSettings {
-    let (open_at_login, start_sound) = app_flags(text);
+    let open_at_login = app_flag(text, "open_at_login", true);
+    let start_sound = app_flag(text, "start_sound", false);
+    let first_run_step = app_item(text, "first_run_step")
+        .and_then(|i| i.as_integer())
+        .unwrap_or(0) as i32;
     FfiSettings {
         shortcut: cfg.shortcut.key.split('+').map(str::to_owned).collect(),
         start_mode: match cfg.shortcut.mode {
@@ -205,6 +214,8 @@ fn settings_of(cfg: &Config, text: &str) -> FfiSettings {
         .into(),
         unload_after_seconds: cfg.memory.unload_after_s as i32,
         keep_recordings: cfg.history.keep_audio,
+        first_run_done: cfg.behaviour.first_run_done,
+        first_run_step,
     }
 }
 
@@ -237,6 +248,8 @@ fn entries(s: &FfiSettings) -> Vec<Entry> {
         ("vocabulary", "words", Value::Array(words)),
         ("history", "keep_days", i64::from(s.retention_days).into()),
         ("history", "keep_audio", s.keep_recordings.into()),
+        ("behaviour", "first_run_done", s.first_run_done.into()),
+        ("app", "first_run_step", i64::from(s.first_run_step).into()),
         ("memory", "load", s.load_policy.as_str().into()),
         (
             "memory",

@@ -4,12 +4,30 @@ import 'package:go_router/go_router.dart';
 import '../screens/history_screen.dart';
 import '../screens/settings_screens.dart';
 import '../screens/first_run/steps.dart';
+import '../data/models.dart';
 import '../data/repositories.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/providers.dart';
 import '../ui/tokens.dart';
 import 'sections.dart';
 import 'settings_shell.dart';
+
+/// Where a page the agent asks for lives.
+String pageLocation(AppPage page) => switch (page) {
+  AppPage.settings => SettingsSection.general.path,
+  AppPage.history => '/history',
+  AppPage.welcome => '/',
+};
+
+/// The page named by a `--page settings|history|welcome` launch argument.
+AppPage? pageFromArgs(List<String> args) {
+  final i = args.indexOf('--page');
+  if (i < 0 || i + 1 >= args.length) return null;
+  for (final p in AppPage.values) {
+    if (p.name == args[i + 1]) return p;
+  }
+  return null;
+}
 
 /// Opens on the first-run step you left off at until first run is finished,
 /// otherwise on General.
@@ -91,6 +109,10 @@ class _HarkAppState extends ConsumerState<HarkApp> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(agentNavigationProvider, (_, next) {
+      final page = next.value;
+      if (page != null) _router.go(pageLocation(page));
+    });
     return MaterialApp.router(
       title: 'Hark Settings',
       debugShowCheckedModeBanner: false,

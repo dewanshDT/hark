@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/data/ffi/generated/api/setup.dart';
+import 'package:hark_settings/data/ffi/generated/api/agent.dart';
+import 'package:hark_settings/data/ffi_agent.dart';
 import 'package:hark_settings/data/ffi_config.dart';
 import 'package:hark_settings/data/ffi_history.dart';
 import 'package:hark_settings/data/ffi_models.dart';
@@ -54,6 +56,8 @@ void main() {
         replacements: {'foo': 'bar'},
         cleanupEnabled: true,
         cleanupModelId: 'gemma3-1b',
+        firstRunDone: true,
+        firstRunStep: 3,
       ),
     );
     final text = File('${dir.path}/config.toml').readAsStringSync();
@@ -65,6 +69,9 @@ void main() {
     expect(back.retentionDays, Retention.forever);
     expect(back.replacements, {'foo': 'bar'});
     expect(back.cleanupModelId, 'gemma3-1b');
+    expect(back.firstRunDone, isTrue);
+    expect(back.firstRunStep, 3);
+    expect(text, contains('first_run_done = true'));
   }, skip: skip);
 
   test('history pages, filters, groups and deletes', () async {
@@ -102,6 +109,23 @@ void main() {
     expect(speech.every((m) => m.status == ModelStatus.notDownloaded), isTrue);
     expect((await repo.list(ModelKind.cleanup)).length, 2);
     await expectLater(repo.measure('moonshine-base'), throwsA(anything));
+  }, skip: skip);
+
+  test('agent repository reports a missing agent and storage', () async {
+    if (await agentIsRunning()) return;
+    final repo = FfiAgentRepository();
+    expect((await repo.watchState().first).message, 'Hark is not running');
+    expect(
+      (await repo.permissions()).values,
+      everyElement(PermissionStatus.notDetermined),
+    );
+    expect((await repo.memory()).rightNowMb, 0);
+    expect((await repo.storage()).modelCount, 0);
+    expect(
+      () => repo.requestPermission(HarkPermission.microphone),
+      throwsA(anything),
+    );
+    repo.dispose();
   }, skip: skip);
 
   test(

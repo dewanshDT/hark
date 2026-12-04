@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `active`, `find_hark_rs`, `model_of`, `save_speed`, `speeds`, `store`, `tempdir`
+// These functions are ignored because they are not marked as `pub`: `active`, `dir_size`, `find_hark_rs`, `model_of`, `save_speed`, `speeds`, `store`, `tempdir`
 
 /// Models of one kind (`speech` or `cleanup`) with their install state.
 Future<List<FfiModel>> modelsList({required String kind}) =>
@@ -30,6 +30,45 @@ Future<void> modelsDelete({required String id}) =>
 /// `hark-rs bench <clip> --engines <id>` and reads its JSON.
 Future<FfiModel> modelsMeasure({required String id}) =>
     HarkNative.instance.api.crateApiModelsModelsMeasure(id: id);
+
+/// Times a clean-up model on this device by running `hark-rs bench-cleanup-child`.
+Future<FfiCleanupCheck> modelsCheckCleanup({required String id}) =>
+    HarkNative.instance.api.crateApiModelsModelsCheckCleanup(id: id);
+
+/// Disk use of the model cache and the saved recordings.
+Future<FfiStorage> storageFigures() =>
+    HarkNative.instance.api.crateApiModelsStorageFigures();
+
+/// How a clean-up model did on this machine.
+class FfiCleanupCheck {
+  /// Which model.
+  final String modelId;
+
+  /// Mean seconds per segment.
+  final double secondsPerSegment;
+
+  /// Percent of words changed in text that was already fine.
+  final double keepChangedPct;
+
+  const FfiCleanupCheck({
+    required this.modelId,
+    required this.secondsPerSegment,
+    required this.keepChangedPct,
+  });
+
+  @override
+  int get hashCode =>
+      modelId.hashCode ^ secondsPerSegment.hashCode ^ keepChangedPct.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FfiCleanupCheck &&
+          runtimeType == other.runtimeType &&
+          modelId == other.modelId &&
+          secondsPerSegment == other.secondsPerSegment &&
+          keepChangedPct == other.keepChangedPct;
+}
 
 /// Download progress, or its end.
 class FfiDownloadEvent {
@@ -140,4 +179,43 @@ class FfiModel {
           memoryMb == other.memoryMb &&
           diskMb == other.diskMb &&
           recommended == other.recommended;
+}
+
+/// What Hark keeps on disk.
+class FfiStorage {
+  /// Installed models, in MB.
+  final double modelsMb;
+
+  /// How many models are installed.
+  final int modelCount;
+
+  /// Saved recordings, in MB.
+  final double recordingsMb;
+
+  /// How many recordings.
+  final int recordingCount;
+
+  const FfiStorage({
+    required this.modelsMb,
+    required this.modelCount,
+    required this.recordingsMb,
+    required this.recordingCount,
+  });
+
+  @override
+  int get hashCode =>
+      modelsMb.hashCode ^
+      modelCount.hashCode ^
+      recordingsMb.hashCode ^
+      recordingCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FfiStorage &&
+          runtimeType == other.runtimeType &&
+          modelsMb == other.modelsMb &&
+          modelCount == other.modelCount &&
+          recordingsMb == other.recordingsMb &&
+          recordingCount == other.recordingCount;
 }

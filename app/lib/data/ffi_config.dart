@@ -67,6 +67,8 @@ HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
   loadPolicy: _byName(LoadPolicy.values, s.loadPolicy, _loadPolicy),
   unloadAfterSeconds: s.unloadAfterSeconds,
   keepRecordings: s.keepRecordings,
+  firstRunDone: s.firstRunDone,
+  firstRunStep: s.firstRunStep,
 );
 
 FfiSettings _toFfi(HarkSettings s) => FfiSettings(
@@ -94,4 +96,6 @@ FfiSettings _toFfi(HarkSettings s) => FfiSettings(
   loadPolicy: _loadPolicy[s.loadPolicy]!,
   unloadAfterSeconds: s.unloadAfterSeconds,
   keepRecordings: s.keepRecordings,
+  firstRunDone: s.firstRunDone,
+  firstRunStep: s.firstRunStep,
 );

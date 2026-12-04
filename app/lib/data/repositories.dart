@@ -52,4 +52,7 @@ abstract interface class AgentRepository {
 
   /// Opens the system keyboard settings, to free fn from the emoji picker.
   Future<void> openKeyboardSettings();
+
+  /// Pages the agent asks the app to show (a menu bar click, a second launch).
+  Stream<AppPage> navigation();
 }

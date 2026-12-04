@@ -93,6 +93,10 @@ fn query(f: &FfiHistoryFilter, limit: usize, after: Option<FfiCursor>) -> Query 
     }
 }
 
+pub(crate) fn dictation_text(id: i64) -> Result<Option<String>> {
+    with_store(|s| s.get(hark_store::DictationId(id))).map(|d| d.map(|d| d.text()))
+}
+
 /// One newest-first page.
 pub fn history_page(
     filter: FfiHistoryFilter,

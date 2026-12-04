@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `app_flags`, `apply`, `cleanup_id`, `cleanup_model`, `entries`, `settings_of`, `stamp`, `write_atomic`
+// These functions are ignored because they are not marked as `pub`: `app_flag`, `app_item`, `apply`, `cleanup_id`, `cleanup_model`, `entries`, `settings_of`, `stamp`, `write_atomic`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `eq`, `eq`
 
 /// Loads the settings, writing a default `config.toml` first if there is none.
@@ -109,6 +109,12 @@ class FfiSettings {
   /// Keep audio recordings.
   final bool keepRecordings;
 
+  /// `[behaviour] first_run_done`.
+  final bool firstRunDone;
+
+  /// `[app] first_run_step`: where the welcome flow resumes.
+  final int firstRunStep;
+
   const FfiSettings({
     required this.shortcut,
     required this.startMode,
@@ -131,6 +137,8 @@ class FfiSettings {
     required this.loadPolicy,
     required this.unloadAfterSeconds,
     required this.keepRecordings,
+    required this.firstRunDone,
+    required this.firstRunStep,
   });
 
   @override
@@ -155,7 +163,9 @@ class FfiSettings {
       retentionDays.hashCode ^
       loadPolicy.hashCode ^
       unloadAfterSeconds.hashCode ^
-      keepRecordings.hashCode;
+      keepRecordings.hashCode ^
+      firstRunDone.hashCode ^
+      firstRunStep.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -182,5 +192,7 @@ class FfiSettings {
           retentionDays == other.retentionDays &&
           loadPolicy == other.loadPolicy &&
           unloadAfterSeconds == other.unloadAfterSeconds &&
-          keepRecordings == other.keepRecordings;
+          keepRecordings == other.keepRecordings &&
+          firstRunDone == other.firstRunDone &&
+          firstRunStep == other.firstRunStep;
 }

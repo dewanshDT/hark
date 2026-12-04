@@ -45,6 +45,16 @@ class FfiModelsRepository implements ModelsRepository {
   Future<ModelInfo> measure(String id) async =>
       _fromFfi(await modelsMeasure(id: id));
 
+  @override
+  Future<CleanupCheck> checkCleanup(String id) async {
+    final c = await modelsCheckCleanup(id: id);
+    return CleanupCheck(
+      modelId: c.modelId,
+      secondsPerSegment: c.secondsPerSegment,
+      keepChangedPct: c.keepChangedPct,
+    );
+  }
+
   /// Deletes an installed model.
   Future<void> delete(String id) => modelsDelete(id: id);
 

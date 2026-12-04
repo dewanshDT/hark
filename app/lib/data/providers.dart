@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'fakes.dart';
+import 'ffi_agent.dart';
 import 'ffi_config.dart';
 import 'ffi_history.dart';
 import 'ffi_models.dart';
@@ -26,9 +27,12 @@ final modelsRepositoryProvider = Provider<ModelsRepository>(
       ? FfiModelsRepository()
       : FakeModelsRepository(),
 );
-final agentRepositoryProvider = Provider<AgentRepository>(
-  (ref) => FakeAgentRepository(),
-);
+final agentRepositoryProvider = Provider<AgentRepository>((ref) {
+  if (!ref.watch(nativeReadyProvider)) return FakeAgentRepository();
+  final repo = FfiAgentRepository();
+  ref.onDispose(repo.dispose);
+  return repo;
+});
 
 class SettingsController extends AsyncNotifier<HarkSettings> {
   @override
@@ -53,6 +57,10 @@ final settingsProvider =
 
 final agentStateProvider = StreamProvider<AgentState>(
   (ref) => ref.watch(agentRepositoryProvider).watchState(),
+);
+
+final agentNavigationProvider = StreamProvider<AppPage>(
+  (ref) => ref.watch(agentRepositoryProvider).navigation(),
 );
 
 final memoryProvider = FutureProvider<MemoryFigures>(

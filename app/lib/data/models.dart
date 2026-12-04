@@ -312,6 +312,9 @@ class StorageFigures {
   final int recordingCount;
 }
 
+/// A page the agent can ask the app to show.
+enum AppPage { settings, history, welcome }
+
 enum AgentPhase { ready, listening, working, needsYou }
 
 /// Text the agent typed into the focused app after a dictation.

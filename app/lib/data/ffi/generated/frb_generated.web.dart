@@ -28,6 +28,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  RustStreamSink<FfiAgentEvent> dco_decode_StreamSink_ffi_agent_event_Sse(
+    dynamic raw,
+  );
+
+  @protected
   RustStreamSink<FfiDownloadEvent> dco_decode_StreamSink_ffi_download_event_Sse(
     dynamic raw,
   );
@@ -47,6 +52,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
+  FfiAgentStatus dco_decode_box_autoadd_ffi_agent_status(dynamic raw);
+
+  @protected
   FfiCursor dco_decode_box_autoadd_ffi_cursor(dynamic raw);
 
   @protected
@@ -62,7 +70,22 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  FfiAgentEvent dco_decode_ffi_agent_event(dynamic raw);
+
+  @protected
+  FfiAgentStatus dco_decode_ffi_agent_status(dynamic raw);
+
+  @protected
+  FfiCleanupCheck dco_decode_ffi_cleanup_check(dynamic raw);
 
   @protected
   FfiCursor dco_decode_ffi_cursor(dynamic raw);
@@ -95,6 +118,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiSettings dco_decode_ffi_settings(dynamic raw);
 
   @protected
+  FfiStorage dco_decode_ffi_storage(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -125,13 +151,25 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
 
   @protected
+  FfiAgentStatus? dco_decode_opt_box_autoadd_ffi_agent_status(dynamic raw);
+
+  @protected
   FfiCursor? dco_decode_opt_box_autoadd_ffi_cursor(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -141,6 +179,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
+
+  @protected
+  RustStreamSink<FfiAgentEvent> sse_decode_StreamSink_ffi_agent_event_Sse(
+    SseDeserializer deserializer,
+  );
 
   @protected
   RustStreamSink<FfiDownloadEvent> sse_decode_StreamSink_ffi_download_event_Sse(
@@ -162,6 +205,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  FfiAgentStatus sse_decode_box_autoadd_ffi_agent_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FfiCursor sse_decode_box_autoadd_ffi_cursor(SseDeserializer deserializer);
 
   @protected
@@ -179,7 +227,22 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  FfiAgentEvent sse_decode_ffi_agent_event(SseDeserializer deserializer);
+
+  @protected
+  FfiAgentStatus sse_decode_ffi_agent_status(SseDeserializer deserializer);
+
+  @protected
+  FfiCleanupCheck sse_decode_ffi_cleanup_check(SseDeserializer deserializer);
 
   @protected
   FfiCursor sse_decode_ffi_cursor(SseDeserializer deserializer);
@@ -210,6 +273,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiSettings sse_decode_ffi_settings(SseDeserializer deserializer);
+
+  @protected
+  FfiStorage sse_decode_ffi_storage(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
@@ -246,6 +312,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  FfiAgentStatus? sse_decode_opt_box_autoadd_ffi_agent_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FfiCursor? sse_decode_opt_box_autoadd_ffi_cursor(
     SseDeserializer deserializer,
   );
@@ -254,7 +325,16 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -265,6 +345,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_ffi_agent_event_Sse(
+    RustStreamSink<FfiAgentEvent> self,
     SseSerializer serializer,
   );
 
@@ -288,6 +374,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_ffi_agent_status(
+    FfiAgentStatus self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_ffi_cursor(
@@ -320,7 +412,28 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ffi_agent_event(FfiAgentEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ffi_agent_status(
+    FfiAgentStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ffi_cleanup_check(
+    FfiCleanupCheck self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ffi_cursor(FfiCursor self, SseSerializer serializer);
@@ -368,6 +481,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   void sse_encode_ffi_settings(FfiSettings self, SseSerializer serializer);
 
   @protected
+  void sse_encode_ffi_storage(FfiStorage self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -410,6 +526,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_ffi_agent_status(
+    FfiAgentStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_ffi_cursor(
     FfiCursor? self,
     SseSerializer serializer,
@@ -422,7 +544,16 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);

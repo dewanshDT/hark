@@ -2463,9 +2463,9 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
+ "hark-app-client",
  "hark-config",
  "hark-core",
- "hark-ipc",
  "hark-models",
  "hark-store",
  "serde_json",
