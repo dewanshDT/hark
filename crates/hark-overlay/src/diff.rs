@@ -18,6 +18,45 @@ fn key(word: &str) -> String {
     if k.is_empty() { word.to_string() } else { k }
 }
 
+/// How many separate edits clean-up made: each run of raw words that were removed or replaced
+/// counts once, and so does each run of cleaned words with no raw counterpart.
+pub fn fix_count(raw: &str, cleaned: &str) -> usize {
+    let a: Vec<String> = raw.split_whitespace().map(key).collect();
+    let b: Vec<String> = cleaned.split_whitespace().map(key).collect();
+    let (n, m) = (a.len(), b.len());
+    let mut table = vec![vec![0u32; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            table[i][j] = if a[i] == b[j] {
+                table[i + 1][j + 1] + 1
+            } else {
+                table[i + 1][j].max(table[i][j + 1])
+            };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    let mut edits = 0;
+    let mut in_edit = false;
+    while i < n || j < m {
+        if i < n && j < m && a[i] == b[j] {
+            in_edit = false;
+            i += 1;
+            j += 1;
+            continue;
+        }
+        if !in_edit {
+            edits += 1;
+            in_edit = true;
+        }
+        if j >= m || (i < n && table[i + 1][j] >= table[i][j + 1]) {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    edits
+}
+
 /// The raw words, each marked removed when it has no counterpart in the cleaned text.
 /// Matching is a longest common subsequence over lower-cased words without punctuation.
 pub fn original_tokens(raw: &str, cleaned: &str) -> Vec<Token> {
@@ -74,6 +113,18 @@ mod tests {
             .filter(|t| t.removed)
             .map(|t| t.text)
             .collect()
+    }
+
+    #[test]
+    fn counts_runs_of_edits() {
+        assert_eq!(fix_count("a b c", "a b c"), 0);
+        assert_eq!(fix_count("hello world", "Hello, world!"), 0);
+        assert_eq!(
+            fix_count("um so I think we should uh go", "So I think we should go."),
+            2
+        );
+        assert_eq!(fix_count("meet at five pm", "Meet at 5 PM"), 1);
+        assert_eq!(fix_count("a um uh b", "a b"), 1);
     }
 
     #[test]

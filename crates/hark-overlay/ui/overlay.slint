@@ -2,85 +2,98 @@ import "../assets/fonts/Inter-Regular.ttf";
 import "../assets/fonts/Inter-Medium.ttf";
 import "../assets/fonts/Inter-SemiBold.ttf";
 
-export struct SegData {
+export struct WordData {
     text: string,
     style: int,
     gap: length,
+    join: length,
+    alpha: float,
 }
 
 export struct LineData {
-    segs: [SegData],
+    words: [WordData],
 }
 
-export struct ButtonData {
-    label: string,
-    key: string,
+export struct PartData {
     kind: int,
-}
-
-export struct CardData {
-    icon: int,
-    title: string,
-    body: [LineData],
-    body-size: length,
-    body-muted: bool,
-    buttons: [ButtonData],
-    compact: bool,
+    text: string,
 }
 
 export struct ChipData {
-    text: string,
-    tone: int,
+    parts: [PartData],
+    subdued: bool,
+}
+
+export struct PillData {
+    label: string,
+    key: string,
+    kind: int,
+    index: int,
+}
+
+export struct PillRowData {
+    pills: [PillData],
 }
 
 global Tokens {
     out property <color> live: #FF5A5F;
     out property <color> done: #6FDC9A;
-    out property <color> attention: #F5C46B;
     out property <color> focus: #8AB4FF;
-    out property <color> text: #F3F4F6;
-    out property <color> muted: #A7AFBD;
-    out property <color> surface: #171A1F;
-    out property <color> raised: #1F232A;
-    out property <color> hover: #272C34;
-    out property <color> line: #2C313A;
-    out property <color> ground: #0F1114;
+    out property <color> struck: #9a9a9a;
     out property <string> family: "Inter";
 }
 
-component LineRow inherits HorizontalLayout {
-    in property <[SegData]> segs;
+component Keycap inherits Rectangle {
+    in property <string> label;
+    in property <color> edge;
+    in property <color> text-color;
+    min-width: 20px;
+    height: 18px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: root.edge;
+    HorizontalLayout {
+        padding-left: 5px;
+        padding-right: 5px;
+        Text {
+            text: root.label;
+            font-family: Tokens.family;
+            font-size: 11px;
+            font-weight: 600;
+            color: root.text-color;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component WordText inherits HorizontalLayout {
+    in property <WordData> word;
     in property <length> size;
-    in property <int> weight: 500;
-    in property <color> color: white;
-    in property <color> dim-color: #ffffff8c;
     spacing: 0;
     alignment: start;
-    for s in segs: HorizontalLayout {
-        spacing: 0;
-        alignment: start;
-        if s.gap > 0: Rectangle {
-            width: s.gap;
-        }
-        Text {
-            text: s.text;
-            font-family: Tokens.family;
-            font-size: root.size;
-            font-weight: root.weight;
-            color: s.style == 0 ? root.color : root.dim-color;
-            vertical-alignment: center;
-            if s.style == 2: Rectangle {
-                y: parent.height / 2;
-                width: parent.preferred-width;
-                height: 1.5px;
-                background: root.dim-color;
-            }
+    if root.word.gap > 0: Rectangle {
+        width: root.word.gap;
+    }
+    Text {
+        text: root.word.text;
+        font-family: Tokens.family;
+        font-size: root.size;
+        font-weight: 500;
+        color: root.word.style == 2 ? Tokens.struck
+            : white.with-alpha((root.word.style == 1 ? 0.55 : 1.0) * root.word.alpha);
+        vertical-alignment: center;
+        if root.word.style == 2: Rectangle {
+            y: parent.height / 2;
+            width: parent.preferred-width + root.word.join;
+            height: 1.5px;
+            background: Tokens.struck;
         }
     }
 }
 
 component Band inherits Rectangle {
-    in property <[SegData]> segs;
+    in property <[WordData]> words;
     in property <length> size;
     in property <color> fill;
     background: root.fill;
@@ -89,60 +102,121 @@ component Band inherits Rectangle {
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        LineRow {
-            segs: root.segs;
+        spacing: 0;
+        alignment: start;
+        for w in root.words: WordText {
+            word: w;
             size: root.size;
         }
     }
 }
 
-component Keycap inherits Rectangle {
-    in property <string> label;
-    in property <bool> on-light;
-    background: root.on-light ? #0000001f : Tokens.hover;
+component PulseDot inherits Rectangle {
+    width: 8px;
+    height: 8px;
     border-radius: 4px;
-    height: 18px;
+    background: Tokens.live;
+    opacity: 0.675 + 0.325 * Math.cos(360deg * (animation-tick() / 1.2s));
+}
+
+component CheckMark inherits Path {
+    width: 12px;
+    height: 12px;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    stroke: Tokens.done;
+    stroke-width: 1.8px;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    commands: "M 2 6.5 L 4.5 9 L 10 3.5";
+}
+
+component WorkingDots inherits HorizontalLayout {
+    in property <color> color: white;
+    spacing: 2px;
+    for delay[i] in [0.0, 0.2, 0.4]: Text {
+        text: "\u{2022}";
+        font-family: Tokens.family;
+        font-size: 13px;
+        font-weight: 500;
+        color: root.color;
+        vertical-alignment: center;
+        opacity: 0.625 + 0.375 * Math.cos(360deg * ((animation-tick() / 1.2s) - delay));
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <ChipData> data;
+    background: root.data.subdued ? #0808088c : #080808c7;
+    border-radius: 6px;
+    height: 26px;
     HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        Text {
-            text: root.label;
-            font-family: Tokens.family;
-            font-size: 11px;
-            font-weight: 500;
-            color: root.on-light ? #3a3f48 : Tokens.muted;
-            vertical-alignment: center;
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        for part in root.data.parts: HorizontalLayout {
+            if part.kind == 0: VerticalLayout {
+                alignment: center;
+                PulseDot {}
+            }
+            if part.kind == 1: VerticalLayout {
+                alignment: center;
+                CheckMark {}
+            }
+            if part.kind == 2: WorkingDots {}
+            if part.kind >= 3 && part.kind != 5: Text {
+                text: part.text;
+                font-family: Tokens.family;
+                font-size: 13px;
+                font-weight: 500;
+                color: part.kind == 4 ? #bbbbbb : (root.data.subdued ? #cccccc : white);
+                vertical-alignment: center;
+            }
+            if part.kind == 5: VerticalLayout {
+                alignment: center;
+                Keycap {
+                    label: part.text;
+                    edge: #555555;
+                    text-color: white;
+                }
+            }
         }
     }
 }
 
-component Btn inherits Rectangle {
-    in property <ButtonData> data;
+component Pill inherits Rectangle {
+    in property <PillData> data;
     callback clicked();
-    height: 36px;
-    border-radius: 10px;
-    background: root.data.kind == 1 ? (ta.has-hover ? #e4e6ea : #ffffff)
-        : root.data.kind == 2 ? (ta.has-hover ? Tokens.hover : transparent)
-        : (ta.has-hover ? Tokens.hover : Tokens.raised);
+    height: 40px;
+    border-radius: 20px;
+    background: root.data.kind == 1 ? (ta.has-hover ? #e8e8e8 : #ffffff)
+        : (ta.has-hover ? #282828eb : #080808d9);
     HorizontalLayout {
-        padding-left: root.data.kind == 2 ? 10px : 14px;
-        padding-right: root.data.kind == 2 ? 10px : 14px;
+        padding-left: 16px;
+        padding-right: 16px;
         spacing: 8px;
         Text {
             text: root.data.label;
             font-family: Tokens.family;
             font-size: 14px;
-            font-weight: 600;
+            font-weight: root.data.kind == 1 ? 600 : 400;
+            color: root.data.kind == 1 ? #111111 : white;
             vertical-alignment: center;
-            color: root.data.kind == 1 ? Tokens.ground
-                : root.data.kind == 2 ? Tokens.focus : Tokens.text;
         }
-        if root.data.key != "": VerticalLayout {
+        if root.data.key != "" && root.data.kind == 1: VerticalLayout {
             alignment: center;
             Keycap {
                 label: root.data.key;
-                on-light: root.data.kind == 1;
+                edge: #bbbbbb;
+                text-color: #333333;
             }
+        }
+        if root.data.key != "" && root.data.kind != 1: Text {
+            text: root.data.key;
+            font-family: Tokens.family;
+            font-size: 12px;
+            color: #aaaaaa;
+            vertical-alignment: center;
         }
     }
     ta := TouchArea {
@@ -152,162 +226,39 @@ component Btn inherits Rectangle {
     }
 }
 
-component CheckIcon inherits Path {
-    width: 16px;
-    height: 16px;
-    viewbox-width: 16;
-    viewbox-height: 16;
-    stroke: Tokens.done;
-    stroke-width: 1.6px;
-    stroke-line-cap: round;
-    stroke-line-join: round;
-    commands: "M 3 8.5 L 6.5 12 L 13 4.5";
-}
-
-component AlertIcon inherits Rectangle {
-    width: 16px;
-    height: 16px;
-    border-radius: 8px;
-    background: Tokens.attention;
-    Text {
-        text: "!";
-        font-family: Tokens.family;
-        font-size: 11px;
-        font-weight: 600;
-        color: Tokens.ground;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-}
-
-component Header inherits HorizontalLayout {
-    in property <int> icon;
-    in property <string> title;
-    spacing: 8px;
-    if root.icon == 1: VerticalLayout {
-        alignment: center;
-        CheckIcon {}
-    }
-    if root.icon == 2: VerticalLayout {
-        alignment: center;
-        AlertIcon {}
-    }
-    if root.title != "": Text {
-        text: root.title;
-        font-family: Tokens.family;
-        font-size: root.icon == 2 ? 16px : 14px;
-        font-weight: 600;
-        color: Tokens.text;
-        vertical-alignment: center;
-    }
-}
-
-component ButtonRow inherits HorizontalLayout {
-    in property <[ButtonData]> buttons;
-    callback clicked(int);
-    spacing: 8px;
-    alignment: start;
-    for b[i] in root.buttons: Btn {
-        data: b;
-        clicked => {
-            root.clicked(i);
-        }
-    }
-}
-
-component Card inherits Rectangle {
-    in property <CardData> data;
-    callback clicked(int);
-    background: #171A1Ff5;
-    border-radius: 14px;
-    border-width: 1px;
-    border-color: Tokens.line;
-    VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        if root.data.compact: HorizontalLayout {
-            spacing: 16px;
-            Header {
-                icon: root.data.icon;
-                title: root.data.title;
-            }
-            ButtonRow {
-                buttons: root.data.buttons;
-                clicked(i) => {
-                    root.clicked(i);
-                }
-            }
-        }
-        if !root.data.compact && (root.data.icon != 0 || root.data.title != ""): Header {
-            icon: root.data.icon;
-            title: root.data.title;
-        }
-        if !root.data.compact: VerticalLayout {
-            for line in root.data.body: LineRow {
-                segs: line.segs;
-                size: root.data.body-size;
-                weight: 400;
-                color: root.data.body-muted ? Tokens.muted : Tokens.text;
-                dim-color: root.data.body-muted ? #a7afbd8c : #f3f4f68c;
-                height: root.data.body-size * 1.5;
-            }
-        }
-        if !root.data.compact: ButtonRow {
-            buttons: root.data.buttons;
-            clicked(i) => {
-                root.clicked(i);
-            }
-        }
-    }
-}
-
-component Chip inherits Rectangle {
-    in property <ChipData> data;
-    background: #080808c7;
-    border-radius: 14px;
-    height: 28px;
+component ToastButton inherits Rectangle {
+    in property <PillData> data;
+    callback clicked();
+    height: 36px;
+    border-radius: 18px;
+    background: ta.has-hover ? #ffffff1f : transparent;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        spacing: 8px;
-        if root.data.tone == 1: VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 8px;
-                height: 8px;
-                background: Tokens.live;
-                border-radius: 4px;
-            }
-        }
-        if root.data.tone == 2: HorizontalLayout {
-            spacing: 2px;
-            for h in [6px, 10px, 6px]: VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 2px;
-                    height: h;
-                    background: Tokens.focus;
-                    border-radius: 1px;
-                }
-            }
-        }
         Text {
-            text: root.data.text;
+            text: root.data.label;
             font-family: Tokens.family;
-            font-size: 13px;
-            font-weight: 500;
-            color: white;
+            font-size: 14px;
+            font-weight: root.data.kind == 2 ? 600 : 400;
+            color: root.data.kind == 2 ? Tokens.focus : white;
             vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
         }
     }
 }
 
 export component OverlayWindow inherits Window {
-    in property <bool> has-chip;
-    in property <ChipData> chip;
+    in property <[ChipData]> chips;
     in property <[LineData]> lines;
-    in property <bool> has-card;
-    in property <CardData> card;
+    in property <[PillRowData]> pill-rows;
+    in property <bool> has-toast;
+    in property <string> toast-label;
+    in property <[PillData]> toast-buttons;
+    in property <[LineData]> toast-note;
     in property <int> align: 1;
     in property <length> caption-size: 20px;
     in property <color> band-fill: #080808cc;
@@ -329,22 +280,13 @@ export component OverlayWindow inherits Window {
         animate opacity { duration: 300ms; }
         column := VerticalLayout {
             alignment: end;
-            spacing: 8px;
-            if root.has-chip: HorizontalLayout {
+            spacing: 10px;
+            if root.chips.length > 0: HorizontalLayout {
                 alignment: root.align == 0 ? LayoutAlignment.start
                     : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
-                Chip {
-                    data: root.chip;
-                }
-            }
-            if root.has-card: HorizontalLayout {
-                alignment: root.align == 0 ? LayoutAlignment.start
-                    : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
-                Card {
-                    data: root.card;
-                    clicked(i) => {
-                        root.button-clicked(i);
-                    }
+                spacing: 8px;
+                for chip in root.chips: Chip {
+                    data: chip;
                 }
             }
             if root.lines.length > 0: VerticalLayout {
@@ -352,9 +294,61 @@ export component OverlayWindow inherits Window {
                     alignment: root.align == 0 ? LayoutAlignment.start
                         : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
                     Band {
-                        segs: line.segs;
+                        words: line.words;
                         size: root.caption-size;
                         fill: root.band-fill;
+                    }
+                }
+            }
+            if root.has-toast: HorizontalLayout {
+                alignment: root.align == 0 ? LayoutAlignment.start
+                    : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
+                Rectangle {
+                    background: #080808d9;
+                    border-radius: 22px;
+                    height: 44px;
+                    HorizontalLayout {
+                        padding: 4px;
+                        padding-left: 16px;
+                        spacing: 4px;
+                        Text {
+                            text: root.toast-label;
+                            font-family: Tokens.family;
+                            font-size: 14px;
+                            color: white;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            width: 2px;
+                        }
+                        for b in root.toast-buttons: ToastButton {
+                            data: b;
+                            clicked => {
+                                root.button-clicked(b.index);
+                            }
+                        }
+                    }
+                }
+            }
+            if root.toast-note.length > 0: VerticalLayout {
+                for line in root.toast-note: HorizontalLayout {
+                    alignment: root.align == 0 ? LayoutAlignment.start
+                        : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
+                    Band {
+                        words: line.words;
+                        size: root.caption-size;
+                        fill: root.band-fill;
+                    }
+                }
+            }
+            for row in root.pill-rows: HorizontalLayout {
+                alignment: root.align == 0 ? LayoutAlignment.start
+                    : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
+                spacing: 8px;
+                for p in row.pills: Pill {
+                    data: p;
+                    clicked => {
+                        root.button-clicked(p.index);
                     }
                 }
             }

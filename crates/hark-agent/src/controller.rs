@@ -115,6 +115,10 @@ struct Session {
 }
 
 impl Session {
+    fn target(&self) -> Option<String> {
+        self.app.as_ref().map(|a| a.name.clone())
+    }
+
     fn app_name(&self) -> String {
         self.app
             .as_ref()
@@ -1748,10 +1752,15 @@ impl Controller {
                     ),
                     warming: *warming,
                     toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
+                    shortcut: self.key_label(),
+                    app: s.target(),
                     caption: s.caption.clone(),
                 }
             }
-            State::Finishing | State::Cleaning => View::Working,
+            State::Finishing | State::Cleaning => View::Working {
+                app: s?.target(),
+                caption: s?.caption.clone(),
+            },
             State::Inserted { .. } => {
                 let s = s?;
                 View::Inserted {
@@ -1764,12 +1773,18 @@ impl Controller {
             State::Ready { .. } => {
                 let s = s?;
                 View::Review {
+                    app: s.target(),
+                    fixes: hark_overlay::diff::fix_count(&s.raw, &s.final_text),
                     raw: s.raw.clone(),
                     cleaned: s.final_text.clone(),
+                    shortcut: self.key_label(),
                     copied: s.copied,
                 }
             }
-            State::NothingHeard { .. } => View::NothingHeard,
+            State::NothingHeard { .. } => View::NothingHeard {
+                shortcut: self.key_label(),
+                toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
+            },
             State::Error { .. } => return None,
         })
     }

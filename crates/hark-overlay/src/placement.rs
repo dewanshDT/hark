@@ -4,14 +4,16 @@ use hark_config::{CaptionAlign, CaptionCorner, CaptionPosition, Captions};
 
 /// Distance from the screen bottom to the bottom of the overlay.
 pub const BOTTOM_OFFSET: f32 = 104.0;
-/// Distance from the top of the usable screen area to the top of the overlay.
-pub const TOP_OFFSET: f32 = 40.0;
-/// Margin to the side edge and the bottom for the corner placement.
-pub const CORNER_MARGIN: f32 = 32.0;
+/// Distance from the top of the screen to the top of the overlay: clears the menu bar and notch.
+pub const TOP_OFFSET: f32 = 84.0;
+/// Least gap kept below the usable area's top edge when it starts lower than the offset.
+pub const TOP_MIN_GAP: f32 = 16.0;
+/// Margin to the side edge for the corner placement.
+pub const CORNER_MARGIN: f32 = 48.0;
 /// Widest the overlay gets, centred placements.
 pub const WIDE_WIDTH: f32 = 1100.0;
 /// Widest the overlay gets, corner placement.
-pub const CORNER_WIDTH: f32 = 520.0;
+pub const CORNER_WIDTH: f32 = 420.0;
 
 /// A rectangle.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -86,14 +88,14 @@ pub fn position(screen: Screen, size: (f32, f32), cfg: &Captions) -> (f32, f32) 
         ),
         CaptionPosition::Top => (
             centred_column_x(screen.visible, w, cfg.align),
-            screen.visible.y + TOP_OFFSET,
+            (f.y + TOP_OFFSET).max(screen.visible.y + TOP_MIN_GAP),
         ),
         CaptionPosition::Corner => {
             let x = match cfg.corner {
                 CaptionCorner::Left => f.x + CORNER_MARGIN,
                 CaptionCorner::Right => f.x + f.w - CORNER_MARGIN - w,
             };
-            (x, f.y + f.h - CORNER_MARGIN - h)
+            (x, f.y + f.h - BOTTOM_OFFSET - h)
         }
     }
 }
@@ -159,7 +161,15 @@ mod tests {
             (600.0, 80.0),
             &cfg(CaptionPosition::Top, CaptionCorner::Left),
         );
-        assert_eq!(p, (420.0, 24.0 + TOP_OFFSET));
+        assert_eq!(p, (420.0, 84.0));
+        let mut notch = screen();
+        notch.visible.y = 100.0;
+        let p = position(
+            notch,
+            (600.0, 80.0),
+            &cfg(CaptionPosition::Top, CaptionCorner::Left),
+        );
+        assert_eq!(p.1, 116.0);
     }
 
     #[test]
@@ -174,8 +184,8 @@ mod tests {
             (400.0, 100.0),
             &cfg(CaptionPosition::Corner, CaptionCorner::Right),
         );
-        assert_eq!(left, (32.0, 900.0 - 32.0 - 100.0));
-        assert_eq!(right, (1440.0 - 32.0 - 400.0, 900.0 - 32.0 - 100.0));
+        assert_eq!(left, (48.0, 900.0 - 104.0 - 100.0));
+        assert_eq!(right, (1440.0 - 48.0 - 400.0, 900.0 - 104.0 - 100.0));
     }
 
     #[test]

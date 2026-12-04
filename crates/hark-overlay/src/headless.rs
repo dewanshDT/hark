@@ -62,7 +62,7 @@ pub fn render(view: &View, cfg: &Captions, showing_original: bool, scale: f32) -
 pub fn render_model(vm: &ViewModel, cfg: &Captions, scale: f32) -> Frame {
     ensure_platform();
     let ui = OverlayWindow::new().expect("create window");
-    ui::apply(&ui, vm, cfg);
+    ui::apply(&ui, vm, cfg, &|_| 1.0);
     ui.show().expect("show");
     let (w, h) = ui::fit(&ui);
 

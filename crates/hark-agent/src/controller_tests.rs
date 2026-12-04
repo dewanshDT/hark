@@ -684,7 +684,7 @@ fn events_from_before_ready_belong_to_an_old_session() {
     c.handle(Input::MicClosed { session: 1 });
     worker(&mut c, &env, WorkerEvent::SessionDone);
     assert_eq!(env.count("insert"), 0);
-    assert!(matches!(env.last_view(), Some(View::NothingHeard)));
+    assert!(matches!(env.last_view(), Some(View::NothingHeard { .. })));
 }
 
 #[test]
@@ -697,7 +697,7 @@ fn nothing_heard_fades_after_two_seconds() {
     key(&mut c, &env, KeyEvent::FnUp);
     c.handle(Input::MicClosed { session: 1 });
     worker(&mut c, &env, WorkerEvent::SessionDone);
-    assert_eq!(env.last_view(), Some(View::NothingHeard));
+    assert!(matches!(env.last_view(), Some(View::NothingHeard { .. })));
     let hidden = env.log.borrow().hidden;
     assert!(c.wait() <= Duration::from_secs(2));
     env.advance(2_100);
@@ -801,14 +801,21 @@ fn an_insert_error_copies_the_text_as_a_fallback() {
 fn review_mode_waits_for_fn_or_esc() {
     let (mut c, env) = setup("[behaviour]\nafter = \"review\"\n");
     dictate(&mut c, &env, 1);
+    let Some(View::Review {
+        raw,
+        cleaned,
+        fixes,
+        shortcut,
+        ..
+    }) = env.last_view()
+    else {
+        panic!("not review: {:?}", env.last_view());
+    };
     assert_eq!(
-        env.last_view(),
-        Some(View::Review {
-            raw: "um hello world".into(),
-            cleaned: "hello world".into(),
-            copied: false,
-        })
+        (raw.as_str(), cleaned.as_str()),
+        ("um hello world", "hello world")
     );
+    assert_eq!((fixes, shortcut.as_str()), (1, "fn"));
     assert_eq!(env.count("insert"), 0);
     assert_eq!(env.log.borrow().records.len(), 1);
     assert!(!env.log.borrow().records[0].inserted);
