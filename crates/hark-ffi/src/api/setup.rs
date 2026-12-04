@@ -36,3 +36,29 @@ pub fn init_app() {
 pub fn hark_version() -> String {
     env!("CARGO_PKG_VERSION").into()
 }
+
+/// Folders the About page can reveal.
+pub struct FfiAboutPaths {
+    /// Config, history and measurements.
+    pub data_dir: String,
+    /// The agent's and the updater's logs.
+    pub log_dir: String,
+}
+
+/// Where Hark keeps its data and logs.
+pub fn about_paths() -> anyhow::Result<FfiAboutPaths> {
+    let log_dir = directories::BaseDirs::new().map_or_else(
+        || PathBuf::from("."),
+        |d| {
+            if cfg!(target_os = "macos") {
+                d.home_dir().join("Library/Logs/Hark")
+            } else {
+                d.data_local_dir().join("hark/logs")
+            }
+        },
+    );
+    Ok(FfiAboutPaths {
+        data_dir: paths::data_dir()?.display().to_string(),
+        log_dir: log_dir.display().to_string(),
+    })
+}

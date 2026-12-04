@@ -70,6 +70,8 @@ pub struct FfiSettings {
     pub first_run_done: bool,
     /// `[app] first_run_step`: where the welcome flow resumes.
     pub first_run_step: i32,
+    /// `[updates] auto_check`.
+    pub auto_check_updates: bool,
 }
 
 /// Loads the settings, writing a default `config.toml` first if there is none.
@@ -216,6 +218,7 @@ fn settings_of(cfg: &Config, text: &str) -> FfiSettings {
         keep_recordings: cfg.history.keep_audio,
         first_run_done: cfg.behaviour.first_run_done,
         first_run_step,
+        auto_check_updates: cfg.updates.auto_check,
     }
 }
 
@@ -250,6 +253,7 @@ fn entries(s: &FfiSettings) -> Vec<Entry> {
         ("history", "keep_audio", s.keep_recordings.into()),
         ("behaviour", "first_run_done", s.first_run_done.into()),
         ("app", "first_run_step", i64::from(s.first_run_step).into()),
+        ("updates", "auto_check", s.auto_check_updates.into()),
         ("memory", "load", s.load_policy.as_str().into()),
         (
             "memory",

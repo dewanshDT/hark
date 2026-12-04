@@ -12,6 +12,7 @@ crate-type = ["cdylib", "staticlib", "lib"]
 
 [dependencies]
 anyhow = "1"
+directories = "6"
 flutter_rust_bridge = "=2.13.0"
 hark-config = { version = "0.2.1", path = "../hark-config" }
 hark-core = { version = "0.2.1", path = "../hark-core" }

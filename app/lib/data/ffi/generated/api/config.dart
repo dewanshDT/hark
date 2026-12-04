@@ -115,6 +115,9 @@ class FfiSettings {
   /// `[app] first_run_step`: where the welcome flow resumes.
   final int firstRunStep;
 
+  /// `[updates] auto_check`.
+  final bool autoCheckUpdates;
+
   const FfiSettings({
     required this.shortcut,
     required this.startMode,
@@ -139,6 +142,7 @@ class FfiSettings {
     required this.keepRecordings,
     required this.firstRunDone,
     required this.firstRunStep,
+    required this.autoCheckUpdates,
   });
 
   @override
@@ -165,7 +169,8 @@ class FfiSettings {
       unloadAfterSeconds.hashCode ^
       keepRecordings.hashCode ^
       firstRunDone.hashCode ^
-      firstRunStep.hashCode;
+      firstRunStep.hashCode ^
+      autoCheckUpdates.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -194,5 +199,6 @@ class FfiSettings {
           unloadAfterSeconds == other.unloadAfterSeconds &&
           keepRecordings == other.keepRecordings &&
           firstRunDone == other.firstRunDone &&
-          firstRunStep == other.firstRunStep;
+          firstRunStep == other.firstRunStep &&
+          autoCheckUpdates == other.autoCheckUpdates;
 }

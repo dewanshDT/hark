@@ -2464,6 +2464,7 @@ name = "hark-ffi"
 version = "0.2.1"
 dependencies = [
  "anyhow",
+ "directories",
  "flutter_rust_bridge",
  "hark-app-client",
  "hark-config",

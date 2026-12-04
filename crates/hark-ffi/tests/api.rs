@@ -17,6 +17,20 @@ fn setup(dir: &std::path::Path) {
     });
 }
 
+#[test]
+fn auto_check_updates_round_trips() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let mut s = config_get().unwrap();
+    assert!(s.auto_check_updates);
+    s.auto_check_updates = false;
+    config_set(s).unwrap();
+    assert!(!config_get().unwrap().auto_check_updates);
+    let text = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
+    assert!(text.contains("auto_check = false"));
+}
+
 fn no_filter() -> FfiHistoryFilter {
     FfiHistoryFilter {
         text: None,
