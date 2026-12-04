@@ -627,6 +627,7 @@ class FakeAgentRepository implements AgentRepository {
 
 class FakeSystemRepository implements SystemRepository {
   FakeSystemRepository({
+    this.signingReady = true,
     this.paths = const AboutPaths(
       dataDir: '/Users/me/Library/Application Support/Hark',
       logDir: '/Users/me/Library/Logs/Hark',
@@ -634,11 +635,15 @@ class FakeSystemRepository implements SystemRepository {
   });
 
   final AboutPaths paths;
+  final bool signingReady;
   final List<String> revealed = [];
   final List<String> opened = [];
 
   @override
   Future<AboutPaths> aboutPaths() async => paths;
+
+  @override
+  Future<bool> updateSigningReady() async => signingReady;
 
   @override
   Future<void> reveal(String path) async => revealed.add(path);

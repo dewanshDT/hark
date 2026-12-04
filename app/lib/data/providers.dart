@@ -55,6 +55,11 @@ final updateStatusProvider = StreamProvider<UpdateStatus>(
 );
 
 /// The current time; tests replace it.
+/// False when updates would make macOS ask for permissions again.
+final updateSigningReadyProvider = FutureProvider<bool>(
+  (ref) => ref.watch(systemRepositoryProvider).updateSigningReady(),
+);
+
 final nowProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
 /// The version of Hark Settings, from the native library.

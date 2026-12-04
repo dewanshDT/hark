@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/app/sections.dart';
+import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/models.dart';
 import 'package:hark_settings/screens/settings/about.dart';
 import 'package:hark_settings/ui/ui.dart';
@@ -39,6 +40,20 @@ void main() {
     expect(timeAgo(now.subtract(const Duration(hours: 3)), now), '3 h ago');
     expect(timeAgo(now.subtract(const Duration(days: 1)), now), 'yesterday');
     expect(timeAgo(now.subtract(const Duration(days: 4)), now), '4 days ago');
+  });
+
+  testWidgets('About warns when update signing is missing', (t) async {
+    final rig = Rig(
+      settings: _done,
+      system: FakeSystemRepository(signingReady: false),
+    );
+    await rig.pump(t, '/settings/about', version: '0.2.1');
+    expect(find.text(signingNotice), findsOneWidget);
+  });
+
+  testWidgets('About is quiet when update signing is set up', (t) async {
+    await _open(t);
+    expect(find.text(signingNotice), findsNothing);
   });
 
   testWidgets('About is the last section in the sidebar', (t) async {

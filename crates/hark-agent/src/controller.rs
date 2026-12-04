@@ -59,8 +59,7 @@ const UPDATE_RECHECK_OFF: Duration = Duration::from_secs(60);
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const INSTALL_LOG_HINT: &str =
     "The update didn't finish. Details are in ~/Library/Logs/Hark/update.log";
-const NO_IDENTITY: &str =
-    "Run the install command once to set up update signing (see INSTALL.md), then update here";
+const NO_IDENTITY: &str = "Update signing isn't set up. Run the install command in Terminal (see INSTALL.md) to fix it, then update here";
 
 /// The controller's collaborators.
 pub struct Deps {

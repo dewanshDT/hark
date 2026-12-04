@@ -41,6 +41,17 @@ first time. If you have not run it yet (or removed the certificate), Hark asks y
 
 The install command still works at any time: run it again to update or to repair an install.
 
+## Troubleshooting
+
+**Permissions are on in System Settings but Hark says they're off.** Hark was signed ad-hoc, so macOS
+no longer recognises it after an update. Run the install command above in Terminal: it creates the
+signing certificate if it's missing, re-signs Hark with it, and resets the three permissions once.
+macOS then asks for Microphone, Input Monitoring and Accessibility one more time, and updates keep them
+after that. Settings > About shows a notice while update signing isn't set up.
+
+If the installer prints "could not create the signing identity", the openssl and security output above
+that line says why. The installer uses `/usr/bin/openssl`; a newer Homebrew openssl writes certificate
+files that macOS can't import, which the installer works around.
 
 ## Uninstall
 

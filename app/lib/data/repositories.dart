@@ -113,4 +113,8 @@ abstract interface class SystemRepository {
 
   /// Opens a web page in the default browser.
   Future<void> openUrl(String url);
+
+  /// Whether updates keep Hark's permissions: the signing identity exists and the
+  /// running app is signed with it rather than ad-hoc.
+  Future<bool> updateSigningReady();
 }
