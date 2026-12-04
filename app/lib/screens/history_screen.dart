@@ -6,6 +6,7 @@ import '../data/history_list.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
+import 'settings/history_settings.dart';
 
 enum _When { any, today, week, month }
 
@@ -54,6 +55,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   var _when = _When.any;
+  var _showSettings = false;
   int? _expanded;
   int _typing = 0;
 
@@ -210,8 +212,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       SelectOption(_When.month, 'This month'),
                     ],
                   ),
+                  HarkButton(
+                    label: _showSettings ? 'Done' : 'Settings',
+                    variant: HarkButtonVariant.ghost,
+                    onPressed: () =>
+                        setState(() => _showSettings = !_showSettings),
+                  ),
                 ],
               ),
+              if (_showSettings) ...[
+                const SizedBox(height: 14),
+                const HistorySettingsPanel(),
+              ],
               const SizedBox(height: 14),
               Expanded(
                 child: Container(
@@ -244,7 +256,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           icon: HarkIcons.history,
           title: 'History is off',
           body: Text(
-            'You chose not to keep history. Change it under Settings, History.',
+            'You chose not to keep history. Change it with Settings above.',
           ),
         ),
       );

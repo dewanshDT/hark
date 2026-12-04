@@ -33,7 +33,7 @@ void main() {
     await t.pumpAndSettle();
     expect(
       find.text(
-        'Accuracy is words right on LibriSpeech. Speed is measured on this Mac.',
+        'The model that turns your voice into words. It loads when you start talking and unloads after you stop.',
       ),
       findsOneWidget,
     );

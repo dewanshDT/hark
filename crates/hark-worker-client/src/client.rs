@@ -2,7 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -101,6 +101,22 @@ impl WorkerClient {
         socket_dir: &Path,
         idle_exit_secs: u64,
     ) -> Result<Self, ClientError> {
+        let (tx, events) = mpsc::channel();
+        let mut client = Self::spawn_with(worker_exe, socket_dir, idle_exit_secs, move |event| {
+            tx.send(event).is_ok()
+        })?;
+        client.events = events;
+        Ok(client)
+    }
+
+    /// Like [`WorkerClient::spawn`], but every event goes to `sink` on the reader thread instead
+    /// of [`WorkerClient::events`]. The sink returns false to stop reading.
+    pub fn spawn_with(
+        worker_exe: &Path,
+        socket_dir: &Path,
+        idle_exit_secs: u64,
+        sink: impl FnMut(WorkerEvent) -> bool + Send + 'static,
+    ) -> Result<Self, ClientError> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
@@ -152,16 +168,15 @@ impl WorkerClient {
             return Err(ClientError::WrongRole(peer.role));
         }
         let alive = Arc::new(AtomicBool::new(true));
-        let (tx, events) = mpsc::channel();
         let flag = Arc::clone(&alive);
         let reader = Arc::clone(&stream);
         thread::Builder::new()
             .name("hark-worker-client".into())
-            .spawn(move || read_loop(&reader, &tx, &flag))?;
+            .spawn(move || read_loop(&reader, sink, &flag))?;
         Ok(Self {
             stream,
             writer: Mutex::new(()),
-            events,
+            events: mpsc::channel().1,
             child: Mutex::new(child),
             alive,
             socket_path,
@@ -252,7 +267,7 @@ impl Drop for WorkerClient {
     }
 }
 
-fn read_loop(stream: &Stream, tx: &Sender<WorkerEvent>, alive: &AtomicBool) {
+fn read_loop(stream: &Stream, mut sink: impl FnMut(WorkerEvent) -> bool, alive: &AtomicBool) {
     loop {
         let event = match read_frame(&mut &*stream) {
             Ok(Frame::Control(msg)) => match msg {
@@ -279,11 +294,11 @@ fn read_loop(stream: &Stream, tx: &Sender<WorkerEvent>, alive: &AtomicBool) {
             Ok(Frame::Audio(_)) => continue,
             Err(_) => {
                 alive.store(false, Ordering::SeqCst);
-                let _ = tx.send(WorkerEvent::Exited);
+                sink(WorkerEvent::Exited);
                 return;
             }
         };
-        if tx.send(event).is_err() {
+        if !sink(event) {
             return;
         }
     }

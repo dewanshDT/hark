@@ -10,11 +10,15 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
   rust:
     runs-on: ubuntu-latest
     steps:
+      - name: Free disk space
+        # debug and release builds of sherpa-onnx, llama.cpp and Slint outgrow the runner's free disk
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -23,13 +27,17 @@ jobs:
       - name: System packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y libasound2-dev cmake
+          sudo apt-get install -y libasound2-dev cmake libfontconfig1-dev libxkbcommon-dev
       - run: cargo fmt --check
       - run: cargo clippy --workspace -- -D warnings
       - name: Fresh sherpa-onnx prebuilt libs
         # rust-cache restores target/sherpa-onnx-prebuilt only partly, and the build script trusts the folder
         run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
-      - run: cargo test --workspace
+      - run: cargo test --workspace --exclude hark-worker --exclude hark-cli
+      - name: Worker and CLI tests (release)
+        # sherpa-onnx's prebuilt libs (GCC 11) and llama.cpp share std::regex symbols; debug
+        # binaries that link both abort at startup on Linux with std::bad_alloc
+        run: cargo test --release -p hark-worker -p hark-cli
 
   python:
     runs-on: ubuntu-latest

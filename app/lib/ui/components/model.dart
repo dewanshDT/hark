@@ -69,7 +69,7 @@ class ModelTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Radio(on: selected, enabled: ready),
+            HarkRadio(on: selected, enabled: ready),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -140,8 +140,8 @@ class ModelTile extends StatelessWidget {
   }
 }
 
-class _Radio extends StatelessWidget {
-  const _Radio({required this.on, required this.enabled});
+class HarkRadio extends StatelessWidget {
+  const HarkRadio({super.key, required this.on, required this.enabled});
   final bool on;
   final bool enabled;
 

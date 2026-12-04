@@ -1,0 +1,1289 @@
+//! The dictation controller: owns the session state machine and turns its effects into calls
+//! on the ports in [`crate::ports`]. It runs on one thread and sees every input in order, so
+//! nothing here needs a lock.
+//!
+//! Cold start, end to end: key-down opens the mic and starts the worker process at once and
+//! shows "Listening \u{b7} getting ready". Audio is queued here until the session has been
+//! sent to the worker (a short hold first, so fn+arrow chords do not load the models), and the
+//! worker queues it again until its models are loaded, so no words are lost.
+
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
+use hark_config::{Config, MemoryLoad};
+use hark_core::Segment;
+use hark_core::session::{Effect, ErrorKind, Event, Machine, SessionConfig, State, StateKind};
+use hark_ipc::{
+    AppEvent, AppPage, CleanupSpec, MemoryInfo, Message, PermissionKind, PermissionState,
+    PermissionsInfo, SettingsPane, Status, TestAction, WorkerErrorKind,
+};
+use hark_overlay::{Caption, Notice, OverlayAction, View};
+use hark_platform::{AppInfo, InsertOutcome, KeyEvent, KeyMsg, Pane, Permission, Permissions};
+use hark_worker_client::{SessionParams, WorkerEvent};
+
+use crate::menu::{self, Facts, MenuAction, ModelFact};
+use crate::ports::{
+    AppBus, Clock, Download, History, Host, Input, Mark, Mic, MicError, Models, OverlaySink,
+    Record, Tray, WorkerPort,
+};
+
+/// How long a cold start waits before sending the session to the worker.
+const CHORD_HOLD: Duration = Duration::from_millis(200);
+/// How long to wait for the worker to finish after the key is released.
+const FINISH_TIMEOUT: Duration = Duration::from_secs(60);
+const POLL_EVERY: Duration = Duration::from_secs(2);
+const FRONT_EVERY: Duration = Duration::from_secs(1);
+const HARK_BUNDLE_PREFIX: &str = "dev.dewansh.hark";
+const RSS_LOG_EVERY: Duration = Duration::from_secs(60);
+const HINT: Duration = Duration::from_secs(2);
+const KEEP_AUDIO_MAX_SAMPLES: usize = 16_000 * 600;
+const FOREVER_SECS: u64 = 31_536_000;
+
+/// The controller's collaborators.
+pub struct Deps {
+    /// Time.
+    pub clock: Box<dyn Clock>,
+    /// Microphone.
+    pub mic: Box<dyn Mic>,
+    /// Speech worker.
+    pub worker: Box<dyn WorkerPort>,
+    /// Operating system.
+    pub host: Box<dyn Host>,
+    /// Caption overlay.
+    pub overlay: Box<dyn OverlaySink>,
+    /// Menu bar.
+    pub tray: Box<dyn Tray>,
+    /// History store.
+    pub history: Box<dyn History>,
+    /// Model files.
+    pub models: Box<dyn Models>,
+    /// Hark Settings connections.
+    pub app: Box<dyn AppBus>,
+}
+
+struct Session {
+    id: u64,
+    fn_down_at: Instant,
+    started_ms: i64,
+    app: Option<AppInfo>,
+    warm: bool,
+    cleanup: bool,
+    start_at: Option<Instant>,
+    sent_start: bool,
+    awaiting_ready: bool,
+    finish_requested: Option<Instant>,
+    mic_closed: bool,
+    end_sent: bool,
+    pending: Vec<Vec<f32>>,
+    audio: Vec<f32>,
+    samples_total: usize,
+    caption: Caption,
+    first_partial_logged: bool,
+    first_frame_marked: bool,
+    segments: Vec<Segment>,
+    clean_ms: Vec<Option<u64>>,
+    transcription_error: bool,
+    raw: String,
+    final_text: String,
+    cleaned_joined: String,
+    hist_id: Option<u64>,
+}
+
+impl Session {
+    fn app_name(&self) -> String {
+        self.app
+            .as_ref()
+            .map_or_else(|| "the app".to_owned(), |a| a.name.clone())
+    }
+}
+
+fn join<'a>(parts: impl Iterator<Item = &'a str>) -> String {
+    parts
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn message(title: &str, body: &str) -> Notice {
+    Notice::Message {
+        title: title.into(),
+        body: body.into(),
+    }
+}
+
+fn default_notice(kind: ErrorKind) -> Notice {
+    match kind {
+        ErrorKind::MicDenied | ErrorKind::MicUnavailable => Notice::MicDenied,
+        ErrorKind::ModelLoad => message(
+            "The speech model didn't load",
+            "Hold fn to try again. If it keeps happening, download the model again from the Hark menu.",
+        ),
+        ErrorKind::Transcription => message("Couldn't transcribe that", "Hold fn and try again."),
+        ErrorKind::Insert => message(
+            "Couldn't type that",
+            "The text is on the clipboard. Paste with \u{2318}V.",
+        ),
+    }
+}
+
+/// The controller.
+pub struct Controller {
+    d: Deps,
+    cfg: Config,
+    t0: Instant,
+    machine: Machine,
+    session: Option<Session>,
+    next_session_id: u64,
+    worker_id: u64,
+    sticky: Option<Notice>,
+    suppressed: Option<View>,
+    last_view: Option<View>,
+    last_esc: bool,
+    paused: bool,
+    hotkey_ok: bool,
+    perms: Permissions,
+    model: ModelFact,
+    cleanup_ready: bool,
+    config_error: bool,
+    agent_mb: Option<u64>,
+    worker_mb: Option<u64>,
+    last_menu: Option<menu::MenuModel>,
+    settings_available: bool,
+    quit_requested: bool,
+    queue: VecDeque<Event>,
+    last_app: Option<AppInfo>,
+    talking_mb: Option<u64>,
+    last_status: Option<Status>,
+    last_state_pub: Option<StateKind>,
+    next_front: Instant,
+    next_poll: Instant,
+    next_rss_log: Instant,
+}
+
+fn mb(bytes: u64) -> u64 {
+    (bytes + 512 * 1024) / (1024 * 1024)
+}
+
+impl Controller {
+    /// Builds the controller and publishes the first menu.
+    pub fn new(mut d: Deps, cfg: Config) -> Self {
+        let t0 = d.clock.now();
+        let perms = d.host.permissions();
+        let hotkey_ok = d.host.ensure_hotkey();
+        let mut c = Self {
+            machine: Machine::new(SessionConfig::default(), false),
+            d,
+            cfg,
+            t0,
+            session: None,
+            next_session_id: 1,
+            worker_id: 0,
+            sticky: None,
+            suppressed: None,
+            last_view: None,
+            last_esc: false,
+            paused: false,
+            hotkey_ok,
+            perms,
+            model: ModelFact::Ready,
+            cleanup_ready: false,
+            config_error: false,
+            agent_mb: None,
+            worker_mb: None,
+            last_menu: None,
+            settings_available: false,
+            quit_requested: false,
+            queue: VecDeque::new(),
+            last_app: None,
+            talking_mb: None,
+            last_status: None,
+            last_state_pub: None,
+            next_front: t0 + FRONT_EVERY,
+            next_poll: t0 + POLL_EVERY,
+            next_rss_log: t0 + RSS_LOG_EVERY,
+        };
+        c.refresh_models();
+        c.apply_machine_config();
+        c.d.history.apply_retention(c.cfg.history.keep_days);
+        c.settings_available = c.d.host.settings_app_available();
+        c.refresh_rss();
+        c.publish_menu();
+        c
+    }
+
+    fn now(&self) -> Instant {
+        self.d.clock.now()
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.now().saturating_duration_since(self.t0)
+    }
+
+    fn state_kind(&self) -> StateKind {
+        self.machine.state().kind()
+    }
+
+    fn refresh_models(&mut self) {
+        if !matches!(self.model, ModelFact::Downloading(_)) {
+            self.model = if self.d.models.speech_dir(&self.cfg.engine.name).is_some() {
+                ModelFact::Ready
+            } else {
+                ModelFact::Missing
+            };
+        }
+        self.cleanup_ready = self.cleanup_spec().is_some();
+    }
+
+    fn cleanup_spec(&self) -> Option<CleanupSpec> {
+        if self.cfg.cleanup.backend != hark_config::CleanupBackend::Llama {
+            return None;
+        }
+        self.d
+            .models
+            .cleanup_model(&self.cfg.cleanup.model)
+            .map(|model_path| CleanupSpec {
+                model_path,
+                threads: 0,
+            })
+    }
+
+    fn apply_machine_config(&mut self) {
+        let mut sc = self.cfg.session_config();
+        sc.cleanup = self.cleanup_ready;
+        sc.hint_duration = HINT;
+        self.machine.set_config(sc);
+    }
+
+    fn idle_exit_secs(&self) -> u64 {
+        match self.cfg.memory.load {
+            MemoryLoad::OnTalk => u64::from(self.cfg.memory.unload_after_s).max(2),
+            MemoryLoad::Always => FOREVER_SECS,
+        }
+    }
+
+    /// Feeds one input. Returns false once the controller wants to stop.
+    pub fn handle(&mut self, input: Input) -> bool {
+        match input {
+            Input::Key(msg) => self.on_key(msg),
+            Input::Audio { session, samples } => self.on_audio(session, samples),
+            Input::MicClosed { session } => self.on_mic_closed(session),
+            Input::Worker { worker, event } => self.on_worker(worker, event),
+            Input::Overlay(action) => self.on_overlay(action),
+            Input::Menu(action) => self.on_menu(action),
+            Input::Config(result) => self.on_config(result),
+            Input::Download(d) => self.on_download(d),
+            Input::App { client, msg } => self.on_app(client, msg),
+            Input::Quit => self.queue_quit(),
+        }
+        self.settle();
+        !self.quit_requested
+    }
+
+    /// Handles timers; call when [`Controller::wait`] elapses.
+    pub fn tick(&mut self) {
+        let now = self.now();
+        let start_due = self
+            .session
+            .as_ref()
+            .is_some_and(|s| !s.sent_start && s.start_at.is_some_and(|t| now >= t));
+        if start_due {
+            self.send_start();
+        }
+        self.expire_machine();
+        let stuck = self.session.as_ref().is_some_and(|s| {
+            s.finish_requested
+                .is_some_and(|t| now >= t + FINISH_TIMEOUT)
+                && matches!(
+                    self.state_kind(),
+                    StateKind::Finishing | StateKind::Cleaning
+                )
+        });
+        if stuck {
+            self.fail(ErrorKind::Transcription, None);
+        }
+        if now >= self.next_front {
+            self.next_front = now + FRONT_EVERY;
+            self.track_frontmost();
+        }
+        if now >= self.next_poll {
+            self.next_poll = now + POLL_EVERY;
+            self.poll();
+        }
+        if self.state_kind() == StateKind::Idle && now >= self.next_rss_log {
+            self.next_rss_log = now + RSS_LOG_EVERY;
+            self.refresh_rss();
+            if let Some(m) = self.agent_mb {
+                tracing::info!(target: "budget", "metric=idle_rss mb={m}");
+            }
+        }
+        self.settle();
+    }
+
+    /// How long until the next [`Controller::tick`] is needed.
+    pub fn wait(&self) -> Duration {
+        let now = self.now();
+        let mut next = self.next_poll.min(self.next_front);
+        if let Some(d) = self.machine.next_deadline() {
+            next = next.min(self.t0 + d);
+        }
+        if self.state_kind() == StateKind::Idle {
+            next = next.min(self.next_rss_log);
+        }
+        if let Some(s) = &self.session {
+            if !s.sent_start
+                && let Some(t) = s.start_at
+            {
+                next = next.min(t);
+            }
+            if let Some(t) = s.finish_requested
+                && matches!(
+                    self.state_kind(),
+                    StateKind::Finishing | StateKind::Cleaning
+                )
+            {
+                next = next.min(t + FINISH_TIMEOUT);
+            }
+            if self.state_kind() == StateKind::Listening {
+                let secs = now.saturating_duration_since(s.fn_down_at).as_secs() + 1;
+                next = next.min(s.fn_down_at + Duration::from_secs(secs));
+            }
+        }
+        next.saturating_duration_since(now)
+    }
+
+    fn expire_machine(&mut self) {
+        if let Some(d) = self.machine.next_deadline()
+            && self.elapsed() >= d
+        {
+            self.step(Event::Tick);
+        }
+    }
+
+    fn poll(&mut self) {
+        self.perms = self.d.host.permissions();
+        self.hotkey_ok = self.d.host.ensure_hotkey();
+        self.refresh_models();
+        self.settings_available = self.d.host.settings_app_available();
+        if self.state_kind() == StateKind::Idle {
+            self.apply_machine_config();
+        }
+        self.refresh_rss();
+    }
+
+    fn refresh_rss(&mut self) {
+        self.agent_mb = self.d.host.rss_bytes(None).map(mb);
+        let pid = if self.d.worker.is_alive() {
+            self.d.worker.pid()
+        } else {
+            None
+        };
+        self.worker_mb = pid.and_then(|p| self.d.host.rss_bytes(Some(p))).map(mb);
+        if self.worker_mb.is_some() {
+            self.talking_mb = self.worker_mb;
+        }
+    }
+
+    fn step(&mut self, event: Event) {
+        let now = self.elapsed();
+        let effects = self.machine.step(event, now);
+        self.exec(effects);
+    }
+
+    fn settle(&mut self) {
+        while let Some(event) = self.queue.pop_front() {
+            self.step(event);
+        }
+        self.render();
+        self.publish_menu();
+        self.publish_app();
+    }
+
+    fn fail(&mut self, kind: ErrorKind, notice: Option<Notice>) {
+        self.d.app.broadcast(Message::Event(AppEvent::Error {
+            kind,
+            message: kind.to_string(),
+        }));
+        self.sticky = Some(notice.unwrap_or_else(|| default_notice(kind)));
+        self.queue.push_back(Event::Failed(kind));
+    }
+
+    fn on_key(&mut self, msg: KeyMsg) {
+        match msg.event {
+            KeyEvent::FnDown => self.fn_down(msg.at),
+            KeyEvent::FnUp => self.step(Event::KeyUp),
+            KeyEvent::Esc => {
+                if self.sticky.take().is_none() {
+                    self.step(Event::Esc);
+                }
+            }
+            KeyEvent::FnChord => {
+                if self.state_kind() == StateKind::Listening {
+                    self.step(Event::Esc);
+                }
+            }
+        }
+    }
+
+    fn fn_down(&mut self, at: Instant) {
+        if self.paused {
+            return;
+        }
+        self.sticky = None;
+        if !self.d.worker.is_alive() {
+            self.step(Event::ModelUnloaded);
+        }
+        let starting = matches!(
+            self.state_kind(),
+            StateKind::Idle
+                | StateKind::Inserted
+                | StateKind::NothingHeard
+                | StateKind::Cancelled
+                | StateKind::Error
+        );
+        if starting {
+            self.refresh_models();
+            if self.model != ModelFact::Ready {
+                let body = if matches!(self.model, ModelFact::Downloading(_)) {
+                    "The speech model is still downloading. Try again when the menu says Ready."
+                } else {
+                    "Choose Download speech model in the Hark menu, then hold fn again."
+                };
+                self.sticky = Some(message("Hark has no speech model yet", body));
+                return;
+            }
+            self.apply_machine_config();
+            let id = self.next_session_id;
+            self.next_session_id += 1;
+            self.session = Some(Session {
+                id,
+                fn_down_at: at,
+                started_ms: hark_store::now_ms(),
+                app: self.d.host.frontmost_app(),
+                warm: false,
+                cleanup: self.cleanup_ready,
+                start_at: None,
+                sent_start: false,
+                awaiting_ready: false,
+                finish_requested: None,
+                mic_closed: false,
+                end_sent: false,
+                pending: Vec::new(),
+                audio: Vec::new(),
+                samples_total: 0,
+                caption: Caption::default(),
+                first_partial_logged: false,
+                first_frame_marked: false,
+                segments: Vec::new(),
+                clean_ms: Vec::new(),
+                transcription_error: false,
+                raw: String::new(),
+                final_text: String::new(),
+                cleaned_joined: String::new(),
+                hist_id: None,
+            });
+        }
+        let now = self.elapsed();
+        let effects = self.machine.step(Event::KeyDown, now);
+        if starting {
+            self.render();
+        }
+        self.exec(effects);
+    }
+
+    fn exec(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
+            match effect {
+                Effect::StartMic => self.start_mic(),
+                Effect::StopMic => self.d.mic.stop(),
+                Effect::LoadModel | Effect::ClearToast => {}
+                Effect::FinishTranscription => self.finish(),
+                Effect::CancelTranscription => self.cancel(),
+                Effect::StartCleanup(_) => {
+                    let text = self
+                        .session
+                        .as_ref()
+                        .map(|s| s.cleaned_joined.clone())
+                        .unwrap_or_default();
+                    self.queue.push_back(Event::Cleaned(text));
+                }
+                Effect::Insert(text) => self.insert(&text),
+                Effect::Undo => {
+                    if let Some(app) = self.session.as_ref().and_then(|s| s.app.as_ref()) {
+                        let sent = self.d.host.undo(app.pid);
+                        tracing::info!(sent, "undo");
+                    }
+                }
+                Effect::ShowToast(hark_core::session::Toast::Review) => self.record(false),
+                Effect::ShowToast(_) => {}
+            }
+        }
+    }
+
+    fn start_mic(&mut self) {
+        let Some(id) = self.session.as_ref().map(|s| s.id) else {
+            return;
+        };
+        match self.d.host.permissions().microphone {
+            Permission::Granted => {}
+            Permission::NotDetermined => {
+                self.d.host.request_microphone();
+                self.fail(ErrorKind::MicDenied, Some(Notice::MicDenied));
+                return;
+            }
+            Permission::Denied => {
+                self.fail(ErrorKind::MicDenied, Some(Notice::MicDenied));
+                return;
+            }
+        }
+        if let Err(e) = self.d.mic.start(id, &self.cfg.audio.device) {
+            match e {
+                MicError::Unavailable(why) => {
+                    tracing::warn!("mic unavailable: {why}");
+                    self.fail(
+                        ErrorKind::MicUnavailable,
+                        Some(message(
+                            "Hark can't find a microphone",
+                            "Plug one in or choose another input in System Settings, then hold fn again.",
+                        )),
+                    );
+                }
+            }
+            return;
+        }
+        let spawn = match self.d.worker.ensure_running(self.idle_exit_secs()) {
+            Ok(spawn) => spawn,
+            Err(e) => {
+                tracing::warn!("worker did not start: {e}");
+                self.d.mic.stop();
+                self.fail(ErrorKind::ModelLoad, None);
+                return;
+            }
+        };
+        self.worker_id = spawn.id;
+        if spawn.cold {
+            tracing::info!(target: "budget", "metric=worker_spawn ms={}", spawn.spawn_ms);
+        }
+        let now = self.now();
+        let warm = !spawn.cold;
+        if let Some(s) = self.session.as_mut() {
+            s.warm = warm;
+            if !warm {
+                s.start_at = Some(now + CHORD_HOLD);
+            }
+        }
+        if warm {
+            self.send_start();
+        }
+    }
+
+    fn params(&self, session_id: u64) -> Option<SessionParams> {
+        Some(SessionParams {
+            session_id,
+            engine: self.cfg.engine.name.clone(),
+            model_dir: self.d.models.speech_dir(&self.cfg.engine.name)?,
+            vocabulary_words: self.cfg.vocabulary.words.clone(),
+            replacements: self.cfg.vocabulary.replace.clone(),
+            cleanup: self.cleanup_spec(),
+            threads: self.cfg.engine.threads,
+        })
+    }
+
+    fn send_start(&mut self) {
+        let Some(id) = self.session.as_mut().map(|s| {
+            s.start_at = None;
+            s.id
+        }) else {
+            return;
+        };
+        let Some(params) = self.params(id) else {
+            self.fail(ErrorKind::ModelLoad, None);
+            return;
+        };
+        if let Err(e) = self.d.worker.start_session(params) {
+            tracing::warn!("start_session failed: {e}");
+            self.fail(ErrorKind::ModelLoad, None);
+            return;
+        }
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
+        s.sent_start = true;
+        s.awaiting_ready = true;
+        let pending = std::mem::take(&mut s.pending);
+        for chunk in pending {
+            if let Err(e) = self.d.worker.send_audio(&chunk) {
+                tracing::warn!("send_audio failed: {e}");
+                self.fail(ErrorKind::Transcription, None);
+                return;
+            }
+        }
+        self.try_end();
+    }
+
+    fn on_audio(&mut self, id: u64, samples: Vec<f32>) {
+        let keep = self.cfg.history.keep_audio && self.cfg.history.keep_days != 0;
+        let Some(s) = self.session.as_mut().filter(|s| s.id == id && !s.end_sent) else {
+            return;
+        };
+        s.samples_total += samples.len();
+        if keep && s.audio.len() < KEEP_AUDIO_MAX_SAMPLES {
+            s.audio.extend_from_slice(&samples);
+        }
+        if s.sent_start {
+            if let Err(e) = self.d.worker.send_audio(&samples) {
+                tracing::warn!("send_audio failed: {e}");
+                self.fail(ErrorKind::Transcription, None);
+            }
+        } else {
+            s.pending.push(samples);
+        }
+    }
+
+    fn on_mic_closed(&mut self, id: u64) {
+        if let Some(s) = self.session.as_mut().filter(|s| s.id == id) {
+            s.mic_closed = true;
+        }
+        self.try_end();
+    }
+
+    fn finish(&mut self) {
+        let now = self.now();
+        if let Some(s) = self.session.as_mut() {
+            s.finish_requested = Some(now);
+        }
+        self.try_end();
+    }
+
+    fn try_end(&mut self) {
+        let ready = self
+            .session
+            .as_ref()
+            .is_some_and(|s| s.finish_requested.is_some() && s.mic_closed && !s.end_sent);
+        if !ready {
+            return;
+        }
+        if !self.session.as_ref().is_some_and(|s| s.sent_start) {
+            self.send_start();
+            return;
+        }
+        if let Some(s) = self.session.as_mut() {
+            s.end_sent = true;
+        }
+        if let Err(e) = self.d.worker.end_audio() {
+            tracing::warn!("end_audio failed: {e}");
+            self.fail(ErrorKind::Transcription, None);
+        }
+    }
+
+    fn cancel(&mut self) {
+        self.d.mic.stop();
+        if self.session.as_ref().is_some_and(|s| s.sent_start) {
+            self.d.worker.cancel();
+        }
+        self.session = None;
+    }
+
+    fn on_worker(&mut self, worker: u64, event: WorkerEvent) {
+        if worker != self.worker_id {
+            return;
+        }
+        let state = self.state_kind();
+        let awaiting = self.session.as_ref().is_some_and(|s| s.awaiting_ready);
+        match event {
+            WorkerEvent::Ready { load_ms } => {
+                let Some(s) = self.session.as_mut().filter(|s| s.awaiting_ready) else {
+                    return;
+                };
+                s.awaiting_ready = false;
+                if !s.warm {
+                    tracing::info!(target: "budget", "metric=worker_load ms={load_ms}");
+                }
+                self.step(Event::ModelLoaded);
+            }
+            WorkerEvent::Partial { text, stable_words } => {
+                if awaiting || state != StateKind::Listening {
+                    return;
+                }
+                let now = self.now();
+                self.d.app.broadcast(Message::Event(AppEvent::Caption {
+                    text: text.clone(),
+                    stable_words,
+                }));
+                if let Some(s) = self.session.as_mut() {
+                    s.caption = Caption { text, stable_words };
+                    if !s.first_partial_logged {
+                        s.first_partial_logged = true;
+                        let ms = now.saturating_duration_since(s.fn_down_at).as_millis();
+                        tracing::info!(
+                            target: "budget",
+                            "metric=first_partial ms={ms} warm={}",
+                            s.warm
+                        );
+                    }
+                }
+            }
+            WorkerEvent::Segment(seg) => {
+                if awaiting {
+                    return;
+                }
+                if let Some(s) = self.session.as_mut() {
+                    s.segments.push(seg);
+                    s.clean_ms.push(None);
+                }
+            }
+            WorkerEvent::Cleaned {
+                index,
+                clean,
+                rejected,
+                clean_ms,
+            } => {
+                if awaiting {
+                    return;
+                }
+                if let Some(s) = self.session.as_mut()
+                    && let Some(seg) = s.segments.get_mut(index)
+                {
+                    seg.clean = clean;
+                    seg.clean_rejected = rejected;
+                    s.clean_ms[index] = Some(clean_ms);
+                }
+            }
+            WorkerEvent::SessionDone => {
+                if awaiting {
+                    return;
+                }
+                self.on_done();
+            }
+            WorkerEvent::Error { kind, message } => self.on_worker_error(kind, &message),
+            WorkerEvent::Exited => {
+                tracing::info!("worker exited");
+                self.step(Event::ModelUnloaded);
+                if matches!(
+                    state,
+                    StateKind::Listening | StateKind::Finishing | StateKind::Cleaning
+                ) {
+                    let kind = if awaiting {
+                        ErrorKind::ModelLoad
+                    } else {
+                        ErrorKind::Transcription
+                    };
+                    self.fail(kind, None);
+                }
+            }
+        }
+    }
+
+    fn on_worker_error(&mut self, kind: WorkerErrorKind, text: &str) {
+        tracing::warn!(?kind, "worker error: {text}");
+        match kind {
+            WorkerErrorKind::Cleanup => {}
+            WorkerErrorKind::Transcription => {
+                if let Some(s) = self.session.as_mut() {
+                    s.transcription_error = true;
+                }
+            }
+            WorkerErrorKind::ModelLoad => {
+                // A clean-up model that fails to load is followed by Ready and the session goes on.
+                if text.starts_with("could not load engine") || text.starts_with("unknown engine") {
+                    self.fail(ErrorKind::ModelLoad, None);
+                }
+            }
+            WorkerErrorKind::Protocol => self.fail(ErrorKind::Transcription, None),
+        }
+    }
+
+    fn on_done(&mut self) {
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
+        if s.finish_requested.is_none() {
+            return;
+        }
+        let text = join(s.segments.iter().map(|g| g.text.as_str()));
+        s.raw = join(s.segments.iter().map(|g| g.raw.as_str()));
+        s.cleaned_joined = join(
+            s.segments
+                .iter()
+                .map(|g| g.clean.as_deref().unwrap_or(&g.text)),
+        );
+        s.final_text = if s.cleanup {
+            s.cleaned_joined.clone()
+        } else {
+            text.clone()
+        };
+        if text.is_empty() && s.transcription_error {
+            self.fail(ErrorKind::Transcription, None);
+        } else {
+            self.queue.push_back(Event::Transcribed(text));
+        }
+    }
+
+    fn insert(&mut self, text: &str) {
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
+        let pid = s.app.as_ref().map(|a| a.pid);
+        let app = s.app_name();
+        let key_up = s.finish_requested;
+        match self.d.host.insert(text, pid) {
+            Ok(InsertOutcome::Pasted | InsertOutcome::Typed) => {
+                if let Some(t) = key_up {
+                    let ms = self.now().saturating_duration_since(t).as_millis();
+                    tracing::info!(target: "budget", "metric=insert ms={ms}");
+                }
+                self.d.app.broadcast(Message::Event(AppEvent::Inserted {
+                    text: text.to_owned(),
+                    app: self
+                        .session
+                        .as_ref()
+                        .and_then(|s| s.app.as_ref())
+                        .map(|a| a.name.clone()),
+                }));
+                self.record(true);
+            }
+            Ok(InsertOutcome::Copied) => {
+                let notice = if self.d.host.permissions().accessibility == Permission::Granted {
+                    message(
+                        "Copied to clipboard",
+                        &format!(
+                            "{app} wasn't in front when the text was ready. Paste with \u{2318}V."
+                        ),
+                    )
+                } else {
+                    Notice::CannotType { app }
+                };
+                self.record(false);
+                self.fail(ErrorKind::Insert, Some(notice));
+            }
+            Err(e) => {
+                tracing::warn!("insert failed: {e}");
+                let _ = self.d.host.copy(text);
+                self.record(false);
+                self.fail(ErrorKind::Insert, None);
+            }
+        }
+    }
+
+    fn record(&mut self, inserted: bool) {
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
+        if let Some(id) = s.hist_id {
+            if inserted {
+                self.d.history.mark_inserted(id);
+            }
+            return;
+        }
+        if self.cfg.history.keep_days == 0 {
+            return;
+        }
+        let audio = (self.cfg.history.keep_audio && !s.audio.is_empty())
+            .then(|| std::mem::take(&mut s.audio));
+        let rec = Record {
+            started_at_ms: s.started_ms,
+            ended_at_ms: hark_store::now_ms(),
+            app: s.app.as_ref().map(|a| a.name.clone()),
+            bundle_id: s.app.as_ref().and_then(|a| a.bundle_id.clone()),
+            engine: self.cfg.engine.name.clone(),
+            duration_s: s.samples_total as f64 / 16_000.0,
+            inserted,
+            segments: s
+                .segments
+                .iter()
+                .cloned()
+                .zip(s.clean_ms.iter().copied())
+                .collect(),
+            audio,
+        };
+        s.hist_id = self.d.history.record(rec);
+    }
+
+    fn on_overlay(&mut self, action: OverlayAction) {
+        match action {
+            OverlayAction::Insert => {
+                if self.state_kind() == StateKind::Ready {
+                    self.step(Event::KeyDown);
+                }
+            }
+            OverlayAction::Copy => {
+                if let Some(s) = &self.session
+                    && let Err(e) = self.d.host.copy(&s.final_text)
+                {
+                    tracing::warn!("copy failed: {e}");
+                }
+            }
+            OverlayAction::Redo => tracing::info!("redo is not available yet"),
+            OverlayAction::Dismiss => {
+                if self.sticky.take().is_none() && self.state_kind() == StateKind::Ready {
+                    self.step(Event::Esc);
+                }
+            }
+            OverlayAction::Undo => {
+                if self.state_kind() == StateKind::Inserted {
+                    self.step(Event::Esc);
+                }
+            }
+            OverlayAction::OpenSettings => {
+                let pane = match self.sticky.take() {
+                    Some(Notice::MicDenied) => Pane::Microphone,
+                    _ => Pane::Accessibility,
+                };
+                self.d.host.open_pane(pane);
+            }
+            OverlayAction::TurnOnCleanup | OverlayAction::UseLighterModel => {}
+            OverlayAction::Expired => {
+                self.suppressed = self.last_view.take();
+                self.expire_machine();
+            }
+        }
+    }
+
+    fn on_menu(&mut self, action: MenuAction) {
+        match action {
+            MenuAction::OpenSettingsApp => self.open_page(AppPage::Settings),
+            MenuAction::OpenHistory => self.open_page(AppPage::History),
+            MenuAction::TogglePause => {
+                self.paused = !self.paused;
+                if self.paused && self.state_kind() == StateKind::Listening {
+                    self.step(Event::Esc);
+                }
+            }
+            MenuAction::Quit => self.queue_quit(),
+            MenuAction::DownloadModel => {
+                if !matches!(self.model, ModelFact::Downloading(_)) {
+                    self.model = ModelFact::Downloading(0);
+                    self.d.models.start_download(&self.cfg.engine.name);
+                }
+            }
+            MenuAction::AllowMicrophone => {
+                if self.perms.microphone == Permission::NotDetermined {
+                    self.d.host.request_microphone();
+                } else {
+                    self.d.host.open_pane(Pane::Microphone);
+                }
+            }
+            MenuAction::AllowInputMonitoring => {
+                self.d.host.request_input_monitoring();
+                self.d.host.open_pane(Pane::InputMonitoring);
+            }
+            MenuAction::AllowAccessibility => {
+                self.d.host.request_accessibility();
+                self.d.host.open_pane(Pane::Accessibility);
+            }
+        }
+    }
+
+    /// Opens the welcome flow when the user has not finished it yet.
+    pub fn open_first_run(&mut self) {
+        if !self.cfg.behaviour.first_run_done && self.settings_available {
+            self.open_page(AppPage::Welcome);
+        }
+    }
+
+    fn open_page(&mut self, page: AppPage) {
+        self.track_frontmost();
+        let running = self.d.app.navigate(page);
+        self.d
+            .host
+            .open_settings_app((!running).then(|| page.as_arg()));
+    }
+
+    fn track_frontmost(&mut self) {
+        if let Some(app) = self.d.host.frontmost_app()
+            && !app
+                .bundle_id
+                .as_deref()
+                .is_some_and(|b| b.starts_with(HARK_BUNDLE_PREFIX))
+        {
+            self.last_app = Some(app);
+        }
+    }
+
+    fn on_app(&mut self, client: u64, msg: Message) {
+        match msg {
+            Message::Subscribe => {
+                self.d.app.subscribe(client);
+                let status = self.status();
+                self.d.app.send_to(client, Message::Status(status));
+            }
+            Message::GetStatus => {
+                let status = self.status();
+                self.d.app.send_to(client, Message::Status(status));
+            }
+            Message::RequestPermission { kind } => {
+                match kind {
+                    PermissionKind::Microphone => self.d.host.request_microphone(),
+                    PermissionKind::InputMonitoring => self.d.host.request_input_monitoring(),
+                    PermissionKind::Accessibility => self.d.host.request_accessibility(),
+                }
+                self.perms = self.d.host.permissions();
+                self.hotkey_ok = self.d.host.ensure_hotkey();
+            }
+            Message::OpenSystemSettings { pane } => self.d.host.open_pane(match pane {
+                SettingsPane::Microphone => Pane::Microphone,
+                SettingsPane::InputMonitoring => Pane::InputMonitoring,
+                SettingsPane::Accessibility => Pane::Accessibility,
+                SettingsPane::Keyboard => Pane::Keyboard,
+            }),
+            Message::TestDictation { action } => self.on_test_dictation(action),
+            Message::InsertText { text } => self.insert_for_app(&text),
+            other => tracing::debug!(?other, "ignored app message"),
+        }
+    }
+
+    fn on_test_dictation(&mut self, action: TestAction) {
+        let listening = self.state_kind() == StateKind::Listening;
+        match action {
+            TestAction::Start if !listening => self.fn_down(self.now()),
+            TestAction::Stop if listening => {
+                let toggle = self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle;
+                self.step(if toggle { Event::KeyDown } else { Event::KeyUp });
+            }
+            _ => {}
+        }
+    }
+
+    fn insert_for_app(&mut self, text: &str) {
+        if !matches!(
+            self.state_kind(),
+            StateKind::Idle | StateKind::Inserted | StateKind::NothingHeard | StateKind::Cancelled
+        ) {
+            return;
+        }
+        let error = |c: &mut Self, message: &str| {
+            c.d.app.broadcast(Message::Event(AppEvent::Error {
+                kind: ErrorKind::Insert,
+                message: message.into(),
+            }));
+        };
+        let Some(app) = self.last_app.clone() else {
+            let _ = self.d.host.copy(text);
+            error(self, "No app to insert into. The text is on the clipboard.");
+            return;
+        };
+        if !self.d.host.activate(app.pid) {
+            let _ = self.d.host.copy(text);
+            error(self, "Couldn't switch back. The text is on the clipboard.");
+            return;
+        }
+        match self.d.host.insert(text, Some(app.pid)) {
+            Ok(InsertOutcome::Pasted | InsertOutcome::Typed) => {
+                self.d.app.broadcast(Message::Event(AppEvent::Inserted {
+                    text: text.to_owned(),
+                    app: Some(app.name),
+                }));
+            }
+            Ok(InsertOutcome::Copied) => {
+                error(self, "Couldn't type that. The text is on the clipboard.");
+            }
+            Err(e) => {
+                tracing::warn!("insert for app failed: {e}");
+                let _ = self.d.host.copy(text);
+                error(self, "Couldn't type that. The text is on the clipboard.");
+            }
+        }
+    }
+
+    fn status(&self) -> Status {
+        let p = |p: Permission| match p {
+            Permission::Granted => PermissionState::Granted,
+            Permission::Denied => PermissionState::Denied,
+            Permission::NotDetermined => PermissionState::NotDetermined,
+        };
+        Status {
+            state: self.state_kind(),
+            permissions: PermissionsInfo {
+                microphone: p(self.perms.microphone),
+                input_monitoring: p(self.perms.input_monitoring),
+                accessibility: p(self.perms.accessibility),
+            },
+            memory: MemoryInfo {
+                agent_mb: self.agent_mb,
+                worker_mb: self.worker_mb,
+                while_talking_mb: self.talking_mb,
+            },
+            model_ready: self.model == ModelFact::Ready,
+            model_download: match self.model {
+                ModelFact::Downloading(pct) => Some(pct),
+                _ => None,
+            },
+            paused: self.paused,
+            hotkey_ok: self.hotkey_ok,
+        }
+    }
+
+    fn publish_app(&mut self) {
+        let kind = self.state_kind();
+        if self.last_state_pub != Some(kind) {
+            self.last_state_pub = Some(kind);
+            self.d
+                .app
+                .broadcast(Message::Event(AppEvent::StateChanged { state: kind }));
+        }
+        let status = self.status();
+        if self.last_status.as_ref() != Some(&status) {
+            self.d.app.broadcast(Message::Status(status.clone()));
+            self.last_status = Some(status);
+        }
+    }
+
+    fn queue_quit(&mut self) {
+        self.shutdown();
+        self.quit_requested = true;
+    }
+
+    fn on_config(&mut self, result: Result<Box<Config>, String>) {
+        match result {
+            Ok(cfg) => {
+                self.config_error = false;
+                if cfg.captions != self.cfg.captions {
+                    self.d.overlay.set_config(cfg.captions.clone());
+                }
+                self.cfg = *cfg;
+                self.refresh_models();
+                if self.state_kind() == StateKind::Idle {
+                    self.apply_machine_config();
+                }
+                self.d.history.apply_retention(self.cfg.history.keep_days);
+                tracing::info!("config reloaded");
+            }
+            Err(e) => {
+                tracing::warn!("config.toml not applied: {e}");
+                self.config_error = true;
+            }
+        }
+    }
+
+    fn on_download(&mut self, d: Download) {
+        match d {
+            Download::Progress(p) => self.model = ModelFact::Downloading(p),
+            Download::Done => {
+                self.model = ModelFact::Missing;
+                self.refresh_models();
+            }
+            Download::Failed(why) => {
+                tracing::warn!("model download failed: {why}");
+                self.model = ModelFact::Missing;
+                self.sticky = Some(message(
+                    "The speech model didn't download",
+                    "Check your connection and choose Download speech model again.",
+                ));
+            }
+        }
+    }
+
+    fn shutdown(&mut self) {
+        self.d.mic.stop();
+        self.d.worker.cancel();
+        self.d.overlay.hide();
+        self.d.host.set_capture_esc(false);
+    }
+
+    fn compute_view(&self) -> Option<View> {
+        if let Some(n) = &self.sticky {
+            return Some(View::Notice(n.clone()));
+        }
+        let s = self.session.as_ref();
+        Some(match self.machine.state() {
+            State::Idle | State::Cancelled { .. } => return None,
+            State::Listening { warming } => {
+                let s = s?;
+                View::Listening {
+                    elapsed: Duration::from_secs(
+                        self.now().saturating_duration_since(s.fn_down_at).as_secs(),
+                    ),
+                    warming: *warming,
+                    toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
+                    caption: s.caption.clone(),
+                }
+            }
+            State::Finishing | State::Cleaning => View::Working,
+            State::Inserted { .. } => {
+                let s = s?;
+                View::Inserted {
+                    app: s.app_name(),
+                    raw: s.raw.clone(),
+                    cleaned: s.final_text.clone(),
+                }
+            }
+            State::Ready { .. } => {
+                let s = s?;
+                View::Review {
+                    raw: s.raw.clone(),
+                    cleaned: s.final_text.clone(),
+                }
+            }
+            State::NothingHeard { .. } => View::NothingHeard,
+            State::Error { .. } => return None,
+        })
+    }
+
+    fn render(&mut self) {
+        let view = self.compute_view();
+        let want_esc = self.sticky.is_some()
+            || matches!(
+                self.state_kind(),
+                StateKind::Listening
+                    | StateKind::Finishing
+                    | StateKind::Cleaning
+                    | StateKind::Inserted
+                    | StateKind::Ready
+            );
+        if want_esc != self.last_esc {
+            self.last_esc = want_esc;
+            self.d.host.set_capture_esc(want_esc);
+        }
+        if view == self.last_view {
+            return;
+        }
+        if view.is_some() && view == self.suppressed {
+            return;
+        }
+        self.suppressed = None;
+        match &view {
+            Some(v) => {
+                let mark = match (v, self.session.as_mut()) {
+                    (View::Listening { .. }, Some(s)) if !s.first_frame_marked => {
+                        s.first_frame_marked = true;
+                        Some(Mark {
+                            metric: "overlay_first_frame",
+                            since: s.fn_down_at,
+                        })
+                    }
+                    _ => None,
+                };
+                self.d.overlay.show(v.clone(), mark);
+            }
+            None => self.d.overlay.hide(),
+        }
+        self.last_view = view;
+    }
+
+    fn facts(&self) -> Facts {
+        Facts {
+            state: self.state_kind(),
+            paused: self.paused,
+            toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
+            perms: self.perms,
+            hotkey_ok: self.hotkey_ok,
+            model: self.model,
+            agent_mb: self.agent_mb,
+            worker_mb: self.worker_mb,
+            settings_available: self.settings_available,
+            config_error: self.config_error,
+        }
+    }
+
+    fn publish_menu(&mut self) {
+        let model = menu::build(&self.facts());
+        if self.last_menu.as_ref() != Some(&model) {
+            self.d.tray.update(model.clone());
+            self.last_menu = Some(model);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "controller_tests.rs"]
+mod tests;

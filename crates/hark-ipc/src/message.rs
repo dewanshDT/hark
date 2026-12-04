@@ -5,7 +5,7 @@ use hark_core::session::{ErrorKind, StateKind};
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol. Bump on any incompatible change to frames or messages.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 
 /// Which process is speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -42,6 +42,118 @@ pub enum WorkerErrorKind {
     Protocol,
 }
 
+/// One permission's state, as the app shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionState {
+    /// Allowed.
+    Granted,
+    /// Refused, or not granted.
+    Denied,
+    /// The user has not been asked yet.
+    NotDetermined,
+}
+
+/// The permissions Hark.app (the agent) holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermissionsInfo {
+    /// Microphone capture.
+    pub microphone: PermissionState,
+    /// Seeing the fn key.
+    pub input_monitoring: PermissionState,
+    /// Typing into other apps.
+    pub accessibility: PermissionState,
+}
+
+/// Which permission prompt to trigger.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PermissionKind {
+    /// Microphone.
+    Microphone,
+    /// Input Monitoring.
+    InputMonitoring,
+    /// Accessibility.
+    Accessibility,
+}
+
+/// A System Settings pane to open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettingsPane {
+    /// Privacy & Security > Microphone.
+    Microphone,
+    /// Privacy & Security > Input Monitoring.
+    InputMonitoring,
+    /// Privacy & Security > Accessibility.
+    Accessibility,
+    /// Keyboard (the fn key action).
+    Keyboard,
+}
+
+/// A page of Hark Settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppPage {
+    /// The settings sections.
+    Settings,
+    /// Dictation history.
+    History,
+    /// The first-run welcome flow.
+    Welcome,
+}
+
+impl AppPage {
+    /// The value of the `--page` command-line argument.
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            AppPage::Settings => "settings",
+            AppPage::History => "history",
+            AppPage::Welcome => "welcome",
+        }
+    }
+}
+
+/// Start or stop a dictation on the app's behalf.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestAction {
+    /// As if fn went down.
+    Start,
+    /// As if fn came up (or was tapped again in toggle mode).
+    Stop,
+}
+
+/// Memory use, in whole megabytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryInfo {
+    /// The agent, now.
+    pub agent_mb: Option<u64>,
+    /// The worker, now (absent while no worker runs).
+    pub worker_mb: Option<u64>,
+    /// The worker's size the last time it was seen running.
+    pub while_talking_mb: Option<u64>,
+}
+
+/// A snapshot of everything the app shows about the agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Status {
+    /// Dictation state.
+    pub state: StateKind,
+    /// Permissions held by Hark.app.
+    pub permissions: PermissionsInfo,
+    /// Memory use.
+    pub memory: MemoryInfo,
+    /// The speech model is installed.
+    pub model_ready: bool,
+    /// Percent downloaded while the speech model downloads.
+    pub model_download: Option<u8>,
+    /// The user paused dictation.
+    pub paused: bool,
+    /// The fn key tap is running.
+    pub hotkey_ok: bool,
+}
+
 /// Things the agent pushes to subscribed apps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -62,6 +174,8 @@ pub enum AppEvent {
     Inserted {
         /// What was inserted.
         text: String,
+        /// Name of the app it went into, when known.
+        app: Option<String>,
     },
     /// Something failed.
     Error {
@@ -147,21 +261,39 @@ pub enum Message {
 
     /// App → agent: ask for a status snapshot.
     GetStatus,
-    /// Agent → app: status snapshot.
-    Status {
-        /// Current dictation state.
-        state: StateKind,
-        /// Memory used by the worker and models.
-        memory_mb: u64,
-        /// Names of the models currently loaded.
-        models_loaded: Vec<String>,
-        /// Most recent error, if any.
-        last_error: Option<String>,
-    },
-    /// App → agent: start receiving [`Message::Event`]s.
+    /// Agent → app: status snapshot; sent on [`Message::Subscribe`] and whenever a field changes.
+    Status(Status),
+    /// App → agent: start receiving [`Message::Status`] and [`Message::Event`]s.
     Subscribe,
     /// Agent → app: a pushed event.
     Event(AppEvent),
+    /// App → agent: `config.toml` was edited; read it now instead of waiting for the watcher.
+    ReloadConfig,
+    /// App → agent: trigger a permission prompt.
+    RequestPermission {
+        /// Which permission.
+        kind: PermissionKind,
+    },
+    /// App → agent: open a System Settings pane.
+    OpenSystemSettings {
+        /// Which pane.
+        pane: SettingsPane,
+    },
+    /// App → agent: begin or end a dictation as if fn were pressed, for the app's own text field.
+    TestDictation {
+        /// Start or stop.
+        action: TestAction,
+    },
+    /// App → agent: insert `text` into the app that was in front before Hark Settings.
+    InsertText {
+        /// Text to insert.
+        text: String,
+    },
+    /// Agent → app: show this page.
+    Navigate {
+        /// The page.
+        page: AppPage,
+    },
     /// Either way: `config.toml` changed on disk; reload.
     ConfigChanged,
     /// Either way: session history changed; refresh lists.

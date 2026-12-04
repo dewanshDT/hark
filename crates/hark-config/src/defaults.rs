@@ -76,6 +76,7 @@ mode = "hold"        # hold | toggle
 [behaviour]
 after = "insert"     # insert (type it right away, with undo) | review (fn inserts, esc discards)
 undo_seconds = 5     # how long esc can undo an insert
+first_run_done = false # set once the welcome flow has been finished
 
 [captions]
 position = "bottom"  # bottom | top | corner

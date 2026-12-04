@@ -36,7 +36,7 @@ class HarkSettings {
     this.captionLines = 2,
     this.captionBackground = 0.8,
     this.speechModelId = 'moonshine-base',
-    this.cleanupEnabled = true,
+    this.cleanupEnabled = false,
     this.cleanupModelId = 'qwen3-4b',
     this.vocabulary = const [
       'Dewansh',
@@ -54,6 +54,8 @@ class HarkSettings {
     this.loadPolicy = LoadPolicy.onTalk,
     this.unloadAfterSeconds = 120,
     this.keepRecordings = true,
+    this.firstRunDone = false,
+    this.firstRunStep = 0,
   });
 
   final List<String> shortcut;
@@ -78,6 +80,12 @@ class HarkSettings {
   final int unloadAfterSeconds;
   final bool keepRecordings;
 
+  /// First run finished; until then the app opens on the welcome steps.
+  final bool firstRunDone;
+
+  /// Index of the first-run step to resume at.
+  final int firstRunStep;
+
   HarkSettings copyWith({
     List<String>? shortcut,
     StartMode? startMode,
@@ -100,6 +108,8 @@ class HarkSettings {
     LoadPolicy? loadPolicy,
     int? unloadAfterSeconds,
     bool? keepRecordings,
+    bool? firstRunDone,
+    int? firstRunStep,
   }) => HarkSettings(
     shortcut: shortcut ?? this.shortcut,
     startMode: startMode ?? this.startMode,
@@ -122,6 +132,8 @@ class HarkSettings {
     loadPolicy: loadPolicy ?? this.loadPolicy,
     unloadAfterSeconds: unloadAfterSeconds ?? this.unloadAfterSeconds,
     keepRecordings: keepRecordings ?? this.keepRecordings,
+    firstRunDone: firstRunDone ?? this.firstRunDone,
+    firstRunStep: firstRunStep ?? this.firstRunStep,
   );
 }
 
@@ -264,13 +276,68 @@ class DownloadProgress {
   final bool done;
 }
 
+/// Result of timing a clean-up model on this machine (D24).
+@immutable
+class CleanupCheck {
+  const CleanupCheck({
+    required this.modelId,
+    required this.secondsPerSegment,
+    required this.keepChangedPct,
+  });
+
+  static const maxSeconds = 1.25;
+  static const maxKeepChangedPct = 3.0;
+
+  final String modelId;
+  final double secondsPerSegment;
+
+  /// Percent of words changed in text that was already fine.
+  final double keepChangedPct;
+
+  bool get passed =>
+      secondsPerSegment <= maxSeconds && keepChangedPct <= maxKeepChangedPct;
+}
+
+@immutable
+class StorageFigures {
+  const StorageFigures({
+    required this.modelsMb,
+    required this.modelCount,
+    required this.recordingsMb,
+    required this.recordingCount,
+  });
+  final double modelsMb;
+  final int modelCount;
+  final double recordingsMb;
+  final int recordingCount;
+}
+
 enum AgentPhase { ready, listening, working, needsYou }
+
+/// Text the agent typed into the focused app after a dictation.
+@immutable
+class InsertedEvent {
+  const InsertedEvent(this.text, this.app);
+  final String text;
+  final String app;
+}
 
 @immutable
 class AgentState {
-  const AgentState(this.phase, this.message);
+  const AgentState(
+    this.phase,
+    this.message, {
+    this.caption = '',
+    this.inserted,
+  });
   final AgentPhase phase;
   final String message;
+
+  /// Live caption text while listening; empty otherwise.
+  final String caption;
+
+  /// Set on the state that follows a completed insertion.
+  final InsertedEvent? inserted;
 }
 
 enum HarkPermission { microphone, accessibility, inputMonitoring }

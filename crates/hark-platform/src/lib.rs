@@ -107,6 +107,19 @@ pub fn frontmost_app() -> Option<AppInfo> {
     sys::frontmost_app()
 }
 
+/// Brings the app with process id `pid` to the front and waits briefly for it to get focus.
+/// Returns whether it is frontmost afterwards.
+pub fn activate_app(pid: i32) -> bool {
+    sys::activate_app(pid);
+    for _ in 0..30 {
+        if sys::frontmost_app().is_some_and(|a| a.pid == pid) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    false
+}
+
 /// Puts `text` into the focused app. Without Accessibility, or when `target` is no longer
 /// frontmost, the text goes to the clipboard and [`InsertOutcome::Copied`] is returned.
 pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Result<InsertOutcome> {
@@ -126,6 +139,11 @@ pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Res
             Ok(InsertOutcome::Typed)
         }
     }
+}
+
+/// Replaces the clipboard contents with `text`.
+pub fn copy_to_clipboard(text: &str) -> Result<()> {
+    sys::copy_to_clipboard(text)
 }
 
 /// Sends ⌘Z if `pid` is still frontmost; returns whether it was sent.

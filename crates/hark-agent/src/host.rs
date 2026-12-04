@@ -1,0 +1,131 @@
+//! The real operating system, through `hark-platform`.
+
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+
+use hark_platform::{AppInfo, Hotkey, InsertMethod, InsertOutcome, KeyMsg, Pane, Permissions};
+
+use crate::ports::Host;
+
+/// [`Host`] over `hark-platform`.
+pub struct RealHost {
+    capture_esc: Arc<AtomicBool>,
+    keys: Sender<KeyMsg>,
+    hotkey: Option<Hotkey>,
+    warned: bool,
+}
+
+impl RealHost {
+    /// Key events go to `keys`.
+    pub fn new(keys: Sender<KeyMsg>) -> Self {
+        Self {
+            capture_esc: Arc::new(AtomicBool::new(false)),
+            keys,
+            hotkey: None,
+            warned: false,
+        }
+    }
+}
+
+/// `Contents/Helpers/Hark Settings.app` next to `Contents/MacOS/hark-agent`.
+fn settings_app() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let app = exe
+        .parent()?
+        .parent()?
+        .join("Helpers")
+        .join("Hark Settings.app");
+    app.exists().then_some(app)
+}
+
+impl Host for RealHost {
+    fn frontmost_app(&self) -> Option<AppInfo> {
+        hark_platform::frontmost_app()
+    }
+
+    fn insert(&mut self, text: &str, target: Option<i32>) -> Result<InsertOutcome, String> {
+        hark_platform::insert_text(text, target, InsertMethod::Paste).map_err(|e| e.to_string())
+    }
+
+    fn copy(&mut self, text: &str) -> Result<(), String> {
+        hark_platform::copy_to_clipboard(text).map_err(|e| e.to_string())
+    }
+
+    fn undo(&mut self, pid: i32) -> bool {
+        hark_platform::undo_last(pid)
+    }
+
+    fn permissions(&self) -> Permissions {
+        hark_platform::permissions()
+    }
+
+    fn request_microphone(&mut self) {
+        hark_platform::request_microphone(|granted| tracing::info!(granted, "microphone prompt"));
+    }
+
+    fn request_input_monitoring(&mut self) {
+        hark_platform::request_input_monitoring();
+    }
+
+    fn request_accessibility(&mut self) {
+        hark_platform::request_accessibility();
+    }
+
+    fn open_pane(&mut self, pane: Pane) {
+        if let Err(e) = hark_platform::open_settings(pane) {
+            tracing::warn!("cannot open System Settings: {e}");
+        }
+    }
+
+    fn activate(&mut self, pid: i32) -> bool {
+        hark_platform::activate_app(pid)
+    }
+
+    fn set_capture_esc(&mut self, on: bool) {
+        self.capture_esc.store(on, Ordering::SeqCst);
+    }
+
+    fn ensure_hotkey(&mut self) -> bool {
+        if self.hotkey.is_some() {
+            return true;
+        }
+        match Hotkey::start(self.keys.clone(), Arc::clone(&self.capture_esc)) {
+            Ok(h) => {
+                tracing::info!(esc_swallowed = h.can_swallow_esc(), "key tap running");
+                self.hotkey = Some(h);
+                self.warned = false;
+                true
+            }
+            Err(e) => {
+                if !self.warned {
+                    tracing::warn!("no key tap: {e}");
+                    self.warned = true;
+                }
+                false
+            }
+        }
+    }
+
+    fn settings_app_available(&self) -> bool {
+        settings_app().is_some()
+    }
+
+    fn open_settings_app(&mut self, page: Option<&str>) {
+        let Some(app) = settings_app() else { return };
+        let mut cmd = Command::new("open");
+        cmd.arg("-a").arg(app);
+        if let Some(page) = page {
+            cmd.args(["--args", "--page", page]);
+        }
+        if let Err(e) = cmd.spawn() {
+            tracing::warn!("cannot open Hark Settings: {e}");
+        }
+    }
+
+    fn rss_bytes(&self, pid: Option<u32>) -> Option<u64> {
+        crate::mem::rss_bytes(pid)
+    }
+}

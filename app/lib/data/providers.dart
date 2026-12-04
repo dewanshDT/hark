@@ -107,3 +107,34 @@ final historyCountProvider = FutureProvider<int>((ref) {
       .watch(historyRepositoryProvider)
       .count(ref.watch(historyQueryProvider));
 });
+
+/// Starts the speech model download on first run if it is not on disk yet.
+/// Completes with whether the model was already there.
+final speechBootstrapProvider = FutureProvider<bool>((ref) async {
+  final id = (await ref.read(settingsProvider.future)).speechModelId;
+  final repo = ref.read(modelsRepositoryProvider);
+  final models = await repo.list(ModelKind.speech);
+  final model = models.where((m) => m.id == id).firstOrNull;
+  if (model == null || model.status == ModelStatus.ready) return true;
+  if (model.status == ModelStatus.notDownloaded) await repo.download(id);
+  return false;
+});
+
+final cleanupCheckProvider = FutureProvider.family<CleanupCheck, String>(
+  (ref, id) => ref.watch(modelsRepositoryProvider).checkCleanup(id),
+);
+
+final storageProvider = FutureProvider<StorageFigures>(
+  (ref) => ref.watch(agentRepositoryProvider).storage(),
+);
+
+/// Clean-up models whose first-run check already decided the on/off default.
+final cleanupAutoAppliedProvider =
+    NotifierProvider<CleanupAutoApplied, Set<String>>(CleanupAutoApplied.new);
+
+class CleanupAutoApplied extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void mark(String id) => state = {...state, id};
+}

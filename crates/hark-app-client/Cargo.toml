@@ -1,0 +1,17 @@
+[package]
+name = "hark-app-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Hark Settings' side of the agent connection: subscribe to status, send commands, reconnect when the agent restarts. Links no engines."
+
+[dependencies]
+hark-core = { version = "0.2.0", path = "../hark-core" }
+hark-ipc = { version = "0.2.0", path = "../hark-ipc" }
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
