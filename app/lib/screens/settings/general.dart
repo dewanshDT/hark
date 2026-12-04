@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../permission_rows.dart';
 import '../section_page.dart';
+import 'shortcut_setting.dart';
 
 class GeneralSection extends ConsumerWidget {
   const GeneralSection({super.key});
@@ -24,11 +25,7 @@ class GeneralSection extends ConsumerWidget {
             SettingRow(
               title: 'Shortcut',
               description: 'Works in every app.',
-              trailing: ShortcutField(
-                keys: s.shortcut,
-                prefix: s.startMode == StartMode.hold ? 'Hold' : 'Tap',
-                onChange: () {},
-              ),
+              trailing: const ShortcutSetting(),
             ),
             SettingRow(
               title: 'Start and stop',

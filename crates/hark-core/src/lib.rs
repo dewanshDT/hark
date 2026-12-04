@@ -8,6 +8,7 @@ pub mod cleanup;
 pub mod locality;
 pub mod segment;
 pub mod session;
+pub mod shortcut;
 pub mod vad;
 pub mod vocab;
 

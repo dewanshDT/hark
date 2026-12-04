@@ -315,8 +315,9 @@ class ShortcutField extends StatelessWidget {
     required this.onChange,
     this.prefix = 'Hold',
     this.recording = false,
-    this.prompt = 'Press the keys you want…',
+    this.prompt = 'Press the key or keys you want to use…',
     this.onCancel,
+    this.onUseFn,
     this.warning,
   });
 
@@ -326,6 +327,9 @@ class ShortcutField extends StatelessWidget {
   final String prompt;
   final VoidCallback? onChange;
   final VoidCallback? onCancel;
+
+  /// Recording only: a button to pick fn, which the keyboard events may not report.
+  final VoidCallback? onUseFn;
   final String? warning;
 
   @override
@@ -371,6 +375,12 @@ class ShortcutField extends StatelessWidget {
                 Keycaps(keys),
               ],
               const SizedBox(width: 16),
+              if (recording && onUseFn != null)
+                HarkButton(
+                  label: 'Use fn',
+                  variant: HarkButtonVariant.ghost,
+                  onPressed: onUseFn,
+                ),
               HarkButton(
                 label: recording ? 'Cancel' : 'Change',
                 variant: HarkButtonVariant.ghost,

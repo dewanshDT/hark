@@ -164,6 +164,14 @@ void main() {
       ).pump(t, '/welcome/start-mode');
       expect(find.text('Open Keyboard Settings'), findsNothing);
     });
+
+    testWidgets('names the configured shortcut', (t) async {
+      await Rig(
+        settings: const HarkSettings(shortcut: ['right_option']),
+      ).pump(t, '/welcome/start-mode');
+      expect(find.text('Hold right ⌥'), findsOneWidget);
+      expect(find.text('Tap right ⌥ to start and stop'), findsOneWidget);
+    });
   });
 
   group('clean-up', () {
