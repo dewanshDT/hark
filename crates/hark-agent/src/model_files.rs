@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::thread;
 
-use hark_models::{CancelToken, ModelStore};
+use hark_models::{CancelToken, ModelStore, Status};
 
 use crate::ports::{Download, Input, Models};
 
@@ -49,7 +49,27 @@ impl Models for ModelFiles {
         self.store.path(&cleanup_id(model)).ok()
     }
 
+    fn downloading(&self, engine: &str) -> Option<u8> {
+        if !self.store.is_downloading(engine) {
+            return None;
+        }
+        let total = self
+            .store
+            .models()
+            .iter()
+            .find(|m| m.id == engine)
+            .map_or(1, |m| m.total_size().max(1));
+        let bytes = match self.store.status(engine) {
+            Ok(Status::Partial { bytes }) => bytes,
+            _ => 0,
+        };
+        Some((bytes * 100 / total).min(99) as u8)
+    }
+
     fn start_download(&mut self, engine: &str) {
+        if self.store.is_downloading(engine) {
+            return;
+        }
         let id = engine.to_owned();
         let root = self.store.root().to_owned();
         let tx = self.tx.clone();

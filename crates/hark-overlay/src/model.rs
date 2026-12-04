@@ -8,12 +8,14 @@ use hark_config::Captions;
 use crate::diff::original_tokens;
 use crate::placement::Placement;
 use crate::text::{Measure, Weight, wrap};
-use crate::view::{Notice, OverlayAction, View};
+use crate::view::{Notice, NoticeAction, OverlayAction, View};
 
 /// How long the inserted toast stays.
 pub const TOAST_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long "Didn't catch that" stays.
 pub const NOTHING_HEARD_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long a [`View::Hint`] stays.
+pub const HINT_TIMEOUT: Duration = Duration::from_millis(2500);
 
 const MAX_LINES: u32 = 4;
 const BAND_PADDING_X: f32 = 12.0;
@@ -291,21 +293,27 @@ fn notice_card(notice: &Notice, width: f32, measure: &dyn Measure) -> Card {
                 emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc")),
             ],
         ),
-        Notice::CleanupTooSlow => (
-            "Clean-up is too slow on this machine".to_string(),
-            "Dictation still works without it. Turn it on anyway, or try the lighter model."
-                .to_string(),
-            vec![
-                emit(
-                    "Try the lighter model",
-                    Primary,
-                    OverlayAction::UseLighterModel,
-                    None,
-                ),
-                emit("Turn on anyway", Normal, OverlayAction::TurnOnCleanup, None),
-                emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc")),
-            ],
-        ),
+        Notice::Problem {
+            title,
+            body,
+            actions,
+        } => {
+            let mut buttons: Vec<Button> = actions
+                .iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    let (label, action) = match a {
+                        NoticeAction::OpenHarkSettings => {
+                            ("Open Hark Settings", OverlayAction::OpenHarkSettings)
+                        }
+                        NoticeAction::ShowLog => ("Show log", OverlayAction::ShowLog),
+                    };
+                    emit(label, if i == 0 { Primary } else { Normal }, action, None)
+                })
+                .collect();
+            buttons.push(emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc")));
+            (title.clone(), body.clone(), buttons)
+        }
         Notice::Message { title, body } => (
             title.clone(),
             body.clone(),
@@ -374,7 +382,12 @@ pub fn build(
             timeout: Some(NOTHING_HEARD_TIMEOUT),
             ..ViewModel::default()
         },
-        View::Inserted { app, raw, cleaned } => {
+        View::Inserted {
+            app,
+            raw,
+            cleaned,
+            note,
+        } => {
             let card = if showing_original {
                 Card {
                     icon: Some(Icon::Check),
@@ -396,6 +409,12 @@ pub fn build(
                 Card {
                     icon: Some(Icon::Check),
                     title: format!("Inserted into {app}"),
+                    body: note
+                        .as_deref()
+                        .map(|n| body_lines(n, NOTICE_BODY_SIZE, card_width, measure))
+                        .unwrap_or_default(),
+                    body_size: NOTICE_BODY_SIZE,
+                    body_muted: true,
                     buttons: vec![
                         emit("Undo", ButtonKind::Link, OverlayAction::Undo, None),
                         button(
@@ -405,8 +424,7 @@ pub fn build(
                             None,
                         ),
                     ],
-                    compact: true,
-                    ..Card::default()
+                    compact: note.is_none(),
                 }
             };
             ViewModel {
@@ -415,7 +433,11 @@ pub fn build(
                 ..ViewModel::default()
             }
         }
-        View::Review { raw, cleaned } => {
+        View::Review {
+            raw,
+            cleaned,
+            copied,
+        } => {
             let (body, toggle) = if showing_original {
                 (
                     original_lines(raw, cleaned, card_width, measure),
@@ -444,14 +466,18 @@ pub fn build(
                             OverlayAction::Insert,
                             Some("fn"),
                         ),
-                        emit("Copy", ButtonKind::Normal, OverlayAction::Copy, None),
+                        emit(
+                            if *copied { "Copied" } else { "Copy" },
+                            ButtonKind::Normal,
+                            OverlayAction::Copy,
+                            None,
+                        ),
                         button(
                             toggle,
                             ButtonKind::Normal,
                             ButtonAction::ToggleOriginal,
                             None,
                         ),
-                        emit("Redo", ButtonKind::Normal, OverlayAction::Redo, None),
                         emit(
                             "Dismiss",
                             ButtonKind::Normal,
@@ -464,6 +490,14 @@ pub fn build(
                 ..ViewModel::default()
             }
         }
+        View::Hint(text) => ViewModel {
+            chip: Some(Chip {
+                text: text.clone(),
+                tone: Tone::Plain,
+            }),
+            timeout: Some(HINT_TIMEOUT),
+            ..ViewModel::default()
+        },
         View::Notice(notice) => ViewModel {
             card: Some(notice_card(notice, card_width, measure)),
             ..ViewModel::default()
@@ -593,6 +627,7 @@ mod tests {
             app: "Notes".into(),
             raw: "um hi".into(),
             cleaned: "Hi".into(),
+            note: None,
         };
         let vm = build(&v, &cfg(2), false, &Fixed);
         let card = vm.card.unwrap();
@@ -616,19 +651,34 @@ mod tests {
     }
 
     #[test]
+    fn a_toast_note_becomes_the_body_and_the_toast_stops_being_compact() {
+        let v = |note: Option<&str>| View::Inserted {
+            app: "Notes".into(),
+            raw: "a".into(),
+            cleaned: "a".into(),
+            note: note.map(str::to_owned),
+        };
+        let plain = build(&v(None), &cfg(2), false, &Fixed).card.unwrap();
+        assert!(plain.compact && plain.body.is_empty());
+        let noted = build(&v(Some("Clean-up isn't ready")), &cfg(2), false, &Fixed)
+            .card
+            .unwrap();
+        assert!(!noted.compact);
+        assert_eq!(noted.body[0].segs[0].text, "Clean-up isn't ready");
+    }
+
+    #[test]
     fn review_has_one_primary_and_key_hints() {
         let v = View::Review {
             raw: "raw".into(),
             cleaned: "Cleaned text.".into(),
+            copied: false,
         };
         let vm = build(&v, &cfg(2), false, &Fixed);
         assert!(vm.interactive());
         let card = vm.card.unwrap();
         let labels: Vec<_> = card.buttons.iter().map(|b| b.label.as_str()).collect();
-        assert_eq!(
-            labels,
-            ["Insert", "Copy", "Show original", "Redo", "Dismiss"]
-        );
+        assert_eq!(labels, ["Insert", "Copy", "Show original", "Dismiss"]);
         let primaries = card
             .buttons
             .iter()
@@ -636,7 +686,7 @@ mod tests {
             .count();
         assert_eq!(primaries, 1);
         assert_eq!(card.buttons[0].key, Some("fn"));
-        assert_eq!(card.buttons[4].key, Some("esc"));
+        assert_eq!(card.buttons[3].key, Some("esc"));
         assert_eq!(card.body[0].segs[0].text, "Cleaned text.");
     }
 
@@ -670,9 +720,43 @@ mod tests {
             }),
             vec![Emit(OverlayAction::Dismiss)]
         );
-        let slow = buttons(Notice::CleanupTooSlow);
-        assert!(slow.contains(&Emit(OverlayAction::TurnOnCleanup)));
-        assert!(slow.contains(&Emit(OverlayAction::UseLighterModel)));
+        let problem = buttons(Notice::Problem {
+            title: "t".into(),
+            body: "b".into(),
+            actions: vec![NoticeAction::OpenHarkSettings, NoticeAction::ShowLog],
+        });
+        assert_eq!(
+            problem,
+            vec![
+                Emit(OverlayAction::OpenHarkSettings),
+                Emit(OverlayAction::ShowLog),
+                Emit(OverlayAction::Dismiss)
+            ]
+        );
+    }
+
+    #[test]
+    fn review_copy_button_confirms() {
+        let label = |copied| {
+            let v = View::Review {
+                raw: "r".into(),
+                cleaned: "c".into(),
+                copied,
+            };
+            build(&v, &cfg(2), false, &Fixed).card.unwrap().buttons[1]
+                .label
+                .clone()
+        };
+        assert_eq!(label(false), "Copy");
+        assert_eq!(label(true), "Copied");
+    }
+
+    #[test]
+    fn a_hint_is_a_chip_that_fades_and_is_click_through() {
+        let vm = build(&View::Hint("Hark is paused".into()), &cfg(2), false, &Fixed);
+        assert_eq!(vm.chip.as_ref().unwrap().text, "Hark is paused");
+        assert_eq!(vm.timeout, Some(HINT_TIMEOUT));
+        assert!(!vm.interactive());
     }
 
     #[test]

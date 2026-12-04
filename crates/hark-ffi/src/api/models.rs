@@ -80,7 +80,7 @@ fn save_speed(id: &str, speed: f64) -> Result<()> {
 
 fn model_of(store: &ModelStore, s: &Spec, speeds: &HashMap<String, f64>) -> Result<FfiModel> {
     let ready = matches!(store.status(s.manifest_id)?, Status::Ready { .. });
-    let downloading = active(|a| a.contains_key(s.id));
+    let downloading = active(|a| a.contains_key(s.id)) || store.is_downloading(s.manifest_id);
     let size = store
         .models()
         .iter()

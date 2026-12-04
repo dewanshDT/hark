@@ -2,7 +2,7 @@
 //! is testable without a Mac.
 
 use hark_core::session::StateKind;
-use hark_platform::{Permission, Permissions};
+use hark_platform::{Permission, Permissions, SecureInput};
 
 /// A click on a menu item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,7 +58,7 @@ impl MenuAction {
     }
 }
 
-/// The four icon states.
+/// The icon states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconState {
     /// Monochrome caption band.
@@ -69,6 +69,8 @@ pub enum IconState {
     Working,
     /// Amber dot: Hark needs the user.
     NeedsYou,
+    /// Dimmed caption band: paused by the user.
+    Paused,
 }
 
 /// State of the speech model.
@@ -105,6 +107,10 @@ pub struct Facts {
     pub settings_available: bool,
     /// The config file failed to parse.
     pub config_error: bool,
+    /// The shortcut as keycaps read, such as `fn` or `right ⌥`.
+    pub shortcut: String,
+    /// Secure keyboard input is on, so the shortcut cannot be heard.
+    pub secure_input: Option<SecureInput>,
 }
 
 /// One row of the menu.
@@ -148,8 +154,18 @@ fn item(action: MenuAction, label: impl Into<String>, enabled: bool) -> Entry {
     }
 }
 
+/// What to call the shortcut in a sentence: "the fn key" for one key, "your shortcut" for a chord.
+fn the_key(f: &Facts) -> String {
+    if f.shortcut.contains(' ') && !f.shortcut.starts_with("right ") {
+        "your shortcut".into()
+    } else {
+        format!("the {} key", f.shortcut)
+    }
+}
+
 fn blocking_problem(f: &Facts) -> bool {
-    f.model != ModelFact::Ready
+    f.secure_input.is_some()
+        || f.model != ModelFact::Ready
         || f.perms.microphone != Permission::Granted
         || f.perms.input_monitoring != Permission::Granted
         || !f.hotkey_ok
@@ -164,6 +180,14 @@ fn sentence(f: &Facts) -> String {
     if f.paused {
         return "Hark is paused".into();
     }
+    if let Some(secure) = &f.secure_input {
+        return match &secure.owner {
+            Some(app) => {
+                format!("Secure input is on ({app}) \u{2014} Hark can't hear your shortcut")
+            }
+            None => "Secure input is on \u{2014} Hark can't hear your shortcut".into(),
+        };
+    }
     match f.model {
         ModelFact::Missing => return "Hark needs a speech model".into(),
         ModelFact::Downloading(pct) => {
@@ -175,17 +199,16 @@ fn sentence(f: &Facts) -> String {
         return "Hark can't use the microphone".into();
     }
     if f.perms.input_monitoring != Permission::Granted || !f.hotkey_ok {
-        return "Hark can't see the fn key".into();
+        return format!("Hark can't see {}", the_key(f));
     }
     if f.config_error {
         return "config.toml has a problem, using the last good settings".into();
     }
-    let how = if f.toggle {
-        "tap fn to talk"
-    } else {
-        "hold fn to talk"
-    };
-    format!("Ready \u{b7} {how}")
+    if f.perms.accessibility != Permission::Granted {
+        return "Ready \u{b7} text will be copied, not typed (allow Accessibility)".into();
+    }
+    let verb = if f.toggle { "tap" } else { "hold" };
+    format!("Ready \u{b7} {verb} {} to talk", f.shortcut)
 }
 
 fn memory_line(f: &Facts) -> String {
@@ -223,7 +246,14 @@ fn fixes(f: &Facts) -> Vec<Entry> {
     if f.perms.input_monitoring != Permission::Granted || !f.hotkey_ok {
         out.push(item(
             MenuAction::AllowInputMonitoring,
-            "Allow Input Monitoring (for fn)\u{2026}",
+            format!(
+                "Allow Input Monitoring (for {})\u{2026}",
+                if the_key(f) == "your shortcut" {
+                    "your shortcut".to_owned()
+                } else {
+                    f.shortcut.clone()
+                }
+            ),
             true,
         ));
     }
@@ -242,7 +272,8 @@ pub fn build(f: &Facts) -> MenuModel {
     let icon = match f.state {
         StateKind::Listening => IconState::Listening,
         StateKind::Finishing | StateKind::Cleaning => IconState::Working,
-        _ if !f.paused && blocking_problem(f) => IconState::NeedsYou,
+        _ if f.paused => IconState::Paused,
+        _ if blocking_problem(f) => IconState::NeedsYou,
         _ => IconState::Ready,
     };
     let mut entries = vec![text(sentence(f)), text(memory_line(f)), Entry::Separator];
@@ -321,6 +352,8 @@ mod tests {
             worker_mb: None,
             settings_available: true,
             config_error: false,
+            shortcut: "fn".into(),
+            secure_input: None,
         }
     }
 
@@ -417,6 +450,85 @@ mod tests {
         let l = labels(&m);
         assert!(l.contains(&"Allow the microphone\u{2026}".to_string()));
         assert!(l.contains(&"Allow Input Monitoring (for fn)\u{2026}".to_string()));
+    }
+
+    #[test]
+    fn the_shortcut_label_replaces_fn() {
+        let right = Facts {
+            shortcut: "right \u{2325}".into(),
+            toggle: true,
+            ..facts()
+        };
+        assert_eq!(
+            labels(&build(&right))[0],
+            "Ready \u{b7} tap right \u{2325} to talk"
+        );
+        let chord = Facts {
+            shortcut: "\u{2303} \u{2325} Space".into(),
+            perms: Permissions {
+                input_monitoring: Permission::Denied,
+                ..granted()
+            },
+            ..facts()
+        };
+        let l = labels(&build(&chord));
+        assert_eq!(l[0], "Hark can't see your shortcut");
+        assert!(l.contains(&"Allow Input Monitoring (for your shortcut)\u{2026}".to_string()));
+        let one = Facts {
+            shortcut: "F13".into(),
+            hotkey_ok: false,
+            ..facts()
+        };
+        let l = labels(&build(&one));
+        assert_eq!(l[0], "Hark can't see the F13 key");
+        assert!(l.contains(&"Allow Input Monitoring (for F13)\u{2026}".to_string()));
+    }
+
+    #[test]
+    fn missing_accessibility_says_text_will_be_copied() {
+        let m = build(&Facts {
+            perms: Permissions {
+                accessibility: Permission::Denied,
+                ..granted()
+            },
+            ..facts()
+        });
+        assert_eq!(
+            labels(&m)[0],
+            "Ready \u{b7} text will be copied, not typed (allow Accessibility)"
+        );
+    }
+
+    #[test]
+    fn secure_input_is_amber_and_names_the_owner() {
+        let on = |owner: Option<&str>| {
+            build(&Facts {
+                secure_input: Some(SecureInput {
+                    owner: owner.map(str::to_owned),
+                }),
+                ..facts()
+            })
+        };
+        let m = on(Some("1Password"));
+        assert_eq!(m.icon, IconState::NeedsYou);
+        assert_eq!(
+            labels(&m)[0],
+            "Secure input is on (1Password) \u{2014} Hark can't hear your shortcut"
+        );
+        assert_eq!(
+            labels(&on(None))[0],
+            "Secure input is on \u{2014} Hark can't hear your shortcut"
+        );
+    }
+
+    #[test]
+    fn pausing_dims_the_icon() {
+        let m = build(&Facts {
+            paused: true,
+            model: ModelFact::Missing,
+            ..facts()
+        });
+        assert_eq!(m.icon, IconState::Paused);
     }
 
     #[test]
