@@ -1,6 +1,6 @@
 //! Cycles through every overlay state with fake data so the overlay can be judged over real apps.
 //! Usage: `overlay_demo [--position bottom|top|corner-left|corner-right] [--lines N]
-//! [--align left|center|right] [--size PX] [--background 0..1] [--cycle-placements] [--smoke]`.
+//! [--align left|center|right] [--size PX] [--background 0..1] [--cycle-placements] [--smoke] [--backdrop]`.
 //! Ctrl-C quits. On macOS `--snapshots DIR` instead renders every state with Core Animation to
 //! PNGs (no window) and exits. `--smoke` runs one fast pass of every state and quits.
 
@@ -291,6 +291,47 @@ fn write_png(path: &str, frame: &hark_overlay::Frame) {
         .expect("write the png");
 }
 
+#[cfg(target_os = "macos")]
+fn backdrop() {
+    use objc2::rc::{Allocated, Retained};
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2::{class, msg_send};
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect([f64; 4]);
+    unsafe impl objc2::encode::Encode for Rect {
+        const ENCODING: objc2::encode::Encoding = objc2::encode::Encoding::Struct(
+            "CGRect",
+            &[
+                objc2::encode::Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]),
+                objc2::encode::Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]),
+            ],
+        );
+    }
+
+    unsafe {
+        let main: &AnyObject = msg_send![class!(NSScreen), mainScreen];
+        let frame: Rect = msg_send![main, frame];
+        let alloc: Allocated<AnyObject> = msg_send![class!(NSWindow), alloc];
+        let win: Retained<AnyObject> = msg_send![
+            alloc,
+            initWithContentRect: frame,
+            styleMask: 0usize,
+            backing: 2usize,
+            defer: Bool::NO
+        ];
+        let colour: &AnyObject = msg_send![
+            class!(NSColor),
+            colorWithSRGBRed: 0.36f64, green: 0.55f64, blue: 0.85f64, alpha: 1.0f64
+        ];
+        let _: () = msg_send![&*win, setBackgroundColor: colour];
+        let _: () = msg_send![&*win, setReleasedWhenClosed: Bool::NO];
+        let _: () = msg_send![&*win, orderFrontRegardless];
+        std::mem::forget(win);
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     #[cfg(target_os = "macos")]
@@ -301,6 +342,10 @@ fn main() {
     let smoke = args.iter().any(|a| a == "--smoke");
     let cycle = smoke || args.iter().any(|a| a == "--cycle-placements");
     hark_overlay::set_accessory_policy();
+    #[cfg(target_os = "macos")]
+    if args.iter().any(|a| a == "--backdrop") {
+        backdrop();
+    }
     let mut overlay = Overlay::new(config()).expect("start the overlay");
     let handle = overlay.handle();
     let actions = overlay.take_actions().expect("actions");
