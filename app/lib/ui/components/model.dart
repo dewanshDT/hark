@@ -51,11 +51,11 @@ class ModelTile extends StatelessWidget {
     final c = HarkColors.of(context);
     final ready = state == ModelTileState.ready;
     return HarkPressable(
-      onTap: ready ? onSelect : null,
-      semanticLabel: ready ? name : null,
+      onTap: state == ModelTileState.downloading ? null : onSelect,
+      semanticLabel: state == ModelTileState.downloading ? null : name,
       selected: selected,
       radius: 12,
-      focusRing: ready,
+      focusRing: state != ModelTileState.downloading,
       builder: (context, hovered, _) => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -92,7 +92,7 @@ class ModelTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                   if (state == ModelTileState.downloading)
-                    _Progress(value: progress)
+                    DownloadBar(value: progress)
                   else
                     Wrap(
                       spacing: 24,
@@ -246,9 +246,15 @@ class _Meter extends StatelessWidget {
   }
 }
 
-class _Progress extends StatelessWidget {
-  const _Progress({required this.value});
+/// A thin progress bar with its percentage; [label] replaces "Downloading".
+class DownloadBar extends StatelessWidget {
+  const DownloadBar({
+    super.key,
+    required this.value,
+    this.label = 'Downloading',
+  });
   final double value;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +281,7 @@ class _Progress extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Downloading · ${(value * 100).round()}%',
+          '$label · ${(value * 100).round()}%',
           style: HarkType.tabularOf(HarkType.small).copyWith(color: c.muted),
         ),
       ],

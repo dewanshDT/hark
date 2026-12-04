@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
+import '../permission_rows.dart';
 import '../section_page.dart';
 import 'shortcut_setting.dart';
 
@@ -73,6 +74,21 @@ class GeneralSection extends ConsumerWidget {
                 onChanged: (v) => ctl.change((s) => s.copyWith(startSound: v)),
               ),
             ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            Text(
+              'Permissions',
+              style: HarkType.label.copyWith(
+                color: HarkColors.of(context).text,
+              ),
+            ),
+            const HarkPermissionRow(HarkPermission.microphone),
+            const HarkPermissionRow(HarkPermission.inputMonitoring),
+            const HarkPermissionRow(HarkPermission.accessibility),
           ],
         ),
       ],

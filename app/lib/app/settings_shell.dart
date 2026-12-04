@@ -94,9 +94,10 @@ class SettingsShell extends ConsumerWidget {
                             child: Text(
                               state == null
                                   ? 'Starting…'
-                                  : (memory == null
-                                        ? state.message
-                                        : 'Ready · using ${memory.rightNowMb.round()} MB'),
+                                  : (state.phase == AgentPhase.ready &&
+                                            memory != null
+                                        ? 'Ready · using ${memory.rightNowMb.round()} MB'
+                                        : state.message),
                               style: HarkType.small.copyWith(color: c.muted),
                             ),
                           ),

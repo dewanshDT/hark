@@ -61,11 +61,11 @@ impl MenuAction {
 /// The four icon states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconState {
-    /// Monochrome waveform.
+    /// Monochrome caption band.
     Ready,
     /// Red dot: the mic is live.
     Listening,
-    /// Rippling bars.
+    /// Words arriving on the caption band.
     Working,
     /// Amber dot: Hark needs the user.
     NeedsYou,

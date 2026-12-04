@@ -46,6 +46,7 @@ class HistoryListController extends Notifier<HistoryListState> {
   HistoryListState build() {
     final query = ref.watch(historyQueryProvider);
     ref.watch(historyRepositoryProvider);
+    ref.listen(historyChangedProvider, (_, _) => _refresh());
     final gen = ++_generation;
     Future.microtask(() => _load(gen, query, null));
     return const HistoryListState();
@@ -62,6 +63,27 @@ class HistoryListController extends Notifier<HistoryListState> {
       loading: false,
       loaded: true,
     );
+  }
+
+  /// Re-reads what is loaded after the agent stored a dictation; the list keeps its length.
+  Future<void> _refresh() async {
+    if (!state.loaded) return;
+    final gen = _generation;
+    final limit = state.entries.length < historyPageSize
+        ? historyPageSize
+        : state.entries.length;
+    final page = await ref
+        .read(historyRepositoryProvider)
+        .page(ref.read(historyQueryProvider), limit: limit);
+    if (!ref.mounted || gen != _generation) return;
+    state = HistoryListState(
+      entries: page.entries,
+      next: page.next,
+      loading: false,
+      loaded: true,
+    );
+    _refreshTotals();
+    ref.invalidate(historyAppsProvider);
   }
 
   Future<void> loadMore() async {
@@ -89,6 +111,7 @@ class HistoryListController extends Notifier<HistoryListState> {
       loaded: state.loaded,
     );
     _refreshTotals();
+    ref.invalidate(storageProvider);
   }
 
   Future<void> delete(int id) async {

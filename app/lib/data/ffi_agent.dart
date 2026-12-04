@@ -19,6 +19,7 @@ class FfiAgentRepository implements AgentRepository {
   final _permissions =
       StreamController<Map<HarkPermission, PermissionStatus>>.broadcast();
   final _navigation = StreamController<AppPage>.broadcast();
+  final _historyChanged = StreamController<void>.broadcast();
   final _firstStatus = Completer<void>();
   FfiAgentStatus? _status;
   AgentState _state = const AgentState(
@@ -62,6 +63,8 @@ class FfiAgentRepository implements AgentRepository {
         _emit(
           AgentState(AgentPhase.needsYou, e.text ?? 'Something went wrong'),
         );
+      case 'history_changed':
+        _historyChanged.add(null);
       case 'navigate':
         final page = AppPage.values.where((p) => p.name == e.page);
         if (page.isNotEmpty) _navigation.add(page.first);
@@ -177,4 +180,14 @@ class FfiAgentRepository implements AgentRepository {
 
   @override
   Stream<AppPage> navigation() => _navigation.stream;
+
+  @override
+  Stream<void> historyChanged() => _historyChanged.stream;
+
+  @override
+  Future<void> refresh() async {
+    try {
+      await agentGetStatus();
+    } catch (_) {}
+  }
 }

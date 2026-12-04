@@ -25,6 +25,7 @@ class ModelSection extends ConsumerStatefulWidget {
 class _ModelSectionState extends ConsumerState<ModelSection> {
   final Map<String, double> _progress = {};
   bool _measuring = false;
+  final Set<String> _switchWhenReady = {};
 
   ModelKind get kind => widget.kind;
 
@@ -38,6 +39,27 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
     if (mounted) setState(() => _measuring = false);
   }
 
+  Future<void> _select(String id) => ref
+      .read(settingsProvider.notifier)
+      .change(
+        (s) => kind == ModelKind.speech
+            ? s.copyWith(speechModelId: id)
+            : s.copyWith(cleanupModelId: id),
+      );
+
+  Future<void> _choose(ModelInfo m) async {
+    switch (m.status) {
+      case ModelStatus.ready:
+        await _select(m.id);
+      case ModelStatus.notDownloaded:
+        _switchWhenReady.add(m.id);
+        await ref.read(modelsRepositoryProvider).download(m.id);
+        ref.invalidate(modelsProvider(kind));
+      case ModelStatus.downloading:
+        _switchWhenReady.add(m.id);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(downloadProgressProvider, (_, next) {
@@ -49,6 +71,10 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
             : _progress[p.modelId] = p.fraction,
       );
       ref.invalidate(modelsProvider(kind));
+      if (p.done) {
+        final wanted = _switchWhenReady.remove(p.modelId);
+        if (wanted && p.fraction >= 1) _select(p.modelId);
+      }
     });
     final models = ref.watch(modelsProvider(kind)).value ?? const [];
     final s = ref.watch(settingsProvider).value;
@@ -84,8 +110,14 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
                 trailing: HarkSwitch(
                   semanticLabel: 'Clean up text',
                   value: s.cleanupEnabled,
-                  onChanged: (v) =>
-                      ctl.change((s) => s.copyWith(cleanupEnabled: v)),
+                  onChanged: (v) async {
+                    await ctl.change((s) => s.copyWith(cleanupEnabled: v));
+                    if (v) {
+                      ref
+                          .read(cleanupSetupProvider(s.cleanupModelId).notifier)
+                          .start();
+                    }
+                  },
                 ),
               ),
             ],
@@ -112,11 +144,7 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
                       ModelStatus.downloading => ModelTileState.downloading,
                       ModelStatus.notDownloaded => ModelTileState.notDownloaded,
                     },
-                    onSelect: () => ctl.change(
-                      (s) => speech
-                          ? s.copyWith(speechModelId: m.id)
-                          : s.copyWith(cleanupModelId: m.id),
-                    ),
+                    onSelect: () => _choose(m),
                     onDownload: () async {
                       await repo.download(m.id);
                       ref.invalidate(modelsProvider(kind));

@@ -931,6 +931,7 @@ impl Controller {
         if let Some(id) = s.hist_id {
             if inserted {
                 self.d.history.mark_inserted(id);
+                self.d.app.broadcast(Message::HistoryChanged);
             }
             return;
         }
@@ -956,6 +957,9 @@ impl Controller {
             audio,
         };
         s.hist_id = self.d.history.record(rec);
+        if s.hist_id.is_some() {
+            self.d.app.broadcast(Message::HistoryChanged);
+        }
     }
 
     fn on_overlay(&mut self, action: OverlayAction) {

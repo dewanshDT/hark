@@ -140,6 +140,22 @@ class FakeHistoryRepository implements HistoryRepository {
     );
   }
 
+  /// Adds a dictation newer than all others, as the agent storing one would.
+  void addNewest(String text) {
+    final newest = _entries.isEmpty ? DateTime.now() : _entries.first.at;
+    final id = (_entries.isEmpty ? 0 : _entries.first.id) + 1;
+    _entries.insert(
+      0,
+      HistoryEntry(
+        id: id,
+        at: newest.add(const Duration(minutes: 1)),
+        app: 'Notes',
+        text: text,
+        raw: text,
+      ),
+    );
+  }
+
   @override
   Future<int> count(HistoryQuery query) async => _match(query).length;
 
@@ -192,6 +208,9 @@ class FakeModelsRepository implements ModelsRepository {
   }
 
   final Map<String, CleanupCheck> checks;
+
+  /// Every id passed to [download], in order.
+  final List<String> downloadedIds = [];
 
   final Duration tick;
   final _progress = StreamController<DownloadProgress>.broadcast();
@@ -286,6 +305,12 @@ class FakeModelsRepository implements ModelsRepository {
 
   @override
   Future<void> download(String id) async {
+    downloadedIds.add(id);
+    if (failing.contains(id)) {
+      downloadErrors[id] = 'No network';
+      _progress.add(DownloadProgress(id, 0, done: true));
+      return;
+    }
     _replace(id, (m) => m.copyWith(status: ModelStatus.downloading));
     var f = 0.0;
     _timers[id]?.cancel();
@@ -317,6 +342,13 @@ class FakeModelsRepository implements ModelsRepository {
     _replace(id, (m) => m.copyWith(speed: 18));
     return _models.firstWhere((m) => m.id == id);
   }
+
+  @override
+  String? downloadError(String id) => downloadErrors[id];
+
+  /// Ids whose downloads end in an error.
+  final Set<String> failing = {};
+  final Map<String, String> downloadErrors = {};
 
   @override
   Future<CleanupCheck> checkCleanup(String id) async {
@@ -435,9 +467,26 @@ class FakeAgentRepository implements AgentRepository {
     keyboardSettingsOpened++;
   }
 
+  int refreshes = 0;
+
   @override
-  Future<MemoryFigures> memory() async =>
-      const MemoryFigures(rightNowMb: 14, whileTalkingMb: 474);
+  Future<void> refresh() async => refreshes++;
+
+  MemoryFigures figures = const MemoryFigures(
+    rightNowMb: 14,
+    whileTalkingMb: 474,
+    agentMb: 14,
+  );
+
+  @override
+  Future<MemoryFigures> memory() async => figures;
+
+  final _historyChanged = StreamController<void>.broadcast();
+
+  void announceHistoryChanged() => _historyChanged.add(null);
+
+  @override
+  Stream<void> historyChanged() => _historyChanged.stream;
 
   final _navigation = StreamController<AppPage>.broadcast();
 
@@ -446,8 +495,15 @@ class FakeAgentRepository implements AgentRepository {
   @override
   Stream<AppPage> navigation() => _navigation.stream;
 
+  int storageReads = 0;
+
   @override
-  Future<StorageFigures> storage() async => const StorageFigures(
+  Future<StorageFigures> storage() async {
+    storageReads++;
+    return _storage;
+  }
+
+  static const _storage = StorageFigures(
     modelsMb: 2800,
     modelCount: 2,
     recordingsMb: 412,

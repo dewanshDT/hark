@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs><linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#EEF1F5"/><stop offset="1" stop-color="#B4BFCE"/></linearGradient></defs>
+  <g transform="translate(100 100) scale(0.8046875)">
+    <rect width="1024" height="1024" rx="230" fill="url(#plate)"/>
+    <rect x="130" y="478" width="764" height="320" rx="28" fill="#0A0A0A"/>
+  </g>
+</svg>
