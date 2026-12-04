@@ -171,6 +171,7 @@ impl Controller {
     pub fn new(mut d: Deps, cfg: Config) -> Self {
         let t0 = d.clock.now();
         let perms = d.host.permissions();
+        d.host.set_shortcut(cfg.shortcut.trigger());
         let hotkey_ok = d.host.ensure_hotkey();
         let mut c = Self {
             machine: Machine::new(SessionConfig::default(), false),
@@ -1201,6 +1202,9 @@ impl Controller {
                 let login_changed = cfg.app.open_at_login != self.cfg.app.open_at_login;
                 let memory_changed = cfg.memory != self.cfg.memory
                     || (cfg.engine != self.cfg.engine && cfg.memory.load == MemoryLoad::Always);
+                if cfg.shortcut.key != self.cfg.shortcut.key {
+                    self.d.host.set_shortcut(cfg.shortcut.trigger());
+                }
                 self.cfg = *cfg;
                 if login_changed {
                     self.sync_login_item(false);

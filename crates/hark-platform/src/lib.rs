@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 
+pub use hark_core::shortcut::Shortcut;
 pub use keys::{KeyEvent, KeyMsg};
 pub use perm::{Pane, Permission, Permissions};
 pub use text::{InsertMethod, InsertOutcome};
@@ -52,7 +53,7 @@ pub struct AppInfo {
     pub pid: i32,
 }
 
-/// A running fn / esc key watcher. Dropping it (or [`Hotkey::stop`]) removes the tap.
+/// A running shortcut / esc key watcher. Dropping it (or [`Hotkey::stop`]) removes the tap.
 pub struct Hotkey {
     inner: sys::HotkeyInner,
 }
@@ -61,10 +62,19 @@ impl Hotkey {
     /// Starts the tap on its own thread. Events are timestamped inside the tap callback.
     /// While `capture_esc` is true, esc is consumed so the app underneath never sees it
     /// (needs Accessibility; see [`Hotkey::can_swallow_esc`]).
-    pub fn start(sender: Sender<KeyMsg>, capture_esc: Arc<AtomicBool>) -> Result<Hotkey> {
+    pub fn start(
+        sender: Sender<KeyMsg>,
+        capture_esc: Arc<AtomicBool>,
+        shortcut: Shortcut,
+    ) -> Result<Hotkey> {
         Ok(Hotkey {
-            inner: sys::HotkeyInner::start(sender, capture_esc)?,
+            inner: sys::HotkeyInner::start(sender, capture_esc, shortcut)?,
         })
+    }
+
+    /// Watches `shortcut` from now on, without reinstalling the tap.
+    pub fn set_shortcut(&self, shortcut: Shortcut) {
+        self.inner.set_shortcut(shortcut);
     }
 
     /// False when only a listen-only tap could be installed (Input Monitoring without

@@ -2,14 +2,16 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 
-use crate::{AppInfo, Error, KeyMsg, Permission, Permissions, Result};
+use crate::{AppInfo, Error, KeyMsg, Permission, Permissions, Result, Shortcut};
 
 pub(crate) struct HotkeyInner;
 
 impl HotkeyInner {
-    pub(crate) fn start(_: Sender<KeyMsg>, _: Arc<AtomicBool>) -> Result<Self> {
+    pub(crate) fn start(_: Sender<KeyMsg>, _: Arc<AtomicBool>, _: Shortcut) -> Result<Self> {
         Err(Error::Unsupported)
     }
+
+    pub(crate) fn set_shortcut(&self, _: Shortcut) {}
 
     pub(crate) fn active(&self) -> bool {
         false

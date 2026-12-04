@@ -51,14 +51,15 @@ fn main() {
 
     let (tx, rx) = channel();
     let capture_esc = Arc::new(AtomicBool::new(false));
-    let hotkey = match hark_platform::Hotkey::start(tx, capture_esc.clone()) {
-        Ok(h) => h,
-        Err(e) => {
-            eprintln!("cannot start the hotkey tap: {e}");
-            let _ = open_settings(Pane::InputMonitoring);
-            std::process::exit(1);
-        }
-    };
+    let hotkey =
+        match hark_platform::Hotkey::start(tx, capture_esc.clone(), hark_platform::Shortcut::Fn) {
+            Ok(h) => h,
+            Err(e) => {
+                eprintln!("cannot start the hotkey tap: {e}");
+                let _ = open_settings(Pane::InputMonitoring);
+                std::process::exit(1);
+            }
+        };
     println!(
         "tap running; esc swallowing: {}",
         if hotkey.can_swallow_esc() {

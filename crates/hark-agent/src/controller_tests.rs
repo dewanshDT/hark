@@ -33,6 +33,7 @@ struct Log {
     records: Vec<Record>,
     marked: Vec<u64>,
     esc: Vec<bool>,
+    shortcuts: Vec<String>,
     panes: Vec<Pane>,
     captions: Vec<Captions>,
     params: Vec<SessionParams>,
@@ -161,6 +162,9 @@ impl Host for FakeHost {
     fn activate(&mut self, pid: i32) -> bool {
         self.0.call(format!("activate({pid})"));
         true
+    }
+    fn set_shortcut(&mut self, shortcut: hark_platform::Shortcut) {
+        self.0.log.borrow_mut().shortcuts.push(shortcut.to_string());
     }
     fn ensure_hotkey(&mut self) -> bool {
         true
@@ -883,6 +887,21 @@ fn pause_ignores_fn_and_resume_restores_it() {
     c.handle(Input::Menu(MenuAction::TogglePause));
     key(&mut c, &env, KeyEvent::FnDown);
     assert_eq!(env.count("mic.start"), 1);
+}
+
+#[test]
+fn shortcut_key_change_rearms_the_tap() {
+    let (mut c, env) = setup("[shortcut]\nkey = \"right_option\"\n");
+    assert_eq!(env.log.borrow().shortcuts, ["right_option"]);
+    let same = Config::parse("[shortcut]\nkey = \"right_option\"\nmode = \"toggle\"\n");
+    c.handle(Input::Config(Ok(Box::new(same.unwrap()))));
+    assert_eq!(env.log.borrow().shortcuts.len(), 1);
+    let next = Config::parse("[shortcut]\nkey = \"ctrl+option+space\"\n").unwrap();
+    c.handle(Input::Config(Ok(Box::new(next))));
+    assert_eq!(
+        env.log.borrow().shortcuts,
+        ["right_option", "ctrl+option+space"]
+    );
 }
 
 #[test]

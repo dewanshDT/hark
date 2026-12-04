@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use hark_core::session::{AfterMode, SessionConfig, ShortcutMode};
+use hark_core::shortcut::Shortcut;
 use hark_core::vad::VadConfig;
 use hark_core::vocab::Replacer;
 use serde::{Deserialize, Serialize};
@@ -129,10 +130,17 @@ pub struct CleanupConfig {
 /// `[shortcut]`
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ShortcutConfig {
-    /// Key name, e.g. `fn`.
+    /// Key in the format of [`hark_core::shortcut`], e.g. `fn` or `ctrl+option+space`.
     pub key: String,
     /// Hold or toggle.
     pub mode: ShortcutMode,
+}
+
+impl ShortcutConfig {
+    /// The parsed key; falls back to fn for a value that was not validated.
+    pub fn trigger(&self) -> Shortcut {
+        Shortcut::parse(&self.key).unwrap_or_default()
+    }
 }
 
 /// `[behaviour]`
@@ -252,8 +260,8 @@ impl Config {
             return Err(ConfigError::invalid("engine.name", "must not be empty"));
         }
         let shortcut_key = shortcut.string("key", "fn")?;
-        if shortcut_key.is_empty() {
-            return Err(ConfigError::invalid("shortcut.key", "must not be empty"));
+        if let Err(e) = Shortcut::parse(&shortcut_key) {
+            return Err(ConfigError::invalid("shortcut.key", e.to_string()));
         }
         let cleanup_backend =
             cleanup.choice("backend", CleanupBackend::Off, CleanupBackend::OPTIONS)?;

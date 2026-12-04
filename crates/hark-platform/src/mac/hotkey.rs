@@ -1,8 +1,7 @@
-use std::cell::RefCell;
 use std::ffi::c_void;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -15,7 +14,7 @@ use core_graphics::event::{
 
 use super::perms::is_trusted;
 use crate::keys::Tracker;
-use crate::{Error, KeyMsg, Result};
+use crate::{Error, KeyMsg, Result, Shortcut};
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -27,19 +26,26 @@ pub(crate) struct HotkeyInner {
     run_loop: CFRunLoop,
     thread: Option<JoinHandle<()>>,
     active: bool,
+    tracker: Arc<Mutex<Tracker>>,
 }
 
 // CFRunLoopStop is documented as thread safe.
 unsafe impl Send for HotkeyInner {}
 
 impl HotkeyInner {
-    pub(crate) fn start(sender: Sender<KeyMsg>, capture_esc: Arc<AtomicBool>) -> Result<Self> {
+    pub(crate) fn start(
+        sender: Sender<KeyMsg>,
+        capture_esc: Arc<AtomicBool>,
+        shortcut: Shortcut,
+    ) -> Result<Self> {
+        let tracker = Arc::new(Mutex::new(Tracker::new(shortcut)));
+        let thread_tracker = tracker.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = channel::<Result<(SendLoop, bool)>>();
         let thread_stop = stop.clone();
         let thread = std::thread::Builder::new()
             .name("hark-hotkey".into())
-            .spawn(move || run(sender, capture_esc, thread_stop, ready_tx))
+            .spawn(move || run(sender, capture_esc, thread_tracker, thread_stop, ready_tx))
             .map_err(|e| Error::System(e.to_string()))?;
         match ready_rx.recv() {
             Ok(Ok((run_loop, active))) => Ok(Self {
@@ -47,6 +53,7 @@ impl HotkeyInner {
                 run_loop: run_loop.0,
                 thread: Some(thread),
                 active,
+                tracker,
             }),
             Ok(Err(e)) => {
                 let _ = thread.join();
@@ -58,6 +65,10 @@ impl HotkeyInner {
 
     pub(crate) fn active(&self) -> bool {
         self.active
+    }
+
+    pub(crate) fn set_shortcut(&self, shortcut: Shortcut) {
+        *self.tracker.lock().unwrap_or_else(|e| e.into_inner()) = Tracker::new(shortcut);
     }
 }
 
@@ -77,11 +88,11 @@ unsafe impl Send for SendLoop {}
 fn run(
     sender: Sender<KeyMsg>,
     capture_esc: Arc<AtomicBool>,
+    tracker: Arc<Mutex<Tracker>>,
     stop: Arc<AtomicBool>,
     ready: Sender<Result<(SendLoop, bool)>>,
 ) {
     let port = Arc::new(AtomicPtr::<c_void>::new(std::ptr::null_mut()));
-    let tracker = RefCell::new(Tracker::default());
     let cb_port = port.clone();
 
     let callback =
@@ -103,24 +114,41 @@ fn run(
                 }
                 CGEventType::FlagsChanged => {
                     let flags = event.get_flags().bits();
-                    if let Some(e) = tracker.borrow_mut().on_flags_changed(flags) {
+                    if let Some(e) = tracker
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .on_flags_changed(flags)
+                    {
                         send(e);
                     }
                 }
                 CGEventType::KeyDown => {
                     let auto =
                         event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0;
-                    let (e, s) = tracker.borrow_mut().on_key_down(
-                        keycode(),
-                        auto,
-                        capture_esc.load(Ordering::SeqCst),
-                    );
+                    let (e, s) = tracker
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .on_key_down(
+                            keycode(),
+                            auto,
+                            capture_esc.load(Ordering::SeqCst),
+                            event.get_flags().bits(),
+                        );
                     swallow = s;
                     if let Some(e) = e {
                         send(e);
                     }
                 }
-                CGEventType::KeyUp => swallow = tracker.borrow_mut().on_key_up(keycode()),
+                CGEventType::KeyUp => {
+                    let (e, s) = tracker
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .on_key_up(keycode());
+                    swallow = s;
+                    if let Some(e) = e {
+                        send(e);
+                    }
+                }
                 _ => {}
             }
             if swallow {
