@@ -43,7 +43,8 @@ fn app_info(pid: i32) -> Option<AppInfo> {
     unsafe {
         let app: Option<Retained<AnyObject>> =
             msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
-        describe(&app?)
+        let app = app?;
+        describe(&app)
     }
 }
 
