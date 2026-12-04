@@ -29,6 +29,7 @@ rm -rf target/hark-app
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
 cp target/release/hark-agent target/release/hark-worker target/release/hark-rs "$app/Contents/MacOS/"
 cp "$icns" "$app/Contents/Resources/Hark.icns"
+cp scripts/install.sh "$app/Contents/Resources/install.sh"
 sed "s/__VERSION__/$version/g" crates/hark-agent/bundle/Info.plist >"$app/Contents/Info.plist"
 
 helper="$app/Contents/Helpers/Hark Settings.app"

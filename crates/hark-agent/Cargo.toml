@@ -20,6 +20,7 @@ hark-core = { version = "0.2.1", path = "../hark-core" }
 hark-models = { version = "0.2.1", path = "../hark-models" }
 hark-overlay = { version = "0.2.1", path = "../hark-overlay" }
 hark-platform = { version = "0.2.1", path = "../hark-platform" }
+hark-update = { version = "0.2.1", path = "../hark-update" }
 hark-store = { version = "0.2.1", path = "../hark-store" }
 hark-worker-client = { version = "0.2.1", path = "../hark-worker-client" }
 hark-ipc = { version = "0.2.1", path = "../hark-ipc" }

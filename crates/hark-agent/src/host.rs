@@ -1,6 +1,6 @@
 //! The real operating system, through `hark-platform`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +11,10 @@ use hark_platform::{
     SecureInput, Shortcut,
 };
 
-use crate::ports::Host;
+use hark_update::Release;
+
+use crate::ports::{Host, Input};
+use crate::update_runner::{self, UpdateRunner};
 
 /// [`Host`] over `hark-platform`.
 pub struct RealHost {
@@ -20,6 +23,7 @@ pub struct RealHost {
     hotkey: Option<(Hotkey, TapBorn)>,
     shortcut: Shortcut,
     warned: bool,
+    updates: UpdateRunner,
 }
 
 /// Which grants were in place when the key tap was created.
@@ -47,14 +51,15 @@ impl TapBorn {
 }
 
 impl RealHost {
-    /// Key events go to `keys`.
-    pub fn new(keys: Sender<KeyMsg>) -> Self {
+    /// Key events go to `keys`, update progress to `inputs`.
+    pub fn new(keys: Sender<KeyMsg>, inputs: Sender<Input>) -> Self {
         Self {
             capture_esc: Arc::new(AtomicBool::new(false)),
             keys,
             hotkey: None,
             shortcut: Shortcut::default(),
             warned: false,
+            updates: UpdateRunner::new(inputs),
         }
     }
 }
@@ -211,6 +216,34 @@ impl Host for RealHost {
         if let Err(e) = Command::new("open").arg(crate::logging::log_dir()).spawn() {
             tracing::warn!("cannot open the log folder: {e}");
         }
+    }
+
+    fn check_for_update(&mut self, job: u64, current: &str) {
+        self.updates.check(job, current);
+    }
+
+    fn download_update(&mut self, job: u64, release: Release) {
+        self.updates.download(job, release);
+    }
+
+    fn cancel_update_download(&mut self) {
+        self.updates.cancel();
+    }
+
+    fn install_update(&mut self, zip: &Path) -> Result<(), String> {
+        self.updates.install(zip)
+    }
+
+    fn install_exited(&mut self) -> Option<bool> {
+        self.updates.installer_exited()
+    }
+
+    fn signing_identity_present(&self) -> bool {
+        update_runner::identity_present()
+    }
+
+    fn take_after_update_marker(&mut self) -> bool {
+        hark_update::take_after_update_marker()
     }
 
     fn write_config_bool(&mut self, section: &str, key: &str, value: bool) -> Result<(), String> {

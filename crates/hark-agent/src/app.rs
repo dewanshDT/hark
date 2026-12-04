@@ -120,7 +120,7 @@ pub fn run() -> Result<()> {
                 clock: Box::new(SystemClock),
                 mic: Box::new(RealMic::new(worker_tx.clone())),
                 worker: Box::new(RealWorker::new(worker_tx.clone())),
-                host: Box::new(RealHost::new(key_tx)),
+                host: Box::new(RealHost::new(key_tx, worker_tx.clone())),
                 overlay: Box::new(RealOverlay::new(handle)),
                 tray: tray(&tray_tx),
                 history: Box::new(StoreHistory::open(&cfg)),

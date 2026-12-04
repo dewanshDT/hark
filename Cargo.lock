@@ -2360,6 +2360,7 @@ dependencies = [
  "hark-overlay",
  "hark-platform",
  "hark-store",
+ "hark-update",
  "hark-worker-client",
  "libc",
  "objc2 0.6.5",
