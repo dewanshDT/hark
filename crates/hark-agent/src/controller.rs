@@ -1539,13 +1539,15 @@ impl Controller {
     fn note_missing_cleanup_model(&mut self) {
         let missing =
             self.cfg.cleanup.backend == hark_config::CleanupBackend::Llama && !self.cleanup_ready;
-        if missing && !self.cleanup_noted {
-            if let Some(s) = self.session.as_mut() {
-                s.note = Some(
-                    "Clean-up isn't ready \u{2014} inserted as heard. The clean-up model isn't downloaded; add it in Hark Settings."
-                        .into(),
-                );
-            }
+        if let Some(s) = self
+            .session
+            .as_mut()
+            .filter(|_| missing && !self.cleanup_noted)
+        {
+            s.note = Some(
+                "Clean-up isn't ready \u{2014} inserted as heard. The clean-up model isn't downloaded; add it in Hark Settings."
+                    .into(),
+            );
         }
     }
 
