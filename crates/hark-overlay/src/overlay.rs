@@ -10,6 +10,8 @@ use slint::{Timer, TimerMode};
 
 use crate::layout::{self, Plan};
 use crate::model::{self, ButtonAction, ViewModel};
+use crate::placement::Placement;
+use crate::platform;
 use crate::surface::{Draw, Pointer, Surface};
 use crate::text::InterMeasure;
 use crate::view::{OverlayAction, View};
@@ -148,7 +150,11 @@ fn redraw(st: &mut State, start_timers: bool) {
         destroy_window(st);
         return;
     };
-    st.vm = model::build(view, &st.cfg, st.showing_original, &InterMeasure);
+    let mut placement = Placement::from_config(&st.cfg);
+    if let Some(screen) = platform::screen() {
+        placement = placement.on_screen(screen);
+    }
+    st.vm = model::build_with(view, &st.cfg, st.showing_original, &InterMeasure, placement);
     st.plan = layout::layout(&st.vm, &st.cfg, &InterMeasure);
     let seen = &st.word_seen;
     let alpha = |i: usize| word_alpha(seen, i);

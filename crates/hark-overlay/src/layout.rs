@@ -883,6 +883,37 @@ mod tests {
     }
 
     #[test]
+    fn a_narrow_screen_wraps_instead_of_clipping() {
+        use crate::placement::{Placement, Screen};
+        let c = cfg(CaptionAlign::Center);
+        let screen = Screen {
+            frame: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 1024.0,
+                h: 768.0,
+            },
+            visible: Rect {
+                x: 0.0,
+                y: 24.0,
+                w: 1024.0,
+                h: 744.0,
+            },
+        };
+        let placement = Placement::from_config(&c).on_screen(screen);
+        let words = vec!["word"; 80].join(" ");
+        let view = listening(&words);
+        let vm = model::build_with(&view, &c, false, &Fixed, placement);
+        let p = layout(&vm, &c, &Fixed);
+        assert!(p.width <= 1024.0 - 96.0, "{}", p.width);
+        let full = layout(&model::build(&view, &c, false, &Fixed), &c, &Fixed);
+        assert!(full.width > 1024.0 - 96.0);
+        let long = View::Notice(Notice::MicDenied);
+        let vm = model::build_with(&long, &c, false, &Fixed, placement);
+        assert!(layout(&vm, &c, &Fixed).width <= 1024.0 - 96.0);
+    }
+
+    #[test]
     fn words_carry_their_index_and_dim_unsettled_ones() {
         let p = plan(&listening("one two three four"), CaptionAlign::Left);
         let words: Vec<_> = texts(&p).into_iter().filter(|t| t.word.is_some()).collect();

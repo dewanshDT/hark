@@ -426,7 +426,23 @@ pub fn build(
     showing_original: bool,
     measure: &dyn Measure,
 ) -> ViewModel {
-    let placement = Placement::from_config(cfg);
+    build_with(
+        view,
+        cfg,
+        showing_original,
+        measure,
+        Placement::from_config(cfg),
+    )
+}
+
+/// Like [`build`] with an explicit `placement`, for example one limited to the screen width.
+pub fn build_with(
+    view: &View,
+    cfg: &Captions,
+    showing_original: bool,
+    measure: &dyn Measure,
+    placement: Placement,
+) -> ViewModel {
     let showing_chip = || chip(vec![ChipPart::Text("Showing what you said".into())]);
     match view {
         View::Listening {

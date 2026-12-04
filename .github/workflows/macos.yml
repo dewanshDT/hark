@@ -120,6 +120,8 @@ jobs:
           test "$(ls overlay-snapshots | wc -l)" -ge 30
       - name: Overlay demo runs a full pass on screen
         run: |
+          timeout 30 osascript -e 'tell application "System Events" to tell every desktop to set picture to "/System/Library/Desktop Pictures/Solid Colors/Silver.png"' || echo "wallpaper not changed"
+          sleep 2
           (sleep 4; screencapture -x overlay-screen.png || true) &
           target/release/examples/overlay_demo --smoke
           wait
