@@ -80,10 +80,12 @@ impl Surface for SlintSurface {
         }
     }
 
-    fn dismiss(&mut self) {
+    fn dismiss(&mut self) -> Option<Box<dyn FnOnce()>> {
         self.visible = false;
-        if let Some(ui) = self.window.take() {
+        let ui = self.window.take()?;
+        Some(Box::new(move || {
             let _ = ui.hide();
-        }
+            drop(ui);
+        }))
     }
 }

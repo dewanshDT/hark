@@ -166,7 +166,6 @@ impl Host for FakeHost {
     fn request_microphone(&mut self) {
         self.0.call("request_microphone".into());
     }
-    fn request_input_monitoring(&mut self) {}
     fn request_accessibility(&mut self) {}
     fn open_pane(&mut self, pane: Pane) {
         self.0.log.borrow_mut().panes.push(pane);
@@ -353,7 +352,6 @@ impl Env {
 fn granted() -> Permissions {
     Permissions {
         microphone: Permission::Granted,
-        input_monitoring: Permission::Granted,
         accessibility: Permission::Granted,
     }
 }
@@ -783,6 +781,11 @@ fn without_accessibility_the_text_is_copied_and_the_user_told() {
     key(&mut c, &env, KeyEvent::Esc);
     assert!(c.sticky.is_none());
     assert!(env.log.borrow().hidden > hidden);
+    assert!(
+        !c.quit_requested,
+        "dismissing a notice never quits the agent"
+    );
+    assert!(c.handle(Input::Overlay(OverlayAction::Dismiss)));
 }
 
 #[test]
@@ -1335,10 +1338,9 @@ fn reopening_the_app_shows_settings_or_the_first_run() {
     assert_eq!(env.count("settings_app(Some(\"settings\"))"), 1);
 }
 
-fn only_perms(mic: Permission, im: Permission, ax: Permission) -> Permissions {
+fn only_perms(mic: Permission, ax: Permission) -> Permissions {
     Permissions {
         microphone: mic,
-        input_monitoring: im,
         accessibility: ax,
     }
 }
@@ -1577,7 +1579,7 @@ fn a_failed_login_item_change_is_written_back() {
 fn a_grant_made_in_system_settings_reaches_the_app_within_two_seconds() {
     use Permission::{Denied, Granted};
     let (mut c, env) = setup("");
-    env.knobs.borrow_mut().perms = Some(only_perms(Granted, Denied, Denied));
+    env.knobs.borrow_mut().perms = Some(only_perms(Granted, Denied));
     env.advance(2100);
     c.tick();
     let s = statuses(&env);
@@ -1594,20 +1596,12 @@ fn a_grant_made_in_system_settings_reaches_the_app_within_two_seconds() {
         last.permissions.accessibility,
         hark_ipc::PermissionState::Granted
     );
-    assert_eq!(
-        last.permissions.input_monitoring,
-        hark_ipc::PermissionState::Granted
-    );
 }
 
 #[test]
 fn a_revoked_grant_shows_up_too() {
     let (mut c, env) = setup("");
-    env.knobs.borrow_mut().perms = Some(only_perms(
-        Permission::Granted,
-        Permission::Granted,
-        Permission::Denied,
-    ));
+    env.knobs.borrow_mut().perms = Some(only_perms(Permission::Granted, Permission::Denied));
     env.advance(2100);
     c.tick();
     assert_eq!(
@@ -1619,11 +1613,7 @@ fn a_revoked_grant_shows_up_too() {
 #[test]
 fn the_tap_is_retried_every_second_while_a_permission_is_missing() {
     let (mut c, env) = setup("");
-    env.knobs.borrow_mut().perms = Some(only_perms(
-        Permission::Granted,
-        Permission::Denied,
-        Permission::Granted,
-    ));
+    env.knobs.borrow_mut().perms = Some(only_perms(Permission::Granted, Permission::Denied));
     env.advance(2100);
     c.tick();
     let before = env.log.borrow().tap_checks;
@@ -1646,7 +1636,7 @@ fn nothing_extra_runs_once_everything_is_allowed() {
 fn asking_for_status_rechecks_permissions_first() {
     use Permission::{Denied, Granted};
     let (mut c, env) = setup("");
-    env.knobs.borrow_mut().perms = Some(only_perms(Granted, Granted, Denied));
+    env.knobs.borrow_mut().perms = Some(only_perms(Granted, Denied));
     app(&mut c, 3, Message::GetStatus);
     let (to, msg) = sent(&env)
         .into_iter()
@@ -1784,11 +1774,7 @@ fn dictation_keys_are_ignored_while_recording() {
 #[test]
 fn a_denied_accessibility_notice_names_the_app_and_refreshes_the_cache() {
     let (mut c, env) = setup("");
-    env.knobs.borrow_mut().perms = Some(only_perms(
-        Permission::Granted,
-        Permission::Granted,
-        Permission::Denied,
-    ));
+    env.knobs.borrow_mut().perms = Some(only_perms(Permission::Granted, Permission::Denied));
     env.knobs.borrow_mut().insert = Some(Ok(InsertOutcome::Copied));
     dictate(&mut c, &env, 1);
     assert_eq!(c.perms.accessibility, Permission::Denied);

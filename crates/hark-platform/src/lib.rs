@@ -30,9 +30,7 @@ pub enum Error {
     #[error("not supported on this platform")]
     Unsupported,
     /// The key event tap could not be created, usually a missing permission.
-    #[error(
-        "cannot create the key event tap: grant Input Monitoring to this app in System Settings"
-    )]
+    #[error("cannot create the key event tap: grant Accessibility to this app in System Settings")]
     TapDenied,
     /// A system call failed.
     #[error("{0}")]
@@ -61,7 +59,7 @@ pub struct Hotkey {
 impl Hotkey {
     /// Starts the tap on its own thread. Events are timestamped inside the tap callback.
     /// While `capture_esc` is true, esc is consumed so the app underneath never sees it
-    /// (needs Accessibility; see [`Hotkey::can_swallow_esc`]).
+    /// (needs Accessibility, which the tap itself requires).
     pub fn start(
         sender: Sender<KeyMsg>,
         capture_esc: Arc<AtomicBool>,
@@ -83,17 +81,11 @@ impl Hotkey {
         self.inner.set_recording(on);
     }
 
-    /// False when only a listen-only tap could be installed (Input Monitoring without
-    /// Accessibility): esc is reported but reaches the app underneath too.
-    pub fn can_swallow_esc(&self) -> bool {
-        self.inner.active()
-    }
-
     /// Stops the watcher and joins its thread.
     pub fn stop(self) {}
 }
 
-/// Current state of the three permissions Hark needs.
+/// Current state of the permissions Hark needs.
 pub fn permissions() -> Permissions {
     sys::permissions()
 }
@@ -101,11 +93,6 @@ pub fn permissions() -> Permissions {
 /// Asks for microphone access; `done(granted)` runs on an arbitrary thread.
 pub fn request_microphone(done: impl FnOnce(bool) + Send + 'static) {
     sys::request_microphone(Box::new(done));
-}
-
-/// Triggers the Input Monitoring prompt (once per app; later calls do nothing).
-pub fn request_input_monitoring() {
-    sys::request_input_monitoring();
 }
 
 /// Triggers the Accessibility prompt; returns whether access is already granted.
@@ -141,13 +128,15 @@ pub fn activate_app(pid: i32) -> bool {
 /// no text field has focus it goes there too, as [`InsertOutcome::NoField`].
 pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Result<InsertOutcome> {
     let trusted = perm::is_granted(sys::permissions().accessibility);
-    let frontmost = sys::frontmost_app().map(|a| a.pid);
+    let front = sys::frontmost_app();
+    let frontmost = front.as_ref().map(|a| a.pid);
+    let no_type_app = text::is_no_type_app(front.as_ref().and_then(|a| a.bundle_id.as_deref()));
     let field = if trusted {
         sys::focused_field()
     } else {
         text::Field::Unknown
     };
-    match text::plan(trusted, target, frontmost, method, field) {
+    match text::plan(trusted, target, frontmost, no_type_app, method, field) {
         text::Plan::NoField => {
             sys::copy_to_clipboard(text)?;
             Ok(InsertOutcome::NoField)
@@ -156,15 +145,37 @@ pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Res
             sys::copy_to_clipboard(text)?;
             Ok(InsertOutcome::Copied)
         }
-        text::Plan::Paste => {
-            sys::paste(text)?;
-            Ok(InsertOutcome::Pasted)
-        }
-        text::Plan::Type => {
-            sys::type_text(text)?;
-            Ok(InsertOutcome::Typed)
+        text::Plan::Paste => insert_with(text, frontmost, method),
+        text::Plan::Type => insert_with(text, frontmost, InsertMethod::Type),
+    }
+}
+
+fn insert_with(text: &str, pid: Option<i32>, method: InsertMethod) -> Result<InsertOutcome> {
+    let mut last = Error::Unsupported;
+    for strategy in text::strategies(method) {
+        let done = match strategy {
+            text::Strategy::Unicode => sys::type_text(text, pid).map(|()| InsertOutcome::Typed),
+            text::Strategy::Accessibility => {
+                if sys::insert_selected_text(text) {
+                    Ok(InsertOutcome::Typed)
+                } else {
+                    Err(Error::System("accessibility refused the text".into()))
+                }
+            }
+            text::Strategy::Clipboard => sys::paste(text).map(|()| InsertOutcome::Pasted),
+        };
+        match done {
+            Ok(outcome) => {
+                tracing::info!(?strategy, ?pid, "inserted text");
+                return Ok(outcome);
+            }
+            Err(e) => {
+                tracing::warn!(?strategy, "insert path failed: {e}");
+                last = e;
+            }
         }
     }
+    Err(last)
 }
 
 /// Replaces the clipboard contents with `text`.

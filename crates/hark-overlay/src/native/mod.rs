@@ -295,7 +295,7 @@ fn view_class() -> &'static AnyClass {
 
 struct Live {
     panel: Retained<AnyObject>,
-    view: Retained<AnyObject>,
+    _view: Retained<AnyObject>,
     tree: Tree,
     hits: Vec<Hit>,
     frame: (f64, f64, f64, f64),
@@ -345,7 +345,7 @@ fn create_live(d: &Draw<'_>, frame: (f64, f64, f64, f64)) -> Live {
 
         Live {
             panel,
-            view,
+            _view: view,
             tree: Tree::new(root, scale),
             hits: Vec::new(),
             frame,
@@ -393,15 +393,16 @@ impl Surface for NativeSurface {
         }
     }
 
-    fn dismiss(&mut self) {
-        if let Some(live) = self.live.take() {
+    fn dismiss(&mut self) -> Option<Box<dyn FnOnce()>> {
+        let live = self.live.take()?;
+        Some(Box::new(move || {
             unsafe {
                 let _: () = msg_send![&*live.panel, orderOut: None::<&AnyObject>];
                 let _: () = msg_send![&*live.panel, setContentView: None::<&AnyObject>];
                 let _: () = msg_send![&*live.panel, close];
             }
-            drop(live.view);
-        }
+            drop(live);
+        }))
     }
 
     fn animates_words(&self) -> bool {

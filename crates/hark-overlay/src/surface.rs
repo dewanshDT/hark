@@ -38,8 +38,9 @@ pub(crate) trait Surface {
     /// Start or cancel the fade-out of the whole overlay.
     fn set_fading(&mut self, fading: bool);
 
-    /// Tear the window down.
-    fn dismiss(&mut self);
+    /// Detach the window now; the returned closure closes and drops it and must run on a later
+    /// loop turn, outside the callback that asked for the dismissal.
+    fn dismiss(&mut self) -> Option<Box<dyn FnOnce()>>;
 
     /// The backend animates new words itself; the overlay need not tick.
     fn animates_words(&self) -> bool {

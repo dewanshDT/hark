@@ -8,7 +8,6 @@ import '../support.dart';
 const _micOff = {
   HarkPermission.microphone: PermissionStatus.notDetermined,
   HarkPermission.accessibility: PermissionStatus.notDetermined,
-  HarkPermission.inputMonitoring: PermissionStatus.notDetermined,
 };
 
 void main() {
@@ -111,28 +110,18 @@ void main() {
   });
 
   group('accessibility', () {
-    testWidgets("is skippable with I'll paste myself", (t) async {
+    testWidgets('is required: no skip, Open System Settings works', (t) async {
       final agent = FakeAgentRepository();
-      agent.setPermission(
-        HarkPermission.inputMonitoring,
-        PermissionStatus.granted,
-      );
       await Rig(agent: agent).pump(t, '/welcome/accessibility');
       expect(enabled(t, 'Continue'), isFalse);
+      expect(find.text("I'll paste myself"), findsNothing);
       await t.tap(find.text('Open System Settings').first);
       await t.pumpAndSettle();
       expect(agent.openedPanes, [HarkPermission.accessibility]);
-      await t.tap(find.text("I'll paste myself"));
-      await t.pumpAndSettle();
-      expect(find.text('How do you want to start?'), findsOneWidget);
     });
 
     testWidgets('granted hides the skip and enables Continue', (t) async {
       final agent = FakeAgentRepository();
-      agent.setPermission(
-        HarkPermission.inputMonitoring,
-        PermissionStatus.granted,
-      );
       await Rig(agent: agent).pump(t, '/welcome/accessibility');
       agent.setPermission(
         HarkPermission.accessibility,
@@ -312,17 +301,6 @@ void main() {
       await t.settle();
       expect(find.textContaining('No network'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
-    });
-  });
-
-  group('input monitoring', () {
-    testWidgets('the accessibility step also asks for it', (t) async {
-      final agent = FakeAgentRepository();
-      await Rig(agent: agent).pump(t, '/welcome/accessibility');
-      expect(find.text('Input Monitoring'), findsOneWidget);
-      await t.tap(find.text('Open System Settings').last);
-      await t.pumpAndSettle();
-      expect(agent.openedPanes, [HarkPermission.inputMonitoring]);
     });
   });
 

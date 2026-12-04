@@ -153,7 +153,7 @@ if [ -n "$hash" ]; then
   fi
 fi
 if [ "$signed" -eq 0 ]; then
-  warn "falling back to an ad-hoc signature: macOS will ask for Microphone, Input Monitoring and Accessibility again after every update"
+  warn "falling back to an ad-hoc signature: macOS will ask for Microphone and Accessibility again after every update"
   sign_with - "$new" || die "ad-hoc signing failed"
 fi
 

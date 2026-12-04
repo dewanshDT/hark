@@ -97,7 +97,11 @@ fn destroy_window(st: &mut State) {
     st.expiry.stop();
     st.fade.stop();
     st.words.stop();
-    st.surface.dismiss();
+    // Closing a native window from inside the timer or event callback that asked for it
+    // re-enters AppKit mid-dispatch; do it on the next loop turn, outside any borrow.
+    if let Some(close) = st.surface.dismiss() {
+        Timer::single_shot(Duration::ZERO, close);
+    }
 }
 
 fn word_alpha(seen: &[Instant], index: usize) -> f32 {

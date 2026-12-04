@@ -152,26 +152,25 @@ void main() {
   });
 
   group('permissions in settings', () {
-    testWidgets('General lists all three and wires their actions', (t) async {
+    testWidgets('General lists both and wires their actions', (t) async {
       final agent = FakeAgentRepository(
         permissions: {
           HarkPermission.microphone: PermissionStatus.notDetermined,
           HarkPermission.accessibility: PermissionStatus.denied,
-          HarkPermission.inputMonitoring: PermissionStatus.denied,
         },
       );
       await Rig(settings: _done, agent: agent).pump(t, '/settings/general');
-      expect(find.byType(PermissionRow), findsNWidgets(3));
+      expect(find.byType(PermissionRow), findsNWidgets(2));
       await t.ensureVisible(find.text('Allow microphone'));
       await t.tap(find.text('Allow microphone'));
       await t.pumpAndSettle();
       expect(agent.requested, [HarkPermission.microphone]);
       final open = find.text('Open System Settings');
-      expect(open, findsNWidgets(2));
+      expect(open, findsNWidgets(1));
       await t.ensureVisible(open.first);
       await t.tap(open.first);
       await t.pumpAndSettle();
-      expect(agent.openedPanes, [HarkPermission.inputMonitoring]);
+      expect(agent.openedPanes, [HarkPermission.accessibility]);
     });
   });
 

@@ -87,7 +87,6 @@ class GeneralSection extends ConsumerWidget {
               ),
             ),
             const HarkPermissionRow(HarkPermission.microphone),
-            const HarkPermissionRow(HarkPermission.inputMonitoring),
             const HarkPermissionRow(HarkPermission.accessibility),
           ],
         ),
