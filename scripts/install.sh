@@ -78,8 +78,8 @@ else
   download
 fi
 
-zipfile=$(ls "$work"/Hark-*-macos-arm64.zip 2>/dev/null | head -n 1 || true)
-[ -z "$zipfile" ] && zipfile=$(ls "$work"/*.zip 2>/dev/null | head -n 1 || true)
+zipfile=$(find "$work" -maxdepth 1 -name 'Hark-*-macos-arm64.zip' | head -n 1)
+[ -z "$zipfile" ] && zipfile=$(find "$work" -maxdepth 1 -name '*.zip' | head -n 1)
 [ -n "$zipfile" ] || die "no release zip found"
 
 if [ -f "$zipfile.sha256" ]; then
