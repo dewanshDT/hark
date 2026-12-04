@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'tokens.g.dart';
+
 @immutable
 class HarkColors extends ThemeExtension<HarkColors> {
   const HarkColors({
@@ -36,42 +38,42 @@ class HarkColors extends ThemeExtension<HarkColors> {
   /// Neutral backdrop behind caption previews, so the black band reads on it.
   final Color stage;
 
-  static const captionBand = Color(0xCC080808);
-  static const captionBandSolid = Color(0xFF080808);
-  static const captionText = Color(0xFFFFFFFF);
+  static const captionBand = TokenCaption.band;
+  static const captionBandSolid = TokenCaption.bandSolid;
+  static const captionText = TokenCaption.text;
 
   static const dark = HarkColors(
-    ground: Color(0xFF0F1114),
-    sidebar: Color(0xFF13161A),
-    surface: Color(0xFF171A1F),
-    raised: Color(0xFF1F232A),
-    hover: Color(0xFF272C34),
-    line: Color(0xFF2C313A),
-    lineStrong: Color(0xFF3A404B),
-    text: Color(0xFFF3F4F6),
-    muted: Color(0xFFA7AFBD),
-    focus: Color(0xFF8AB4FF),
-    live: Color(0xFFFF5A5F),
-    done: Color(0xFF6FDC9A),
-    attention: Color(0xFFF5C46B),
-    stage: Color(0xFF2A2F37),
+    ground: TokenDark.ground,
+    sidebar: TokenDark.sidebar,
+    surface: TokenDark.surface,
+    raised: TokenDark.raised,
+    hover: TokenDark.hover,
+    line: TokenDark.line,
+    lineStrong: TokenDark.lineStrong,
+    text: TokenDark.text,
+    muted: TokenDark.muted,
+    focus: TokenDark.focus,
+    live: TokenDark.live,
+    done: TokenDark.done,
+    attention: TokenDark.attention,
+    stage: TokenDark.stage,
   );
 
   static const light = HarkColors(
-    ground: Color(0xFFF4F5F7),
-    sidebar: Color(0xFFEBEDF1),
-    surface: Color(0xFFFFFFFF),
-    raised: Color(0xFFF1F3F6),
-    hover: Color(0xFFE3E6EC),
-    line: Color(0xFFD3D8E0),
-    lineStrong: Color(0xFFB4BBC7),
-    text: Color(0xFF14171C),
-    muted: Color(0xFF4B5362),
-    focus: Color(0xFF1D5BCB),
-    live: Color(0xFFBF2330),
-    done: Color(0xFF0E6B3E),
-    attention: Color(0xFF8A5600),
-    stage: Color(0xFFC9CED8),
+    ground: TokenLight.ground,
+    sidebar: TokenLight.sidebar,
+    surface: TokenLight.surface,
+    raised: TokenLight.raised,
+    hover: TokenLight.hover,
+    line: TokenLight.line,
+    lineStrong: TokenLight.lineStrong,
+    text: TokenLight.text,
+    muted: TokenLight.muted,
+    focus: TokenLight.focus,
+    live: TokenLight.live,
+    done: TokenLight.done,
+    attention: TokenLight.attention,
+    stage: TokenLight.stage,
   );
 
   /// Fill of the single primary button: the text colour, inverted.
@@ -111,30 +113,30 @@ class HarkColors extends ThemeExtension<HarkColors> {
 }
 
 abstract final class HarkRadius {
-  static const caption = 4.0;
-  static const chip = 6.0;
-  static const control = 10.0;
-  static const card = 14.0;
-  static const full = 999.0;
+  static const caption = TokenRadius.caption;
+  static const chip = TokenRadius.chip;
+  static const control = TokenRadius.control;
+  static const card = TokenRadius.card;
+  static const full = TokenRadius.full;
 }
 
 abstract final class HarkSpace {
-  static const s1 = 4.0;
-  static const s2 = 8.0;
-  static const s3 = 12.0;
-  static const s4 = 16.0;
-  static const s5 = 20.0;
-  static const s6 = 24.0;
-  static const s8 = 32.0;
-  static const s10 = 40.0;
+  static const s1 = TokenSpace.s1;
+  static const s2 = TokenSpace.s2;
+  static const s3 = TokenSpace.s3;
+  static const s4 = TokenSpace.s4;
+  static const s5 = TokenSpace.s5;
+  static const s6 = TokenSpace.s6;
+  static const s8 = TokenSpace.s8;
+  static const s10 = TokenSpace.s10;
 
-  static const controlHeight = 32.0;
-  static const phoneControlHeight = 44.0;
-  static const overlayActionHeight = 40.0;
+  static const controlHeight = TokenSpace.controlHeight;
+  static const phoneControlHeight = TokenSpace.phoneControlHeight;
+  static const overlayActionHeight = TokenSpace.overlayActionHeight;
 }
 
 abstract final class HarkType {
-  static const family = 'Inter';
+  static const family = TokenType.family;
   static const tabular = [FontFeature.tabularFigures()];
 
   static TextStyle _s(double size, FontWeight w, {double? height}) => TextStyle(
@@ -144,13 +146,19 @@ abstract final class HarkType {
     height: height,
   );
 
-  static final title = _s(28, FontWeight.w600, height: 1.2);
-  static final heading = _s(20, FontWeight.w600, height: 1.3);
-  static final large = _s(16, FontWeight.w500, height: 1.4);
-  static final body = _s(14, FontWeight.w400, height: 1.5);
-  static final label = _s(13, FontWeight.w500, height: 1.4);
-  static final small = _s(12, FontWeight.w400, height: 1.45);
-  static final caption = _s(20, FontWeight.w500, height: 1.5);
+  static TextStyle _t(TokenStyle t) => _s(
+    t.size,
+    FontWeight.values[t.weight ~/ 100 - 1],
+    height: t.height,
+  );
+
+  static final title = _t(TokenType.title);
+  static final heading = _t(TokenType.heading);
+  static final large = _t(TokenType.large);
+  static final body = _t(TokenType.body);
+  static final label = _t(TokenType.label);
+  static final small = _t(TokenType.small);
+  static final caption = _t(TokenType.caption);
 
   static TextStyle tabularOf(TextStyle s) => s.copyWith(fontFeatures: tabular);
 }

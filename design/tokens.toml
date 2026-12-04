@@ -1,0 +1,128 @@
+# The one source of Hark's design tokens. Run scripts/gen-tokens.py after editing; CI fails when
+# the generated files drift. Colours are #RRGGBB or #RRGGBBAA.
+
+[colors.dark]
+ground = "#0F1114"
+sidebar = "#13161A"
+surface = "#171A1F"
+raised = "#1F232A"
+hover = "#272C34"
+line = "#2C313A"
+lineStrong = "#3A404B"
+text = "#F3F4F6"
+muted = "#A7AFBD"
+focus = "#8AB4FF"
+live = "#FF5A5F"
+done = "#6FDC9A"
+attention = "#F5C46B"
+stage = "#2A2F37"
+
+[colors.light]
+ground = "#F4F5F7"
+sidebar = "#EBEDF1"
+surface = "#FFFFFF"
+raised = "#F1F3F6"
+hover = "#E3E6EC"
+line = "#D3D8E0"
+lineStrong = "#B4BBC7"
+text = "#14171C"
+muted = "#4B5362"
+focus = "#1D5BCB"
+live = "#BF2330"
+done = "#0E6B3E"
+attention = "#8A5600"
+stage = "#C9CED8"
+
+# Colours of the caption overlay, which is black glass in every theme.
+[caption]
+band = "#080808CC"
+bandSolid = "#080808FF"
+text = "#FFFFFF"
+ink = "#080808"
+chip = "#080808C7"
+chipSubdued = "#0808088C"
+chipText = "#FFFFFF"
+chipTextSubdued = "#CCCCCC"
+chipTextDim = "#BBBBBB"
+pill = "#080808D9"
+pillHover = "#282828EB"
+pillText = "#FFFFFF"
+pillKeyHint = "#AAAAAA"
+primary = "#FFFFFF"
+primaryHover = "#E8E8E8"
+primaryInk = "#111111"
+primaryKeyEdge = "#BBBBBB"
+primaryKeyText = "#333333"
+keyEdge = "#555555"
+toastButtonHover = "#FFFFFF1F"
+live = "#FF5A5F"
+done = "#6FDC9A"
+focus = "#8AB4FF"
+struck = "#9A9A9A"
+
+[radius]
+caption = 4.0
+chip = 6.0
+control = 10.0
+card = 14.0
+full = 999.0
+
+[space]
+s1 = 4.0
+s2 = 8.0
+s3 = 12.0
+s4 = 16.0
+s5 = 20.0
+s6 = 24.0
+s8 = 32.0
+s10 = 40.0
+controlHeight = 32.0
+phoneControlHeight = 44.0
+overlayActionHeight = 40.0
+
+# Overlay geometry in points.
+[overlay]
+sectionGap = 10.0
+chipHeight = 26.0
+chipPaddingX = 10.0
+chipGap = 8.0
+chipRowGap = 8.0
+chipTextSize = 13.0
+dotSize = 8.0
+checkSize = 12.0
+workingDotSize = 13.0
+workingDotGap = 2.0
+keycapHeight = 18.0
+keycapMinWidth = 20.0
+keycapPaddingX = 5.0
+keycapRadius = 4.0
+keycapTextSize = 11.0
+bandPaddingX = 12.0
+bandLineHeight = 1.5
+strikeThickness = 1.5
+dimOpacity = 0.55
+pillHeight = 40.0
+pillPaddingX = 16.0
+pillGap = 8.0
+pillTextSize = 14.0
+pillHintSize = 12.0
+toastHeight = 44.0
+toastPadding = 4.0
+toastPaddingLeft = 16.0
+toastGap = 4.0
+toastButtonHeight = 36.0
+toastButtonPaddingX = 12.0
+toastTextSize = 14.0
+wordFadeSeconds = 0.25
+pulseSeconds = 1.2
+fadeOutSeconds = 0.3
+
+[type]
+family = "Inter"
+title = [28.0, 600, 1.2]
+heading = [20.0, 600, 1.3]
+large = [16.0, 500, 1.4]
+body = [14.0, 400, 1.5]
+label = [13.0, 500, 1.4]
+small = [12.0, 400, 1.45]
+caption = [20.0, 500, 1.5]

@@ -1,6 +1,7 @@
 import "../assets/fonts/Inter-Regular.ttf";
 import "../assets/fonts/Inter-Medium.ttf";
 import "../assets/fonts/Inter-SemiBold.ttf";
+import { Tokens } from "tokens.g.slint";
 
 export struct WordData {
     text: string,
@@ -33,14 +34,6 @@ export struct PillData {
 
 export struct PillRowData {
     pills: [PillData],
-}
-
-global Tokens {
-    out property <color> live: #FF5A5F;
-    out property <color> done: #6FDC9A;
-    out property <color> focus: #8AB4FF;
-    out property <color> struck: #9a9a9a;
-    out property <string> family: "Inter";
 }
 
 component Keycap inherits Rectangle {
@@ -147,7 +140,7 @@ component WorkingDots inherits HorizontalLayout {
 
 component Chip inherits Rectangle {
     in property <ChipData> data;
-    background: root.data.subdued ? #0808088c : #080808c7;
+    background: root.data.subdued ? Tokens.chip-subdued : Tokens.chip;
     border-radius: 6px;
     height: 26px;
     HorizontalLayout {
@@ -169,14 +162,14 @@ component Chip inherits Rectangle {
                 font-family: Tokens.family;
                 font-size: 13px;
                 font-weight: 500;
-                color: part.kind == 4 ? #bbbbbb : (root.data.subdued ? #cccccc : white);
+                color: part.kind == 4 ? Tokens.chip-text-dim : (root.data.subdued ? Tokens.chip-text-subdued : Tokens.chip-text);
                 vertical-alignment: center;
             }
             if part.kind == 5: VerticalLayout {
                 alignment: center;
                 Keycap {
                     label: part.text;
-                    edge: #555555;
+                    edge: Tokens.key-edge;
                     text-color: white;
                 }
             }
@@ -189,8 +182,8 @@ component Pill inherits Rectangle {
     callback clicked();
     height: 40px;
     border-radius: 20px;
-    background: root.data.kind == 1 ? (ta.has-hover ? #e8e8e8 : #ffffff)
-        : (ta.has-hover ? #282828eb : #080808d9);
+    background: root.data.kind == 1 ? (ta.has-hover ? Tokens.primary-hover : Tokens.primary)
+        : (ta.has-hover ? Tokens.pill-hover : Tokens.pill);
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 16px;
@@ -200,22 +193,22 @@ component Pill inherits Rectangle {
             font-family: Tokens.family;
             font-size: 14px;
             font-weight: root.data.kind == 1 ? 600 : 400;
-            color: root.data.kind == 1 ? #111111 : white;
+            color: root.data.kind == 1 ? Tokens.primary-ink : Tokens.pill-text;
             vertical-alignment: center;
         }
         if root.data.key != "" && root.data.kind == 1: VerticalLayout {
             alignment: center;
             Keycap {
                 label: root.data.key;
-                edge: #bbbbbb;
-                text-color: #333333;
+                edge: Tokens.primary-key-edge;
+                text-color: Tokens.primary-key-text;
             }
         }
         if root.data.key != "" && root.data.kind != 1: Text {
             text: root.data.key;
             font-family: Tokens.family;
             font-size: 12px;
-            color: #aaaaaa;
+            color: Tokens.pill-key-hint;
             vertical-alignment: center;
         }
     }
@@ -231,7 +224,7 @@ component ToastButton inherits Rectangle {
     callback clicked();
     height: 36px;
     border-radius: 18px;
-    background: ta.has-hover ? #ffffff1f : transparent;
+    background: ta.has-hover ? Tokens.toast-button-hover : transparent;
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -261,7 +254,7 @@ export component OverlayWindow inherits Window {
     in property <[LineData]> toast-note;
     in property <int> align: 1;
     in property <length> caption-size: 20px;
-    in property <color> band-fill: #080808cc;
+    in property <color> band-fill: Tokens.band;
     in property <bool> fading;
     in property <length> window-width: 100px;
     in property <length> window-height: 100px;
@@ -304,7 +297,7 @@ export component OverlayWindow inherits Window {
                 alignment: root.align == 0 ? LayoutAlignment.start
                     : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
                 Rectangle {
-                    background: #080808d9;
+                    background: Tokens.pill;
                     border-radius: 22px;
                     height: 44px;
                     HorizontalLayout {
