@@ -829,7 +829,7 @@ mod tests {
     #[test]
     fn pills_wrap_into_rows() {
         let vm = build(&review("raw", "Cleaned text.", 4), &cfg(2), false, &Fixed);
-        assert!(vm.pills.len() >= 1);
+        assert!(!vm.pills.is_empty());
         assert_eq!(
             vm.action(0),
             Some(ButtonAction::Emit(OverlayAction::Insert))
@@ -862,12 +862,11 @@ mod tests {
         assert!(labels(&slow).contains(&"Try the lighter model"));
         assert!(labels(&slow).contains(&"Turn on anyway"));
         assert!(
-            build_n(Notice::CannotType {
+            !build_n(Notice::CannotType {
                 app: "Notes".into()
             })
             .lines
-            .len()
-                >= 1
+            .is_empty()
         );
     }
 
