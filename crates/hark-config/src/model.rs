@@ -198,6 +198,13 @@ pub struct AppConfig {
     pub start_sound: bool,
 }
 
+/// `[updates]`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdatesConfig {
+    /// Check GitHub for a newer release at startup and once a day. Never downloads by itself.
+    pub auto_check: bool,
+}
+
 /// The whole config with defaults filled in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -225,6 +232,8 @@ pub struct Config {
     pub history: History,
     /// `[app]`
     pub app: AppConfig,
+    /// `[updates]`
+    pub updates: UpdatesConfig,
 }
 
 impl Default for Config {
@@ -253,6 +262,7 @@ impl Config {
         let memory = Section::new(root, "memory")?;
         let history = Section::new(root, "history")?;
         let app = Section::new(root, "app")?;
+        let updates = Section::new(root, "updates")?;
 
         let defaults = hark_core::vad::VadConfig::default();
         let name = engine.string("name", DEFAULT_ENGINE)?;
@@ -347,6 +357,9 @@ impl Config {
             app: AppConfig {
                 open_at_login: app.boolean("open_at_login", true)?,
                 start_sound: app.boolean("start_sound", false)?,
+            },
+            updates: UpdatesConfig {
+                auto_check: updates.boolean("auto_check", true)?,
             },
         })
     }
