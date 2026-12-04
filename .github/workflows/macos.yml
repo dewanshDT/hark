@@ -44,8 +44,6 @@ jobs:
           prototypes/overlay-slint/build.sh
       - name: Build the overlay demo (ad-hoc signed app)
         run: crates/hark-overlay/demo/build.sh
-      - name: Build Hark.app (ad-hoc signed)
-        run: crates/hark-agent/bundle/build.sh
       - name: Build the AppKit prototype
         run: prototypes/overlay-appkit/build.sh
       - uses: subosito/flutter-action@v2
@@ -53,11 +51,12 @@ jobs:
           flutter-version: 3.44.8
           channel: stable
           cache: true
-      - name: Build Hark Settings (release)
-        working-directory: app
+      - name: Build Hark.app (ad-hoc signed, with Hark Settings)
         run: |
-          flutter pub get
-          flutter build macos --release
+          brew install librsvg
+          crates/hark-agent/bundle/build.sh
+      - name: Install script test
+        run: scripts/install-test.sh hark-app.zip
       - uses: actions/upload-artifact@v4
         with:
           name: overlay-slint
