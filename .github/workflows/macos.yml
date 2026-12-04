@@ -3,6 +3,17 @@ name: macos
 on:
   push:
     branches: [main]
+    paths: &paths
+      - "crates/**"
+      - "app/**"
+      - "assets/**"
+      - "scripts/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain*"
+      - ".github/workflows/macos.yml"
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 concurrency:
@@ -13,20 +24,77 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  macos:
+  app:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            . -> target
-            prototypes/overlay-slint -> target
+          shared-key: app
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Fresh sherpa-onnx prebuilt libs
         # rust-cache restores target/sherpa-onnx-prebuilt only partly, and the build script trusts the folder
         run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: Build Hark.app (ad-hoc signed, with Hark Settings)
+        run: |
+          brew install librsvg
+          crates/hark-agent/bundle/build.sh
+      - name: Install script test
+        run: scripts/install-test.sh hark-app.zip
+      - name: Bridge symbols are exported by the app
+        run: |
+          fw=$(find app/build/macos -name hark_ffi -path '*hark_ffi.framework*' -type f | head -1)
+          echo "$fw"
+          nm -gU "$fw" | grep frb_get_rust_content_hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-app
+          path: hark-app.zip
+          retention-days: 14
+
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Fresh sherpa-onnx prebuilt libs
+        run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
       - run: cargo test --workspace
+      - name: FFI tests against the macOS library
+        run: |
+          cargo build -p hark-ffi --lib --examples
+          cd app
+          flutter pub get
+          HARK_FFI_LIB=../target/debug/libhark_ffi.dylib flutter test test/data/ffi_test.dart
+
+  prototypes:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: prototypes
+          workspaces: |
+            . -> target
+            prototypes/overlay-slint -> target
+          save-if: false
       - name: Build hark-rs (release, ad-hoc signed)
         run: |
           cargo build --release -p hark-cli
@@ -46,27 +114,6 @@ jobs:
         run: crates/hark-overlay/demo/build.sh
       - name: Build the AppKit prototype
         run: prototypes/overlay-appkit/build.sh
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.44.8
-          channel: stable
-          cache: true
-      - name: Build Hark.app (ad-hoc signed, with Hark Settings)
-        run: |
-          brew install librsvg
-          crates/hark-agent/bundle/build.sh
-      - name: Install script test
-        run: scripts/install-test.sh hark-app.zip
-      - name: Bridge symbols are exported by the app
-        run: |
-          fw=$(find app/build/macos -name hark_ffi -path '*hark_ffi.framework*' -type f | head -1)
-          echo "$fw"
-          nm -gU "$fw" | grep frb_get_rust_content_hash
-      - name: FFI tests against the macOS library
-        run: |
-          cargo build -p hark-ffi --lib --examples
-          cd app
-          HARK_FFI_LIB=../target/debug/libhark_ffi.dylib flutter test test/data/ffi_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: overlay-slint
@@ -76,11 +123,6 @@ jobs:
         with:
           name: overlay-demo
           path: overlay-demo.zip
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hark-app
-          path: hark-app.zip
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
