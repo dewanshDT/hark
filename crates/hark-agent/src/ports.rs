@@ -178,6 +178,11 @@ pub trait Host {
     fn set_shortcut(&mut self, _shortcut: Shortcut) {}
     /// Makes sure the key tap runs; false when it cannot (permission missing).
     fn ensure_hotkey(&mut self) -> bool;
+    /// Reports the next shortcut the user presses as a key event instead of watching for the
+    /// dictation shortcut; false when there is no tap to do it with.
+    fn set_recording(&mut self, _on: bool) -> bool {
+        false
+    }
     /// Whether `Hark Settings.app` is installed beside this app.
     fn settings_app_available(&self) -> bool;
     /// Launches the settings app, optionally on a page.

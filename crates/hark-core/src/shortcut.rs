@@ -30,6 +30,57 @@ pub enum ShortcutError {
     /// The same modifier twice, or more than one non-modifier key.
     #[error("the shortcut has one key and each modifier at most once")]
     Shape,
+    /// A left-hand modifier on its own would fire all the time.
+    #[error("left {0} on its own would get in the way; use the right-hand one, or add a key")]
+    LeftModifier(&'static str),
+}
+
+/// Which of the four modifiers are held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Mods {
+    /// Control.
+    pub ctrl: bool,
+    /// Option.
+    pub option: bool,
+    /// Command.
+    pub cmd: bool,
+    /// Shift.
+    pub shift: bool,
+}
+
+impl Mods {
+    fn list(self) -> Vec<Modifier> {
+        Modifier::ALL
+            .iter()
+            .filter(|(_, m)| match m {
+                Modifier::Ctrl => self.ctrl,
+                Modifier::Option => self.option,
+                Modifier::Cmd => self.cmd,
+                Modifier::Shift => self.shift,
+            })
+            .map(|(_, m)| *m)
+            .collect()
+    }
+}
+
+/// What the key tap saw the user press while recording a new shortcut.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Capture {
+    /// fn / globe on its own.
+    Fn,
+    /// A right-hand modifier on its own.
+    Right(RightModifier),
+    /// A left-hand modifier (or shift) on its own.
+    Left(Modifier),
+    /// A key with the modifiers held at that moment.
+    Chord {
+        /// Modifiers held.
+        mods: Mods,
+        /// macOS virtual keycode.
+        code: u16,
+    },
+    /// esc.
+    Escape,
 }
 
 /// A modifier held together with a key.
@@ -224,6 +275,38 @@ impl Shortcut {
     }
 }
 
+impl Shortcut {
+    /// Validates what the key tap captured, with the same rules as [`Shortcut::parse`].
+    pub fn from_capture(capture: Capture) -> Result<Shortcut, ShortcutError> {
+        match capture {
+            Capture::Fn => Ok(Shortcut::Fn),
+            Capture::Right(m) => Ok(Shortcut::Modifier(m)),
+            Capture::Left(m) => Err(if m == Modifier::Shift {
+                ShortcutError::ShiftOnly
+            } else {
+                ShortcutError::LeftModifier(m.name())
+            }),
+            Capture::Escape => Err(ShortcutError::Esc),
+            Capture::Chord { mods, code } => {
+                let name =
+                    key_name(code).ok_or_else(|| ShortcutError::Unknown("that key".into()))?;
+                let mods = mods.list();
+                if mods.is_empty() {
+                    return if is_standalone_key(name) {
+                        Ok(Shortcut::Key(code))
+                    } else {
+                        Err(ShortcutError::BareKey)
+                    };
+                }
+                if mods.iter().all(|m| *m == Modifier::Shift) {
+                    return Err(ShortcutError::ShiftOnly);
+                }
+                Ok(Shortcut::Chord(mods, code))
+            }
+        }
+    }
+}
+
 impl fmt::Display for Shortcut {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -285,6 +368,49 @@ mod tests {
             Shortcut::parse("banana"),
             Err(ShortcutError::Unknown(_))
         ));
+    }
+
+    fn chord(mods: Mods, code: u16) -> Result<Shortcut, ShortcutError> {
+        Shortcut::from_capture(Capture::Chord { mods, code })
+    }
+
+    #[test]
+    fn captures_follow_the_same_rules_as_parsing() {
+        let none = Mods::default();
+        let ctrl = Mods { ctrl: true, ..none };
+        let shift = Mods {
+            shift: true,
+            ..none
+        };
+        assert_eq!(Shortcut::from_capture(Capture::Fn), Ok(Shortcut::Fn));
+        assert_eq!(
+            Shortcut::from_capture(Capture::Right(RightModifier::Ctrl)),
+            Shortcut::parse("right_ctrl")
+        );
+        assert_eq!(
+            Shortcut::from_capture(Capture::Left(Modifier::Ctrl)),
+            Err(ShortcutError::LeftModifier("ctrl"))
+        );
+        assert_eq!(
+            Shortcut::from_capture(Capture::Left(Modifier::Shift)),
+            Err(ShortcutError::ShiftOnly)
+        );
+        assert_eq!(
+            Shortcut::from_capture(Capture::Escape),
+            Err(ShortcutError::Esc)
+        );
+        assert_eq!(chord(none, 105), Shortcut::parse("f13"));
+        assert_eq!(chord(none, 0), Err(ShortcutError::BareKey));
+        assert_eq!(chord(shift, 0), Err(ShortcutError::ShiftOnly));
+        assert_eq!(chord(ctrl, 49), Shortcut::parse("ctrl+space"));
+        let all = Mods {
+            ctrl: true,
+            option: true,
+            cmd: true,
+            shift: true,
+        };
+        assert_eq!(chord(all, 2), Shortcut::parse("shift+cmd+option+ctrl+d"));
+        assert!(matches!(chord(ctrl, 999), Err(ShortcutError::Unknown(_))));
     }
 
     #[test]
