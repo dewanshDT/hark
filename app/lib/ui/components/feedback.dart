@@ -84,6 +84,43 @@ class InlineError extends StatelessWidget {
   }
 }
 
+/// Hark's mark: a caption band outline holding two lines of text.
+class HarkMark extends StatelessWidget {
+  const HarkMark({super.key, this.size = 44, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Hark',
+    image: true,
+    child: ExcludeSemantics(
+      child: CustomPaint(
+        size: Size(size, size),
+        painter: _MarkPainter(color ?? HarkColors.of(context).text),
+      ),
+    ),
+  );
+}
+
+/// A small indeterminate spinner for work with no progress to show.
+class HarkSpinner extends StatelessWidget {
+  const HarkSpinner({super.key, this.size = 16});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: size,
+    height: size,
+    child: CircularProgressIndicator(
+      strokeWidth: 2,
+      color: HarkColors.of(context).muted,
+    ),
+  );
+}
+
 /// A strip of menu bar with Hark's caption-band mark in it, to show where Hark lives.
 class MenuBarHint extends StatelessWidget {
   const MenuBarHint({super.key});

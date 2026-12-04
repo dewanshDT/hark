@@ -25,6 +25,14 @@ class SettingsShell extends ConsumerWidget {
     final state = ref.watch(agentStateProvider).value;
     final memory = ref.watch(memoryProvider).value;
     final version = ref.watch(appVersionProvider);
+    final update = ref.watch(updateStatusProvider).value;
+    final updateWaiting =
+        update != null &&
+        const {
+          UpdatePhase.available,
+          UpdatePhase.downloading,
+          UpdatePhase.ready,
+        }.contains(update.phase);
     final dotColor = switch (state?.phase) {
       AgentPhase.needsYou => c.attention,
       AgentPhase.listening => c.live,
@@ -64,8 +72,9 @@ class SettingsShell extends ConsumerWidget {
                               label: s.label,
                               selected: s == current,
                               attention:
-                                  needsAttention &&
-                                  s == SettingsSection.general,
+                                  (needsAttention &&
+                                      s == SettingsSection.general) ||
+                                  (updateWaiting && s == SettingsSection.about),
                               onTap: () => context.go(s.path),
                             ),
                           ),
@@ -112,9 +121,16 @@ class SettingsShell extends ConsumerWidget {
                       ),
                       if (version != null) ...[
                         const SizedBox(height: 4),
-                        Text(
-                          'Hark $version',
-                          style: HarkType.small.copyWith(color: c.muted),
+                        InkWell(
+                          onTap: () => context.go(SettingsSection.about.path),
+                          child: Semantics(
+                            link: true,
+                            label: 'Hark $version, open About',
+                            child: Text(
+                              'Hark $version',
+                              style: HarkType.small.copyWith(color: c.muted),
+                            ),
+                          ),
                         ),
                       ],
                     ],

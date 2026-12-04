@@ -21,7 +21,7 @@ use hark_ipc::{Frame, Message, Role, read_frame, write_message};
 pub use hark_core::session::{ErrorKind, StateKind};
 pub use hark_ipc::{
     AppEvent, AppPage, MemoryInfo, PermissionKind, PermissionState, PermissionsInfo, RecordOutcome,
-    SettingsPane, Status, TestAction,
+    SettingsPane, Status, TestAction, UpdateInfo, UpdateState,
 };
 
 /// What the agent connection reports to the subscriber.
@@ -35,6 +35,8 @@ pub enum ClientEvent {
     Status(Status),
     /// A live event.
     Event(AppEvent),
+    /// Where the update check, download and install stand.
+    Update(UpdateInfo),
     /// The agent asks the app to show a page.
     Navigate(AppPage),
     /// The history changed; lists should refresh.
@@ -157,6 +159,26 @@ impl AgentClient {
         self.send(&Message::CancelRecordShortcut)
     }
 
+    /// Asks the agent to look for a newer release; progress arrives as [`ClientEvent::Update`].
+    pub fn check_for_updates(&self) -> Result<(), ClientError> {
+        self.send(&Message::CheckForUpdates)
+    }
+
+    /// Asks the agent to download the available update.
+    pub fn download_update(&self) -> Result<(), ClientError> {
+        self.send(&Message::DownloadUpdate)
+    }
+
+    /// Asks the agent to install the downloaded update; it quits and reopens.
+    pub fn install_update(&self) -> Result<(), ClientError> {
+        self.send(&Message::InstallUpdate)
+    }
+
+    /// Stops an update download.
+    pub fn cancel_update(&self) -> Result<(), ClientError> {
+        self.send(&Message::CancelUpdate)
+    }
+
     /// Inserts `text` into the app that was in front before Hark Settings.
     pub fn insert_text(&self, text: impl Into<String>) -> Result<(), ClientError> {
         self.send(&Message::InsertText { text: text.into() })
@@ -239,6 +261,7 @@ fn session(shared: &Shared) -> Result<(), hark_ipc::Error> {
         match read_frame(&mut &*stream) {
             Ok(Frame::Control(Message::Status(s))) => emit(shared, ClientEvent::Status(s)),
             Ok(Frame::Control(Message::Event(e))) => emit(shared, ClientEvent::Event(e)),
+            Ok(Frame::Control(Message::UpdateStatus(u))) => emit(shared, ClientEvent::Update(u)),
             Ok(Frame::Control(Message::Navigate { page })) => {
                 emit(shared, ClientEvent::Navigate(page));
             }

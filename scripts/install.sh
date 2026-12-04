@@ -4,9 +4,11 @@
 #   curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh | sh -s -- --version 1.0.0
 #
-# Options: --version X.Y.Z | --from-zip PATH | --no-open | --help
+# Options: --version X.Y.Z | --from-zip PATH | --no-open | --after-update | --help
+#          (--after-update: Hark's own updater; the reopened Hark shows Settings > About)
 # Env:     HARK_APP_DIR (default /Applications), HARK_KEYCHAIN (default login keychain),
-#          HARK_KEYCHAIN_PASSWORD (only needed for a non-login keychain, as in CI)
+#          HARK_KEYCHAIN_PASSWORD (only needed for a non-login keychain, as in CI),
+#          HARK_CACHE_DIR (default ~/Library/Caches/Hark)
 set -eu
 
 REPO=dewanshDT/hark
@@ -16,6 +18,7 @@ KEYCHAIN=${HARK_KEYCHAIN:-}
 version=
 zip=
 open_after=1
+after_update=0
 
 say() { printf '==> %s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -26,7 +29,8 @@ while [ $# -gt 0 ]; do
     --version) [ $# -ge 2 ] || die "--version needs a value"; version=${2#v}; shift 2 ;;
     --from-zip) [ $# -ge 2 ] || die "--from-zip needs a path"; zip=$2; shift 2 ;;
     --no-open) open_after=0; shift ;;
-    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --after-update) after_update=1; shift ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -168,6 +172,11 @@ xattr -dr com.apple.quarantine "$APP_DIR/Hark.app" 2>/dev/null || true
 
 say "registering Hark as a login item"
 "$APP_DIR/Hark.app/Contents/MacOS/hark-agent" --register-login-item || warn "could not register the login item; enable it in Hark Settings"
+
+if [ "$after_update" -eq 1 ]; then
+  cache=${HARK_CACHE_DIR:-$HOME/Library/Caches/Hark}
+  if ! { mkdir -p "$cache" && : >"$cache/after-update"; }; then warn "could not leave the after-update marker"; fi
+fi
 
 if [ "$open_after" -eq 1 ]; then
   open "$APP_DIR/Hark.app"

@@ -1,6 +1,6 @@
 //! The small traits the controller talks to, so tests can drive it with fakes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use hark_config::{Captions, Config};
@@ -8,6 +8,7 @@ use hark_core::Segment;
 use hark_ipc::{AppPage, Message};
 use hark_overlay::{OverlayAction, View};
 use hark_platform::{AppInfo, InsertOutcome, KeyMsg, Pane, Permissions, SecureInput, Shortcut};
+use hark_update::{CheckResult, Release};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
 use crate::menu::{MenuAction, MenuModel};
@@ -48,6 +49,8 @@ pub enum Input {
     Config(Result<Box<Config>, String>),
     /// Progress of a model download.
     Download(Download),
+    /// Progress of an update check or download.
+    Update(UpdateEvent),
     /// A message from a Hark Settings client.
     App {
         /// Which connection sent it.
@@ -68,6 +71,35 @@ pub enum Download {
     Done,
     /// Failed, with the reason.
     Failed(String),
+}
+
+/// What the update worker threads report. `job` ties an event to the request that caused it, so
+/// a cancelled download cannot finish a newer one.
+#[derive(Debug)]
+pub enum UpdateEvent {
+    /// A check finished.
+    Checked {
+        /// The request.
+        job: u64,
+        /// When it finished, UTC unix ms.
+        at_ms: i64,
+        /// What GitHub said, or why it failed.
+        result: Result<CheckResult, String>,
+    },
+    /// Percent of the download done.
+    Progress {
+        /// The request.
+        job: u64,
+        /// Percent.
+        pct: u8,
+    },
+    /// The download finished.
+    Downloaded {
+        /// The request.
+        job: u64,
+        /// The verified zip, or why it failed.
+        result: Result<PathBuf, String>,
+    },
 }
 
 /// Monotonic time, replaceable in tests.
@@ -201,6 +233,30 @@ pub trait Host {
     }
     /// Shows the log folder.
     fn open_logs(&mut self) {}
+    /// Starts looking for a newer release; the answer arrives as [`UpdateEvent::Checked`].
+    fn check_for_update(&mut self, _job: u64, _current: &str) {}
+    /// Starts downloading `release`; progress arrives as [`UpdateEvent`]s.
+    fn download_update(&mut self, _job: u64, _release: Release) {}
+    /// Stops the running update download.
+    fn cancel_update_download(&mut self) {}
+    /// Runs the bundled installer on `zip`, detached, so it can quit and replace this app.
+    fn install_update(&mut self, _zip: &Path) -> Result<(), String> {
+        Err("not supported".into())
+    }
+    /// Whether the installer started by [`Host::install_update`] has exited while Hark still
+    /// runs, and if so whether it succeeded.
+    fn install_exited(&mut self) -> Option<bool> {
+        None
+    }
+    /// Whether the local code-signing identity exists, which an in-app update needs to keep
+    /// the user's permissions.
+    fn signing_identity_present(&self) -> bool {
+        true
+    }
+    /// Consumes the marker an in-app update leaves so the next launch opens About.
+    fn take_after_update_marker(&mut self) -> bool {
+        false
+    }
     /// Writes a boolean into config.toml so the file matches what really happened.
     fn write_config_bool(
         &mut self,

@@ -19,6 +19,7 @@ mod overlay_sink;
 mod ports;
 mod report;
 mod tray;
+mod update_runner;
 mod worker_port;
 
 use std::path::PathBuf;

@@ -30,6 +30,8 @@ class FfiAgentRepository implements AgentRepository {
       StreamController<Map<HarkPermission, PermissionStatus>>.broadcast();
   final _navigation = StreamController<AppPage>.broadcast();
   final _historyChanged = StreamController<void>.broadcast();
+  final _updates = StreamController<UpdateStatus>.broadcast();
+  UpdateStatus _update = const UpdateStatus();
   final _firstStatus = Completer<void>();
   Completer<ShortcutRecording>? _recording;
   FfiAgentStatus? _status;
@@ -42,6 +44,28 @@ class FfiAgentRepository implements AgentRepository {
     _linkTimer.cancel();
     _sub.cancel();
   }
+
+  static UpdateStatus _updateOf(FfiUpdateStatus u) => UpdateStatus(
+    phase: switch (u.state) {
+      'checking' => UpdatePhase.checking,
+      'up_to_date' => UpdatePhase.upToDate,
+      'available' => UpdatePhase.available,
+      'downloading' => UpdatePhase.downloading,
+      'ready' => UpdatePhase.ready,
+      'installing' => UpdatePhase.installing,
+      'failed' => UpdatePhase.failed,
+      _ => UpdatePhase.idle,
+    },
+    current: u.current,
+    version: u.version,
+    notes: u.notes,
+    url: u.url,
+    percent: u.pct ?? 0,
+    reason: u.reason,
+    lastChecked: u.lastCheckedMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(u.lastCheckedMs!.toInt()),
+  );
 
   void _setLink(AgentLink l) {
     if (_link == l) return;
@@ -99,6 +123,9 @@ class FfiAgentRepository implements AgentRepository {
         _emit(
           AgentState(AgentPhase.needsYou, e.text ?? 'Something went wrong'),
         );
+      case 'update':
+        _update = _updateOf(e.update!);
+        _updates.add(_update);
       case 'history_changed':
         _historyChanged.add(null);
       case 'shortcut_recorded':
@@ -201,6 +228,24 @@ class FfiAgentRepository implements AgentRepository {
     yield _link;
     yield* _links.stream;
   }
+
+  @override
+  Stream<UpdateStatus> watchUpdate() async* {
+    yield _update;
+    yield* _updates.stream;
+  }
+
+  @override
+  Future<void> checkForUpdates() => _guard(agentCheckForUpdates);
+
+  @override
+  Future<void> downloadUpdate() => _guard(agentDownloadUpdate);
+
+  @override
+  Future<void> installUpdate() => _guard(agentInstallUpdate);
+
+  @override
+  Future<void> cancelUpdate() => _guard(agentCancelUpdate);
 
   @override
   Future<void> startHark() => launcher.start();

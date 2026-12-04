@@ -28,6 +28,10 @@ struct Knobs {
     copy_fails: bool,
     login_fails: bool,
     no_tap: bool,
+    no_identity: bool,
+    install_fails: bool,
+    installer_exited: Option<bool>,
+    after_update: bool,
 }
 
 #[derive(Default)]
@@ -46,6 +50,7 @@ struct Log {
     downloads: usize,
     tap_checks: usize,
     sent: Vec<(Option<u64>, Message)>,
+    update_job: u64,
 }
 
 #[derive(Clone)]
@@ -208,6 +213,33 @@ impl Host for FakeHost {
         self.0
             .call(format!("write_config({section}.{key}={value})"));
         Ok(())
+    }
+    fn check_for_update(&mut self, job: u64, current: &str) {
+        self.0.log.borrow_mut().update_job = job;
+        self.0.call(format!("update.check({current})"));
+    }
+    fn download_update(&mut self, job: u64, release: hark_update::Release) {
+        self.0.log.borrow_mut().update_job = job;
+        self.0.call(format!("update.download({})", release.version));
+    }
+    fn cancel_update_download(&mut self) {
+        self.0.call("update.cancel".into());
+    }
+    fn install_update(&mut self, zip: &std::path::Path) -> Result<(), String> {
+        self.0.call(format!("update.install({})", zip.display()));
+        if self.0.knobs.borrow().install_fails {
+            return Err("no installer".into());
+        }
+        Ok(())
+    }
+    fn install_exited(&mut self) -> Option<bool> {
+        self.0.knobs.borrow().installer_exited
+    }
+    fn signing_identity_present(&self) -> bool {
+        !self.0.knobs.borrow().no_identity
+    }
+    fn take_after_update_marker(&mut self) -> bool {
+        std::mem::take(&mut self.0.knobs.borrow_mut().after_update)
     }
     fn login_item_enabled(&self) -> bool {
         self.0.knobs.borrow().login
@@ -1837,4 +1869,316 @@ fn insert_again_without_a_text_field_reports_an_error() {
         m,
         Message::Event(AppEvent::Error { message, .. }) if message.contains("No text field")
     )));
+}
+
+fn release(version: &str) -> hark_update::Release {
+    let asset = |name: &str| hark_update::Asset {
+        name: name.into(),
+        url: format!("https://github.com/x/{name}"),
+        size: 10,
+    };
+    hark_update::Release {
+        version: hark_update::Version::parse(version).unwrap(),
+        url: format!("https://github.com/dewanshDT/hark/releases/tag/v{version}"),
+        notes: "- faster".into(),
+        published_at: None,
+        zip: asset("Hark.zip"),
+        sha256: asset("Hark.zip.sha256"),
+    }
+}
+
+fn update_state(env: &Env) -> UpdateState {
+    sent(env)
+        .into_iter()
+        .rev()
+        .find_map(|(_, m)| match m {
+            Message::UpdateStatus(i) => Some(i.state),
+            _ => None,
+        })
+        .expect("no update status sent")
+}
+
+fn job(env: &Env) -> u64 {
+    env.log.borrow().update_job
+}
+
+fn checked(c: &mut Controller, env: &Env, result: Result<CheckResult, String>) {
+    let job = job(env);
+    c.handle(Input::Update(UpdateEvent::Checked {
+        job,
+        at_ms: 1_000,
+        result,
+    }));
+}
+
+fn available(c: &mut Controller, env: &Env) {
+    app(c, 1, Message::CheckForUpdates);
+    checked(
+        c,
+        env,
+        Ok(CheckResult::Available(Box::new(release("9.9.0")))),
+    );
+}
+
+fn downloaded(c: &mut Controller, env: &Env) {
+    available(c, env);
+    app(c, 1, Message::DownloadUpdate);
+    let job = job(env);
+    c.handle(Input::Update(UpdateEvent::Downloaded {
+        job,
+        result: Ok(PathBuf::from("/cache/Hark.zip")),
+    }));
+}
+
+#[test]
+fn a_manual_check_reports_up_to_date_with_the_time() {
+    let (mut c, env) = setup("");
+    app(&mut c, 1, Message::CheckForUpdates);
+    assert_eq!(env.count("update.check("), 1);
+    assert_eq!(update_state(&env), UpdateState::Checking);
+    checked(&mut c, &env, Ok(CheckResult::UpToDate));
+    assert_eq!(
+        update_state(&env),
+        UpdateState::UpToDate {
+            checked_at_ms: 1_000
+        }
+    );
+}
+
+#[test]
+fn an_available_update_shows_in_the_status_and_the_menu() {
+    let (mut c, env) = setup("");
+    available(&mut c, &env);
+    assert_eq!(
+        update_state(&env),
+        UpdateState::Available {
+            version: "9.9.0".into(),
+            notes: "- faster".into(),
+            url: "https://github.com/dewanshDT/hark/releases/tag/v9.9.0".into(),
+        }
+    );
+    let labels: Vec<_> = env
+        .last_menu()
+        .entries
+        .into_iter()
+        .filter_map(|e| match e {
+            Entry::Item { label, .. } => Some(label),
+            Entry::Separator => None,
+        })
+        .collect();
+    assert!(labels.contains(&"Hark 9.9.0 is available \u{2014} Update\u{2026}".to_owned()));
+}
+
+#[test]
+fn subscribing_sends_the_update_status_after_the_status() {
+    let (mut c, env) = setup("");
+    app(&mut c, 7, Message::Subscribe);
+    let to_client: Vec<_> = sent(&env)
+        .into_iter()
+        .filter(|(who, _)| *who == Some(7))
+        .map(|(_, m)| m)
+        .collect();
+    assert!(matches!(to_client[0], Message::Status(_)));
+    assert!(
+        matches!(&to_client[1], Message::UpdateStatus(i) if i.state == UpdateState::Idle
+        && i.current == env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn a_failed_manual_check_shows_the_reason_and_can_be_retried() {
+    let (mut c, env) = setup("");
+    app(&mut c, 1, Message::CheckForUpdates);
+    checked(&mut c, &env, Err("couldn't reach GitHub".into()));
+    assert_eq!(
+        update_state(&env),
+        UpdateState::Failed {
+            reason: "couldn't reach GitHub".into()
+        }
+    );
+    app(&mut c, 1, Message::CheckForUpdates);
+    assert_eq!(env.count("update.check("), 2);
+}
+
+#[test]
+fn download_progress_then_ready() {
+    let (mut c, env) = setup("");
+    available(&mut c, &env);
+    app(&mut c, 1, Message::DownloadUpdate);
+    assert_eq!(env.count("update.download(9.9.0)"), 1);
+    assert_eq!(update_state(&env), UpdateState::Downloading { pct: 0 });
+    let job = job(&env);
+    c.handle(Input::Update(UpdateEvent::Progress { job, pct: 40 }));
+    assert_eq!(update_state(&env), UpdateState::Downloading { pct: 40 });
+    c.handle(Input::Update(UpdateEvent::Downloaded {
+        job,
+        result: Ok(PathBuf::from("/cache/Hark.zip")),
+    }));
+    assert_eq!(
+        update_state(&env),
+        UpdateState::Ready {
+            version: "9.9.0".into()
+        }
+    );
+}
+
+#[test]
+fn a_failed_download_reports_the_reason() {
+    let (mut c, env) = setup("");
+    available(&mut c, &env);
+    app(&mut c, 1, Message::DownloadUpdate);
+    let job = job(&env);
+    c.handle(Input::Update(UpdateEvent::Downloaded {
+        job,
+        result: Err("the download is corrupt".into()),
+    }));
+    assert_eq!(
+        update_state(&env),
+        UpdateState::Failed {
+            reason: "the download is corrupt".into()
+        }
+    );
+}
+
+#[test]
+fn cancelling_returns_to_available_and_ignores_the_stale_result() {
+    let (mut c, env) = setup("");
+    available(&mut c, &env);
+    app(&mut c, 1, Message::DownloadUpdate);
+    let old = job(&env);
+    app(&mut c, 1, Message::CancelUpdate);
+    assert_eq!(env.count("update.cancel"), 1);
+    assert!(matches!(update_state(&env), UpdateState::Available { .. }));
+    app(&mut c, 1, Message::DownloadUpdate);
+    c.handle(Input::Update(UpdateEvent::Downloaded {
+        job: old,
+        result: Err("download cancelled".into()),
+    }));
+    assert_eq!(update_state(&env), UpdateState::Downloading { pct: 0 });
+}
+
+#[test]
+fn installing_runs_the_bundled_installer_on_the_zip() {
+    let (mut c, env) = setup("");
+    downloaded(&mut c, &env);
+    app(&mut c, 1, Message::InstallUpdate);
+    assert_eq!(env.count("update.install(/cache/Hark.zip)"), 1);
+    assert_eq!(update_state(&env), UpdateState::Installing);
+}
+
+#[test]
+fn installing_needs_the_signing_identity() {
+    let (mut c, env) = setup("");
+    downloaded(&mut c, &env);
+    env.knobs.borrow_mut().no_identity = true;
+    app(&mut c, 1, Message::InstallUpdate);
+    assert_eq!(env.count("update.install("), 0);
+    assert!(
+        matches!(update_state(&env), UpdateState::Failed { reason } if reason.contains("install command"))
+    );
+}
+
+#[test]
+fn an_installer_that_cannot_start_fails_the_update() {
+    let (mut c, env) = setup("");
+    downloaded(&mut c, &env);
+    env.knobs.borrow_mut().install_fails = true;
+    app(&mut c, 1, Message::InstallUpdate);
+    assert!(
+        matches!(update_state(&env), UpdateState::Failed { reason } if reason.contains("no installer"))
+    );
+}
+
+#[test]
+fn an_installer_that_exits_while_hark_lives_means_failure() {
+    let (mut c, env) = setup("");
+    downloaded(&mut c, &env);
+    app(&mut c, 1, Message::InstallUpdate);
+    env.knobs.borrow_mut().installer_exited = Some(false);
+    env.advance(2_100);
+    c.tick();
+    assert!(
+        matches!(update_state(&env), UpdateState::Failed { reason } if reason.contains("update.log"))
+    );
+}
+
+#[test]
+fn installing_waits_for_a_dictation_to_finish() {
+    let (mut c, env) = setup("");
+    downloaded(&mut c, &env);
+    key(&mut c, &env, KeyEvent::FnDown);
+    app(&mut c, 1, Message::InstallUpdate);
+    assert_eq!(env.count("update.install("), 0);
+    assert!(matches!(update_state(&env), UpdateState::Failed { .. }));
+}
+
+#[test]
+fn the_first_automatic_check_comes_after_a_minute() {
+    let (mut c, env) = setup("");
+    env.advance(30_000);
+    c.tick();
+    assert_eq!(env.count("update.check("), 0);
+    env.advance(31_000);
+    c.tick();
+    assert_eq!(env.count("update.check("), 1);
+    checked(&mut c, &env, Ok(CheckResult::UpToDate));
+    env.advance(23 * 3_600_000);
+    c.tick();
+    assert_eq!(env.count("update.check("), 1);
+    env.advance(2 * 3_600_000);
+    c.tick();
+    assert_eq!(env.count("update.check("), 2);
+}
+
+#[test]
+fn automatic_checks_obey_the_setting() {
+    let (mut c, env) = setup("[updates]\nauto_check = false\n");
+    env.advance(120_000);
+    c.tick();
+    assert_eq!(env.count("update.check("), 0);
+}
+
+#[test]
+fn automatic_checks_wait_for_a_dictation_to_end() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(61_000);
+    c.tick();
+    assert_eq!(env.count("update.check("), 0);
+}
+
+#[test]
+fn a_failed_automatic_check_is_silent() {
+    let (mut c, env) = setup("");
+    env.advance(61_000);
+    c.tick();
+    assert_eq!(env.count("update.check("), 1);
+    checked(&mut c, &env, Err("offline".into()));
+    assert_eq!(update_state(&env), UpdateState::Idle);
+}
+
+#[test]
+fn the_menu_check_runs_a_check_and_opens_about() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::CheckForUpdates));
+    assert_eq!(env.count("update.check("), 1);
+    assert_eq!(env.count("bus.navigate(about)"), 1);
+    assert_eq!(env.count("settings_app(Some(\"about\"))"), 1);
+}
+
+#[test]
+fn the_menu_update_line_opens_about() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::OpenUpdate));
+    assert_eq!(env.count("settings_app(Some(\"about\"))"), 1);
+}
+
+#[test]
+fn reopening_after_an_update_shows_about() {
+    let (mut c, env) = setup("[behaviour]\nfirst_run_done = true\n");
+    env.knobs.borrow_mut().after_update = true;
+    c.handle(Input::Reopen);
+    assert_eq!(env.count("settings_app(Some(\"about\"))"), 1);
+    c.handle(Input::Reopen);
+    assert_eq!(env.count("settings_app(Some(\"settings\"))"), 1);
 }

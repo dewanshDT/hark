@@ -6,7 +6,7 @@ use hark_core::vad::VadConfig;
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol. Bump on any incompatible change to frames or messages.
-pub const PROTOCOL_VERSION: u32 = 3;
+pub const PROTOCOL_VERSION: u32 = 4;
 
 /// Which process is speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -102,6 +102,8 @@ pub enum AppPage {
     History,
     /// The first-run welcome flow.
     Welcome,
+    /// Settings, on the About section.
+    About,
 }
 
 impl AppPage {
@@ -111,6 +113,7 @@ impl AppPage {
             AppPage::Settings => "settings",
             AppPage::History => "history",
             AppPage::Welcome => "welcome",
+            AppPage::About => "about",
         }
     }
 }
@@ -178,6 +181,58 @@ pub struct Status {
     pub paused: bool,
     /// The fn key tap is running.
     pub hotkey_ok: bool,
+}
+
+/// Where the update check, download and install stand.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum UpdateState {
+    /// Nothing has been checked yet.
+    Idle,
+    /// Asking GitHub for the latest release.
+    Checking,
+    /// This build is the newest.
+    UpToDate {
+        /// When the check finished, UTC unix ms.
+        checked_at_ms: i64,
+    },
+    /// A newer release exists.
+    Available {
+        /// Its version, such as `0.4.0`.
+        version: String,
+        /// Release notes, as Markdown.
+        notes: String,
+        /// The release page.
+        url: String,
+    },
+    /// The new version is downloading.
+    Downloading {
+        /// Percent done.
+        pct: u8,
+    },
+    /// Downloaded and verified; installing needs a restart.
+    Ready {
+        /// The version that will be installed.
+        version: String,
+    },
+    /// The installer is replacing Hark; it will reopen by itself.
+    Installing,
+    /// The last check, download or install failed.
+    Failed {
+        /// Why, in words for the user.
+        reason: String,
+    },
+}
+
+/// What the agent reports about updates.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateInfo {
+    /// The running Hark's version.
+    pub current: String,
+    /// Where things stand.
+    pub state: UpdateState,
+    /// When the last check finished, UTC unix ms.
+    pub last_checked_ms: Option<i64>,
 }
 
 /// Things the agent pushes to subscribed apps.
@@ -302,6 +357,17 @@ pub enum Message {
     Event(AppEvent),
     /// App → agent: `config.toml` was edited; read it now instead of waiting for the watcher.
     ReloadConfig,
+    /// App → agent: look for a newer release now.
+    CheckForUpdates,
+    /// App → agent: download the available update.
+    DownloadUpdate,
+    /// App → agent: install the downloaded update; Hark quits and reopens.
+    InstallUpdate,
+    /// App → agent: stop a running update download.
+    CancelUpdate,
+    /// Agent → app: update status; sent on [`Message::Subscribe`] and [`Message::GetStatus`]
+    /// (after the [`Message::Status`]) and whenever it changes.
+    UpdateStatus(UpdateInfo),
     /// App → agent: trigger a permission prompt.
     RequestPermission {
         /// Which permission.

@@ -97,6 +97,9 @@ keep_audio = true    # keep each session's audio next to its transcript
 [app]
 open_at_login = true # start Hark when you log in
 start_sound = false  # play a quiet sound when listening starts
+
+[updates]
+auto_check = true    # look for a new Hark release now and then (only github.com is contacted)
 "#
     )
 }

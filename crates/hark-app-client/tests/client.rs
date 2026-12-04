@@ -104,6 +104,22 @@ fn subscribe_push_command_and_reconnect() {
         ClientEvent::Navigate(AppPage::History)
     );
 
+    let info = hark_ipc::UpdateInfo {
+        current: "0.3.0".into(),
+        state: hark_ipc::UpdateState::Downloading { pct: 7 },
+        last_checked_ms: None,
+    };
+    write_message(&mut &*conn, &Message::UpdateStatus(info.clone())).unwrap();
+    assert_eq!(rx.recv_timeout(WAIT).unwrap(), ClientEvent::Update(info));
+    client.check_for_updates().unwrap();
+    assert_eq!(next(&conn), Message::CheckForUpdates);
+    client.download_update().unwrap();
+    assert_eq!(next(&conn), Message::DownloadUpdate);
+    client.install_update().unwrap();
+    assert_eq!(next(&conn), Message::InstallUpdate);
+    client.cancel_update().unwrap();
+    assert_eq!(next(&conn), Message::CancelUpdate);
+
     client
         .request_permission(PermissionKind::Microphone)
         .unwrap();

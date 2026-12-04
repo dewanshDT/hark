@@ -14,7 +14,7 @@ Future<void> pumpApp(WidgetTester t, String location) async {
 }
 
 void main() {
-  test('sections are in D34 order', () {
+  test('sections are in D34 order, with About after them', () {
     expect(SettingsSection.values.map((s) => s.label), [
       'General',
       'Captions',
@@ -23,12 +23,13 @@ void main() {
       'Vocabulary',
       'History',
       'Memory and storage',
+      'About',
     ]);
   });
 
-  testWidgets('sidebar lists all seven sections and navigates', (t) async {
+  testWidgets('sidebar lists all eight sections and navigates', (t) async {
     await pumpApp(t, '/settings/general');
-    expect(find.byType(NavItem), findsNWidgets(7));
+    expect(find.byType(NavItem), findsNWidgets(8));
     await t.tap(find.widgetWithText(NavItem, 'Speech model'));
     await t.pumpAndSettle();
     expect(
@@ -85,7 +86,7 @@ void main() {
     await pumpApp(t, '/welcome/try-it');
     await t.tap(find.text('Finish'));
     await t.pumpAndSettle();
-    expect(find.byType(NavItem), findsNWidgets(7));
+    expect(find.byType(NavItem), findsNWidgets(8));
   });
 
   testWidgets('bad welcome step redirects to the first', (t) async {

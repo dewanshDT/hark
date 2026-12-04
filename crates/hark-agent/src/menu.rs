@@ -13,6 +13,10 @@ pub enum MenuAction {
     OpenHistory,
     /// Stop or resume listening for fn.
     TogglePause,
+    /// Look for a new release and show About.
+    CheckForUpdates,
+    /// Show About, where an available update is installed.
+    OpenUpdate,
     /// Quit Hark.
     Quit,
     /// Download the speech model.
@@ -33,6 +37,8 @@ impl MenuAction {
             MenuAction::OpenSettingsApp => "settings",
             MenuAction::OpenHistory => "history",
             MenuAction::TogglePause => "pause",
+            MenuAction::CheckForUpdates => "check-update",
+            MenuAction::OpenUpdate => "open-update",
             MenuAction::Quit => "quit",
             MenuAction::DownloadModel => "download-model",
             MenuAction::AllowMicrophone => "allow-microphone",
@@ -47,6 +53,8 @@ impl MenuAction {
             MenuAction::OpenSettingsApp,
             MenuAction::OpenHistory,
             MenuAction::TogglePause,
+            MenuAction::CheckForUpdates,
+            MenuAction::OpenUpdate,
             MenuAction::Quit,
             MenuAction::DownloadModel,
             MenuAction::AllowMicrophone,
@@ -111,6 +119,10 @@ pub struct Facts {
     pub shortcut: String,
     /// Secure keyboard input is on, so the shortcut cannot be heard.
     pub secure_input: Option<SecureInput>,
+    /// A newer version that is available, downloading or ready to install.
+    pub update_version: Option<String>,
+    /// An update check is running.
+    pub update_checking: bool,
 }
 
 /// One row of the menu.
@@ -292,6 +304,22 @@ pub fn build(f: &Facts) -> MenuModel {
         "History\u{2026}",
         f.settings_available,
     ));
+    if let Some(v) = &f.update_version {
+        entries.push(item(
+            MenuAction::OpenUpdate,
+            format!("Hark {v} is available \u{2014} Update\u{2026}"),
+            f.settings_available,
+        ));
+    }
+    entries.push(item(
+        MenuAction::CheckForUpdates,
+        if f.update_checking {
+            "Checking for Updates\u{2026}"
+        } else {
+            "Check for Updates\u{2026}"
+        },
+        f.settings_available && !f.update_checking,
+    ));
     entries.push(Entry::Separator);
     entries.push(item(
         MenuAction::TogglePause,
@@ -354,6 +382,8 @@ mod tests {
             config_error: false,
             shortcut: "fn".into(),
             secure_input: None,
+            update_version: None,
+            update_checking: false,
         }
     }
 
@@ -379,10 +409,38 @@ mod tests {
             [
                 "Open Hark Settings\u{2026}",
                 "History\u{2026}",
+                "Check for Updates\u{2026}",
                 "Pause Hark",
                 "Quit Hark"
             ]
         );
+    }
+
+    #[test]
+    fn an_available_update_gets_its_own_line_above_the_check() {
+        let m = build(&Facts {
+            update_version: Some("0.4.0".into()),
+            ..facts()
+        });
+        let l = labels(&m);
+        assert_eq!(l[4], "Hark 0.4.0 is available \u{2014} Update\u{2026}");
+        assert_eq!(l[5], "Check for Updates\u{2026}");
+        let id = m.entries.iter().find_map(|e| match e {
+            Entry::Item { action, label, .. } if label.starts_with("Hark 0.4.0") => *action,
+            _ => None,
+        });
+        assert_eq!(id, Some(MenuAction::OpenUpdate));
+    }
+
+    #[test]
+    fn the_check_item_is_disabled_while_checking() {
+        let m = build(&Facts {
+            update_checking: true,
+            ..facts()
+        });
+        assert!(m.entries.iter().any(|e| matches!(e, Entry::Item {
+            label, enabled: false, action: Some(MenuAction::CheckForUpdates)
+        } if label == "Checking for Updates\u{2026}")));
     }
 
     #[test]
@@ -607,6 +665,8 @@ mod tests {
             MenuAction::OpenSettingsApp,
             MenuAction::OpenHistory,
             MenuAction::TogglePause,
+            MenuAction::CheckForUpdates,
+            MenuAction::OpenUpdate,
             MenuAction::Quit,
             MenuAction::DownloadModel,
             MenuAction::AllowMicrophone,

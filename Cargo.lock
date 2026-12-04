@@ -2360,6 +2360,7 @@ dependencies = [
  "hark-overlay",
  "hark-platform",
  "hark-store",
+ "hark-update",
  "hark-worker-client",
  "libc",
  "objc2 0.6.5",
@@ -2463,6 +2464,7 @@ name = "hark-ffi"
 version = "0.3.0"
 dependencies = [
  "anyhow",
+ "directories",
  "flutter_rust_bridge",
  "hark-app-client",
  "hark-config",
@@ -2547,6 +2549,21 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "time",
+]
+
+[[package]]
+name = "hark-update"
+version = "0.3.0"
+dependencies = [
+ "directories",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tiny_http",
+ "ureq",
 ]
 
 [[package]]

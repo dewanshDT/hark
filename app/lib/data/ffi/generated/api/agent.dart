@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `event`, `permission`, `reload`, `state_name`, `status`
+// These functions are ignored because they are not marked as `pub`: `client`, `event`, `permission`, `reload`, `state_name`, `status`, `update_status`
 
 /// Streams everything the agent reports; reconnects on its own. A second call replaces the
 /// first.
@@ -56,9 +56,25 @@ Future<void> agentInsertText({required String text}) =>
 Future<void> agentInsertAgain({required PlatformInt64 id}) =>
     HarkNative.instance.api.crateApiAgentAgentInsertAgain(id: id);
 
+/// Asks the agent to look for a newer Hark now; the answer is an `update` event.
+Future<void> agentCheckForUpdates() =>
+    HarkNative.instance.api.crateApiAgentAgentCheckForUpdates();
+
+/// Asks the agent to download the available update.
+Future<void> agentDownloadUpdate() =>
+    HarkNative.instance.api.crateApiAgentAgentDownloadUpdate();
+
+/// Asks the agent to install the downloaded update; Hark quits and reopens.
+Future<void> agentInstallUpdate() =>
+    HarkNative.instance.api.crateApiAgentAgentInstallUpdate();
+
+/// Stops an update download.
+Future<void> agentCancelUpdate() =>
+    HarkNative.instance.api.crateApiAgentAgentCancelUpdate();
+
 /// Something the agent connection reports. `kind` says which of the other fields is set:
 /// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate`,
-/// `history_changed`, `shortcut_recorded` or `version_mismatch`.
+/// `history_changed`, `shortcut_recorded`, `version_mismatch` or `update`.
 class FfiAgentEvent {
   /// What happened.
   final String kind;
@@ -78,7 +94,10 @@ class FfiAgentEvent {
   /// `caption`: leading words that will not change.
   final int stableWords;
 
-  /// `navigate`: `settings`, `history` or `welcome`.
+  /// `update`: the update status.
+  final FfiUpdateStatus? update;
+
+  /// `navigate`: `settings`, `history`, `welcome` or `about`.
   final String? page;
 
   /// `version_mismatch`: this app's protocol version.
@@ -98,6 +117,7 @@ class FfiAgentEvent {
     this.text,
     this.app,
     required this.stableWords,
+    this.update,
     this.page,
     this.appProtocol,
     this.agentProtocol,
@@ -115,6 +135,7 @@ class FfiAgentEvent {
       text.hashCode ^
       app.hashCode ^
       stableWords.hashCode ^
+      update.hashCode ^
       page.hashCode ^
       appProtocol.hashCode ^
       agentProtocol.hashCode ^
@@ -131,6 +152,7 @@ class FfiAgentEvent {
           text == other.text &&
           app == other.app &&
           stableWords == other.stableWords &&
+          update == other.update &&
           page == other.page &&
           appProtocol == other.appProtocol &&
           agentProtocol == other.agentProtocol &&
@@ -217,4 +239,68 @@ class FfiAgentStatus {
           modelDownload == other.modelDownload &&
           paused == other.paused &&
           hotkeyOk == other.hotkeyOk;
+}
+
+/// Where updating Hark stands, as the agent reports it.
+class FfiUpdateStatus {
+  /// The running Hark's version.
+  final String current;
+
+  /// `idle`, `checking`, `up_to_date`, `available`, `downloading`, `ready`, `installing` or
+  /// `failed`.
+  final String state;
+
+  /// `available`, `ready`: the new version.
+  final String? version;
+
+  /// `available`: release notes, as Markdown.
+  final String? notes;
+
+  /// `available`: the release page.
+  final String? url;
+
+  /// `downloading`: percent done.
+  final int? pct;
+
+  /// `failed`: why.
+  final String? reason;
+
+  /// When the last check finished, UTC unix ms.
+  final PlatformInt64? lastCheckedMs;
+
+  const FfiUpdateStatus({
+    required this.current,
+    required this.state,
+    this.version,
+    this.notes,
+    this.url,
+    this.pct,
+    this.reason,
+    this.lastCheckedMs,
+  });
+
+  @override
+  int get hashCode =>
+      current.hashCode ^
+      state.hashCode ^
+      version.hashCode ^
+      notes.hashCode ^
+      url.hashCode ^
+      pct.hashCode ^
+      reason.hashCode ^
+      lastCheckedMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FfiUpdateStatus &&
+          runtimeType == other.runtimeType &&
+          current == other.current &&
+          state == other.state &&
+          version == other.version &&
+          notes == other.notes &&
+          url == other.url &&
+          pct == other.pct &&
+          reason == other.reason &&
+          lastCheckedMs == other.lastCheckedMs;
 }

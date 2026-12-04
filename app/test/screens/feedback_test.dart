@@ -51,7 +51,7 @@ void main() {
       expect(find.text('Finish anyway'), findsOneWidget);
       await t.tap(find.text('Finish anyway'));
       await t.pumpAndSettle();
-      expect(find.byType(NavItem), findsNWidgets(7));
+      expect(find.byType(NavItem), findsNWidgets(8));
     });
 
     testWidgets('Finish is on once the model is there', (t) async {

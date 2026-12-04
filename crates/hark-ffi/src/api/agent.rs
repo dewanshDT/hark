@@ -3,7 +3,7 @@ use std::sync::OnceLock;
 use anyhow::{Result, anyhow};
 use hark_app_client::{
     AgentClient, AppEvent, AppPage, ClientEvent, PermissionKind, PermissionState, RecordOutcome,
-    SettingsPane, StateKind, Status, TestAction,
+    SettingsPane, StateKind, Status, TestAction, UpdateInfo, UpdateState,
 };
 
 use crate::frb_generated::StreamSink;
@@ -35,9 +35,30 @@ pub struct FfiAgentStatus {
     pub hotkey_ok: bool,
 }
 
+/// Where updating Hark stands, as the agent reports it.
+pub struct FfiUpdateStatus {
+    /// The running Hark's version.
+    pub current: String,
+    /// `idle`, `checking`, `up_to_date`, `available`, `downloading`, `ready`, `installing` or
+    /// `failed`.
+    pub state: String,
+    /// `available`, `ready`: the new version.
+    pub version: Option<String>,
+    /// `available`: release notes, as Markdown.
+    pub notes: Option<String>,
+    /// `available`: the release page.
+    pub url: Option<String>,
+    /// `downloading`: percent done.
+    pub pct: Option<u8>,
+    /// `failed`: why.
+    pub reason: Option<String>,
+    /// When the last check finished, UTC unix ms.
+    pub last_checked_ms: Option<i64>,
+}
+
 /// Something the agent connection reports. `kind` says which of the other fields is set:
 /// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate`,
-/// `history_changed`, `shortcut_recorded` or `version_mismatch`.
+/// `history_changed`, `shortcut_recorded`, `version_mismatch` or `update`.
 #[derive(Default)]
 pub struct FfiAgentEvent {
     /// What happened.
@@ -52,7 +73,9 @@ pub struct FfiAgentEvent {
     pub app: Option<String>,
     /// `caption`: leading words that will not change.
     pub stable_words: u32,
-    /// `navigate`: `settings`, `history` or `welcome`.
+    /// `update`: the update status.
+    pub update: Option<FfiUpdateStatus>,
+    /// `navigate`: `settings`, `history`, `welcome` or `about`.
     pub page: Option<String>,
     /// `version_mismatch`: this app's protocol version.
     pub app_protocol: Option<u32>,
@@ -116,6 +139,49 @@ fn status(s: Status) -> FfiAgentStatus {
     }
 }
 
+fn update_status(u: UpdateInfo) -> FfiUpdateStatus {
+    let mut out = FfiUpdateStatus {
+        current: u.current,
+        state: String::new(),
+        version: None,
+        notes: None,
+        url: None,
+        pct: None,
+        reason: None,
+        last_checked_ms: u.last_checked_ms,
+    };
+    out.state = match u.state {
+        UpdateState::Idle => "idle",
+        UpdateState::Checking => "checking",
+        UpdateState::UpToDate { .. } => "up_to_date",
+        UpdateState::Available {
+            version,
+            notes,
+            url,
+        } => {
+            out.version = Some(version);
+            out.notes = Some(notes);
+            out.url = Some(url);
+            "available"
+        }
+        UpdateState::Downloading { pct } => {
+            out.pct = Some(pct);
+            "downloading"
+        }
+        UpdateState::Ready { version } => {
+            out.version = Some(version);
+            "ready"
+        }
+        UpdateState::Installing => "installing",
+        UpdateState::Failed { reason } => {
+            out.reason = Some(reason);
+            "failed"
+        }
+    }
+    .into();
+    out
+}
+
 fn event(e: ClientEvent) -> FfiAgentEvent {
     let of = |kind: &str| FfiAgentEvent {
         kind: kind.into(),
@@ -129,6 +195,10 @@ fn event(e: ClientEvent) -> FfiAgentEvent {
             ..of("status")
         },
         ClientEvent::HistoryChanged => of("history_changed"),
+        ClientEvent::Update(u) => FfiAgentEvent {
+            update: Some(update_status(u)),
+            ..of("update")
+        },
         ClientEvent::VersionMismatch { app, agent } => FfiAgentEvent {
             app_protocol: Some(app),
             agent_protocol: Some(agent),
@@ -263,4 +333,24 @@ pub fn agent_insert_again(id: i64) -> Result<()> {
     let text = crate::api::history::dictation_text(id)?
         .ok_or_else(|| anyhow!("that dictation is gone"))?;
     agent_insert_text(text)
+}
+
+/// Asks the agent to look for a newer Hark now; the answer is an `update` event.
+pub fn agent_check_for_updates() -> Result<()> {
+    Ok(client()?.check_for_updates()?)
+}
+
+/// Asks the agent to download the available update.
+pub fn agent_download_update() -> Result<()> {
+    Ok(client()?.download_update()?)
+}
+
+/// Asks the agent to install the downloaded update; Hark quits and reopens.
+pub fn agent_install_update() -> Result<()> {
+    Ok(client()?.install_update()?)
+}
+
+/// Stops an update download.
+pub fn agent_cancel_update() -> Result<()> {
+    Ok(client()?.cancel_update()?)
 }

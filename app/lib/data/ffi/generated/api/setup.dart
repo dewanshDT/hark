@@ -13,6 +13,32 @@ Future<void> initPaths({required FfiPaths paths}) =>
 /// The version of Hark this library was built from.
 String harkVersion() => HarkNative.instance.api.crateApiSetupHarkVersion();
 
+/// Where Hark keeps its data and logs.
+Future<FfiAboutPaths> aboutPaths() =>
+    HarkNative.instance.api.crateApiSetupAboutPaths();
+
+/// Folders the About page can reveal.
+class FfiAboutPaths {
+  /// Config, history and measurements.
+  final String dataDir;
+
+  /// The agent's and the updater's logs.
+  final String logDir;
+
+  const FfiAboutPaths({required this.dataDir, required this.logDir});
+
+  @override
+  int get hashCode => dataDir.hashCode ^ logDir.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FfiAboutPaths &&
+          runtimeType == other.runtimeType &&
+          dataDir == other.dataDir &&
+          logDir == other.logDir;
+}
+
 /// Where to find things. Every field left empty falls back to the platform default
 /// (`HARK_CONFIG`, `[storage] dir` and `HARK_MODELS_DIR` are honoured as usual).
 class FfiPaths {

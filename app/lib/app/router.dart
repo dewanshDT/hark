@@ -18,6 +18,7 @@ String pageLocation(AppPage page) => switch (page) {
   AppPage.settings => SettingsSection.general.path,
   AppPage.history => '/history',
   AppPage.welcome => '/',
+  AppPage.about => SettingsSection.about.path,
 };
 
 /// The page named by a `--page settings|history|welcome` launch argument.

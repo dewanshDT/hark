@@ -176,6 +176,17 @@ fn app_section_defaults_and_overrides() {
 }
 
 #[test]
+fn updates_section_defaults_and_overrides() {
+    assert!(Config::parse("").unwrap().updates.auto_check);
+    let c = Config::parse("[updates]\nauto_check = false\n").unwrap();
+    assert!(!c.updates.auto_check);
+    assert_eq!(
+        invalid_key("[updates]\nauto_check = 1\n"),
+        "updates.auto_check"
+    );
+}
+
+#[test]
 fn shortcut_key_is_validated() {
     use hark_core::shortcut::Shortcut;
     let c = Config::parse("[shortcut]\nkey = \"ctrl+option+space\"\n").unwrap();

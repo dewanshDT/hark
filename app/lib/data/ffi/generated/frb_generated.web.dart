@@ -67,6 +67,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiSettings dco_decode_box_autoadd_ffi_settings(dynamic raw);
 
   @protected
+  FfiUpdateStatus dco_decode_box_autoadd_ffi_update_status(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -80,6 +83,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   double dco_decode_f_64(dynamic raw);
+
+  @protected
+  FfiAboutPaths dco_decode_ffi_about_paths(dynamic raw);
 
   @protected
   FfiAgentEvent dco_decode_ffi_agent_event(dynamic raw);
@@ -124,6 +130,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiStorage dco_decode_ffi_storage(dynamic raw);
 
   @protected
+  FfiUpdateStatus dco_decode_ffi_update_status(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -158,6 +167,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiCursor? dco_decode_opt_box_autoadd_ffi_cursor(dynamic raw);
+
+  @protected
+  FfiUpdateStatus? dco_decode_opt_box_autoadd_ffi_update_status(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
@@ -230,6 +242,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiSettings sse_decode_box_autoadd_ffi_settings(SseDeserializer deserializer);
 
   @protected
+  FfiUpdateStatus sse_decode_box_autoadd_ffi_update_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -243,6 +260,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  FfiAboutPaths sse_decode_ffi_about_paths(SseDeserializer deserializer);
 
   @protected
   FfiAgentEvent sse_decode_ffi_agent_event(SseDeserializer deserializer);
@@ -287,6 +307,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiStorage sse_decode_ffi_storage(SseDeserializer deserializer);
 
   @protected
+  FfiUpdateStatus sse_decode_ffi_update_status(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -327,6 +350,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiCursor? sse_decode_opt_box_autoadd_ffi_cursor(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FfiUpdateStatus? sse_decode_opt_box_autoadd_ffi_update_status(
     SseDeserializer deserializer,
   );
 
@@ -418,6 +446,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_ffi_update_status(
+    FfiUpdateStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
     SseSerializer serializer,
@@ -434,6 +468,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ffi_about_paths(FfiAboutPaths self, SseSerializer serializer);
 
   @protected
   void sse_encode_ffi_agent_event(FfiAgentEvent self, SseSerializer serializer);
@@ -499,6 +536,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   void sse_encode_ffi_storage(FfiStorage self, SseSerializer serializer);
 
   @protected
+  void sse_encode_ffi_update_status(
+    FfiUpdateStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -549,6 +592,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   @protected
   void sse_encode_opt_box_autoadd_ffi_cursor(
     FfiCursor? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_ffi_update_status(
+    FfiUpdateStatus? self,
     SseSerializer serializer,
   );
 

@@ -16,18 +16,20 @@ use hark_core::session::{Effect, ErrorKind, Event, Machine, SessionConfig, State
 use hark_core::shortcut::{Shortcut, ShortcutError};
 use hark_ipc::{
     AppEvent, AppPage, CleanupSpec, MemoryInfo, Message, PermissionKind, PermissionState,
-    PermissionsInfo, RecordOutcome, SettingsPane, Status, TestAction, WorkerErrorKind,
+    PermissionsInfo, RecordOutcome, SettingsPane, Status, TestAction, UpdateInfo, UpdateState,
+    WorkerErrorKind,
 };
 use hark_overlay::{Caption, Notice, NoticeAction, OverlayAction, View};
 use hark_platform::{
     AppInfo, InsertOutcome, KeyEvent, KeyMsg, Pane, Permission, Permissions, SecureInput,
 };
+use hark_update::{CheckResult, Release};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
 use crate::menu::{self, Facts, MenuAction, ModelFact};
 use crate::ports::{
     AppBus, Clock, Download, History, Host, Input, Mark, Mic, MicError, Models, OverlaySink,
-    Record, Tray, WorkerPort,
+    Record, Tray, UpdateEvent, WorkerPort,
 };
 
 /// How long a cold start waits before sending the session to the worker.
@@ -47,6 +49,18 @@ const HINT_HOLD: Duration = Duration::from_secs(3);
 const QUIT_GRACE: Duration = Duration::from_secs(3);
 const KEEP_AUDIO_MAX_SAMPLES: usize = 16_000 * 600;
 const FOREVER_SECS: u64 = 31_536_000;
+const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The first automatic update check waits this long after startup.
+const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(60);
+const UPDATE_CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+const UPDATE_RETRY_BUSY: Duration = Duration::from_secs(30);
+const UPDATE_RECHECK_OFF: Duration = Duration::from_secs(60);
+/// How long the installer may run before the update counts as failed.
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const INSTALL_LOG_HINT: &str =
+    "The update didn't finish. Details are in ~/Library/Logs/Hark/update.log";
+const NO_IDENTITY: &str =
+    "Run the install command once to set up update signing (see INSTALL.md), then update here";
 
 /// The controller's collaborators.
 pub struct Deps {
@@ -178,6 +192,16 @@ pub struct Controller {
     next_poll: Instant,
     next_rss_log: Instant,
     was_listening: bool,
+    update: UpdateState,
+    update_before_check: UpdateState,
+    update_release: Option<Release>,
+    update_zip: Option<std::path::PathBuf>,
+    update_job: u64,
+    update_manual: bool,
+    update_checked_ms: Option<i64>,
+    next_update_check: Instant,
+    installing_since: Option<Instant>,
+    last_update_pub: Option<UpdateInfo>,
 }
 
 fn mb(bytes: u64) -> u64 {
@@ -230,6 +254,16 @@ impl Controller {
             next_poll: t0 + POLL_EVERY,
             next_rss_log: t0 + RSS_LOG_EVERY,
             was_listening: false,
+            update: UpdateState::Idle,
+            update_before_check: UpdateState::Idle,
+            update_release: None,
+            update_zip: None,
+            update_job: 0,
+            update_manual: false,
+            update_checked_ms: None,
+            next_update_check: t0 + FIRST_UPDATE_CHECK,
+            installing_since: None,
+            last_update_pub: None,
         };
         c.refresh_models();
         c.apply_machine_config();
@@ -304,11 +338,17 @@ impl Controller {
             Input::Worker { worker, event } => self.on_worker(worker, event),
             Input::Overlay(action) => self.on_overlay(action),
             Input::Menu(action) => self.on_menu(action),
-            Input::Reopen => self.open_page(crate::launch::settings_page(
-                self.cfg.behaviour.first_run_done,
-            )),
+            Input::Reopen => {
+                let page = if self.d.host.take_after_update_marker() {
+                    AppPage::About
+                } else {
+                    crate::launch::settings_page(self.cfg.behaviour.first_run_done)
+                };
+                self.open_page(page);
+            }
             Input::Config(result) => self.on_config(result),
             Input::Download(d) => self.on_download(d),
+            Input::Update(e) => self.on_update_event(e),
             Input::App { client, msg } => self.on_app(client, msg),
             Input::Quit => self.queue_quit(),
         }
@@ -362,6 +402,10 @@ impl Controller {
         if self.recording.as_ref().is_some_and(|r| now >= r.until) {
             self.finish_recording(RecordOutcome::TimedOut);
         }
+        if now >= self.next_update_check {
+            self.auto_check_update(now);
+        }
+        self.poll_installer(now);
         if self.state_kind() == StateKind::Idle && now >= self.next_rss_log {
             self.next_rss_log = now + RSS_LOG_EVERY;
             self.refresh_rss();
@@ -393,6 +437,10 @@ impl Controller {
         }
         if let Some(t) = self.quit_by {
             next = next.min(t);
+        }
+        next = next.min(self.next_update_check);
+        if let Some(t) = self.installing_since {
+            next = next.min(t + INSTALL_TIMEOUT);
         }
         if let Some(s) = &self.session {
             if !s.sent_start
@@ -1190,6 +1238,11 @@ impl Controller {
                     self.step(Event::Esc);
                 }
             }
+            MenuAction::CheckForUpdates => {
+                self.start_update_check(true);
+                self.open_page(AppPage::About);
+            }
+            MenuAction::OpenUpdate => self.open_page(AppPage::About),
             MenuAction::Quit => self.queue_quit(),
             MenuAction::DownloadModel => {
                 if !matches!(self.model, ModelFact::Downloading(_)) {
@@ -1249,12 +1302,20 @@ impl Controller {
                 self.refresh_permissions();
                 let status = self.status();
                 self.d.app.send_to(client, Message::Status(status));
+                let info = self.update_info();
+                self.d.app.send_to(client, Message::UpdateStatus(info));
             }
             Message::GetStatus => {
                 self.refresh_permissions();
                 let status = self.status();
                 self.d.app.send_to(client, Message::Status(status));
+                let info = self.update_info();
+                self.d.app.send_to(client, Message::UpdateStatus(info));
             }
+            Message::CheckForUpdates => self.start_update_check(true),
+            Message::DownloadUpdate => self.start_update_download(),
+            Message::CancelUpdate => self.cancel_update_download(),
+            Message::InstallUpdate => self.start_update_install(),
             Message::RequestPermission { kind } => {
                 match kind {
                     PermissionKind::Microphone => self.d.host.request_microphone(),
@@ -1380,6 +1441,204 @@ impl Controller {
         if self.last_status.as_ref() != Some(&status) {
             self.d.app.broadcast(Message::Status(status.clone()));
             self.last_status = Some(status);
+        }
+        let info = self.update_info();
+        if self.last_update_pub.as_ref() != Some(&info) {
+            self.d.app.broadcast(Message::UpdateStatus(info.clone()));
+            self.last_update_pub = Some(info);
+        }
+    }
+
+    fn update_info(&self) -> UpdateInfo {
+        UpdateInfo {
+            current: CURRENT_VERSION.to_owned(),
+            state: self.update.clone(),
+            last_checked_ms: self.update_checked_ms,
+        }
+    }
+
+    fn available_state(release: &Release) -> UpdateState {
+        UpdateState::Available {
+            version: release.version.to_string(),
+            notes: release.notes.clone(),
+            url: release.url.clone(),
+        }
+    }
+
+    fn update_busy(&self) -> bool {
+        matches!(
+            self.update,
+            UpdateState::Checking | UpdateState::Downloading { .. } | UpdateState::Installing
+        )
+    }
+
+    fn dictating(&self) -> bool {
+        self.session.is_some() || self.state_kind() != StateKind::Idle
+    }
+
+    /// Starts the daily check when it is due and nothing else is going on.
+    fn auto_check_update(&mut self, now: Instant) {
+        if !self.cfg.updates.auto_check {
+            self.next_update_check = now + UPDATE_RECHECK_OFF;
+        } else if self.dictating() {
+            self.next_update_check = now + UPDATE_RETRY_BUSY;
+        } else if self.update_busy()
+            || matches!(
+                self.update,
+                UpdateState::Available { .. } | UpdateState::Ready { .. }
+            )
+        {
+            self.next_update_check = now + UPDATE_CHECK_EVERY;
+        } else {
+            self.next_update_check = now + UPDATE_CHECK_EVERY;
+            self.start_update_check(false);
+        }
+    }
+
+    fn start_update_check(&mut self, manual: bool) {
+        if self.update_busy() || matches!(self.update, UpdateState::Ready { .. }) {
+            return;
+        }
+        self.update_job += 1;
+        self.update_manual = manual;
+        self.update_before_check = std::mem::replace(&mut self.update, UpdateState::Checking);
+        self.d
+            .host
+            .check_for_update(self.update_job, CURRENT_VERSION);
+    }
+
+    fn start_update_download(&mut self) {
+        let Some(release) = self.update_release.clone() else {
+            return;
+        };
+        if !matches!(self.update, UpdateState::Available { .. }) {
+            return;
+        }
+        self.update_job += 1;
+        self.update = UpdateState::Downloading { pct: 0 };
+        self.d.host.download_update(self.update_job, release);
+    }
+
+    fn cancel_update_download(&mut self) {
+        if !matches!(self.update, UpdateState::Downloading { .. }) {
+            return;
+        }
+        self.update_job += 1;
+        self.d.host.cancel_update_download();
+        self.update = match &self.update_release {
+            Some(r) => Self::available_state(r),
+            None => UpdateState::Idle,
+        };
+    }
+
+    fn start_update_install(&mut self) {
+        let UpdateState::Ready { .. } = self.update else {
+            return;
+        };
+        let Some(zip) = self.update_zip.clone() else {
+            return;
+        };
+        let fail = |c: &mut Self, reason: &str| {
+            c.update = UpdateState::Failed {
+                reason: reason.to_owned(),
+            };
+        };
+        if self.dictating() {
+            return fail(self, "Finish your dictation first, then update");
+        }
+        if !self.d.host.signing_identity_present() {
+            return fail(self, NO_IDENTITY);
+        }
+        match self.d.host.install_update(&zip) {
+            Ok(()) => {
+                self.update = UpdateState::Installing;
+                self.installing_since = Some(self.now());
+            }
+            Err(e) => {
+                tracing::warn!("cannot start the installer: {e}");
+                fail(self, &format!("Couldn't start the installer: {e}"));
+            }
+        }
+    }
+
+    fn poll_installer(&mut self, now: Instant) {
+        let Some(since) = self.installing_since else {
+            return;
+        };
+        let exited = self.d.host.install_exited().is_some();
+        if exited || now >= since + INSTALL_TIMEOUT {
+            self.installing_since = None;
+            self.update = UpdateState::Failed {
+                reason: INSTALL_LOG_HINT.into(),
+            };
+        }
+    }
+
+    fn on_update_event(&mut self, event: UpdateEvent) {
+        match event {
+            UpdateEvent::Checked { job, at_ms, result } => {
+                if job != self.update_job || self.update != UpdateState::Checking {
+                    return;
+                }
+                match result {
+                    Ok(found) => {
+                        self.update_checked_ms = Some(at_ms);
+                        match found {
+                            CheckResult::UpToDate => {
+                                self.update_release = None;
+                                self.update = UpdateState::UpToDate {
+                                    checked_at_ms: at_ms,
+                                };
+                            }
+                            CheckResult::Available(release) => {
+                                self.update = Self::available_state(&release);
+                                self.update_release = Some(*release);
+                            }
+                        }
+                    }
+                    Err(e) if self.update_manual => {
+                        self.update = UpdateState::Failed { reason: e };
+                    }
+                    Err(e) => {
+                        tracing::info!("update check failed: {e}");
+                        self.update = self.update_before_check.clone();
+                    }
+                }
+            }
+            UpdateEvent::Progress { job, pct } => {
+                if job == self.update_job && matches!(self.update, UpdateState::Downloading { .. })
+                {
+                    self.update = UpdateState::Downloading { pct };
+                }
+            }
+            UpdateEvent::Downloaded { job, result } => {
+                if job != self.update_job || !matches!(self.update, UpdateState::Downloading { .. })
+                {
+                    return;
+                }
+                match result {
+                    Ok(zip) => {
+                        let version = self
+                            .update_release
+                            .as_ref()
+                            .map_or_else(String::new, |r| r.version.to_string());
+                        self.update_zip = Some(zip);
+                        self.update = UpdateState::Ready { version };
+                    }
+                    Err(reason) => self.update = UpdateState::Failed { reason },
+                }
+            }
+        }
+    }
+
+    fn update_menu_version(&self) -> Option<String> {
+        match self.update {
+            UpdateState::Available { .. }
+            | UpdateState::Downloading { .. }
+            | UpdateState::Ready { .. } => {
+                self.update_release.as_ref().map(|r| r.version.to_string())
+            }
+            _ => None,
         }
     }
 
@@ -1585,6 +1844,8 @@ impl Controller {
             config_error: self.config_error,
             shortcut: self.key_label(),
             secure_input: self.secure.clone(),
+            update_version: self.update_menu_version(),
+            update_checking: self.update == UpdateState::Checking,
         }
     }
 
