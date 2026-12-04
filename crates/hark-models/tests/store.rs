@@ -158,6 +158,51 @@ fn downloads_extracts_and_reports_ready() {
 }
 
 #[test]
+fn a_running_download_is_visible_and_exclusive() {
+    let blob = b"payload".to_vec();
+    let srv = serve(blob.clone(), 0);
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModelStore::with_manifest(dir.path(), manifest(&srv.base, &blob, false));
+    assert!(!store.is_downloading("t"));
+
+    let mut during = None;
+    let mut second = None;
+    store
+        .download(
+            "t",
+            |_| {
+                during = Some(store.is_downloading("t"));
+                second = Some(store.download("t", |_| {}, &CancelToken::new()));
+            },
+            &CancelToken::new(),
+        )
+        .unwrap();
+    assert_eq!(during, Some(true));
+    assert!(matches!(second, Some(Err(Error::Busy(_)))));
+    assert!(!store.is_downloading("t"), "the lock goes away when done");
+}
+
+#[test]
+fn a_stale_lock_does_not_block_a_download() {
+    let blob = b"payload".to_vec();
+    let srv = serve(blob.clone(), 0);
+    let dir = tempfile::tempdir().unwrap();
+    let store = ModelStore::with_manifest(dir.path(), manifest(&srv.base, &blob, false));
+    std::fs::create_dir_all(dir.path().join(".partial")).unwrap();
+    let lock = dir.path().join(".partial/t.lock");
+    std::fs::write(&lock, "1").unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(&lock)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    assert!(!store.is_downloading("t"));
+    store.download("t", |_| {}, &CancelToken::new()).unwrap();
+}
+
+#[test]
 fn plain_file_path_points_at_the_file() {
     let blob = vec![7u8; 5000];
     let srv = serve(blob.clone(), 0);

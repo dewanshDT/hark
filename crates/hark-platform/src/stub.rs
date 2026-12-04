@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 
-use crate::{AppInfo, Error, KeyMsg, Permission, Permissions, Result, Shortcut};
+use crate::{AppInfo, Error, KeyMsg, Permission, Permissions, Result, SecureInput, Shortcut};
 
 pub(crate) struct HotkeyInner;
 
@@ -71,3 +71,7 @@ pub(crate) fn set_login_item(_: bool) -> Result<()> {
 pub(crate) fn play_sound(_: &str) {}
 
 pub(crate) fn activate_app(_: i32) {}
+
+pub(crate) fn secure_input() -> Option<SecureInput> {
+    None
+}

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use directories::ProjectDirs;
 
@@ -13,6 +13,53 @@ use crate::{Error, Result};
 
 const COMPLETE: &str = ".complete";
 const PARTIAL_DIR: &str = ".partial";
+const BEAT: Duration = Duration::from_secs(2);
+const STALE_AFTER: Duration = Duration::from_secs(10);
+
+/// Marks a download as running so other processes see it. A thread keeps the file's modified
+/// time fresh; a crashed downloader leaves a lock that goes stale on its own.
+struct DownloadLock {
+    path: PathBuf,
+    alive: Arc<AtomicBool>,
+}
+
+impl DownloadLock {
+    fn acquire(path: PathBuf, id: &str) -> Result<Self> {
+        if lock_is_fresh(&path) {
+            return Err(Error::Busy(id.to_owned()));
+        }
+        fs::write(&path, std::process::id().to_string())?;
+        let alive = Arc::new(AtomicBool::new(true));
+        let (flag, file) = (Arc::clone(&alive), path.clone());
+        std::thread::spawn(move || {
+            while flag.load(Ordering::SeqCst) {
+                std::thread::sleep(BEAT);
+                if !flag.load(Ordering::SeqCst) {
+                    return;
+                }
+                if let Ok(f) = fs::OpenOptions::new().write(true).open(&file) {
+                    let _ = f.set_modified(SystemTime::now());
+                }
+            }
+        });
+        Ok(Self { path, alive })
+    }
+}
+
+impl Drop for DownloadLock {
+    fn drop(&mut self) {
+        self.alive.store(false, Ordering::SeqCst);
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn lock_is_fresh(path: &Path) -> bool {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| SystemTime::now().duration_since(t).ok())
+        .is_some_and(|age| age < STALE_AFTER)
+}
 
 /// Installation state of a model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +184,11 @@ impl ModelStore {
         })
     }
 
+    /// Whether a download of `id` is running right now, in any process. Offline.
+    pub fn is_downloading(&self, id: &str) -> bool {
+        lock_is_fresh(&self.lock_path(id))
+    }
+
     /// Location of an installed model. Offline: never downloads.
     ///
     /// For a model made of a single plain file (VAD, GGUF) this is that file; otherwise it is
@@ -164,6 +216,7 @@ impl ModelStore {
         }
         let partial = self.root.join(PARTIAL_DIR);
         fs::create_dir_all(&partial)?;
+        let _lock = DownloadLock::acquire(self.lock_path(id), id)?;
 
         let total = model.total_size();
         let agent = agent(self.read_timeout);
@@ -212,6 +265,10 @@ impl ModelStore {
 
     fn model_dir(&self, id: &str) -> PathBuf {
         self.root.join(id)
+    }
+
+    fn lock_path(&self, id: &str) -> PathBuf {
+        self.root.join(PARTIAL_DIR).join(format!("{id}.lock"))
     }
 
     fn part_path(&self, sha256: &str) -> PathBuf {

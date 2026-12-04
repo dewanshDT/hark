@@ -224,6 +224,55 @@ impl Shortcut {
     }
 }
 
+impl Modifier {
+    fn symbol(self) -> &'static str {
+        match self {
+            Modifier::Ctrl => "\u{2303}",
+            Modifier::Option => "\u{2325}",
+            Modifier::Cmd => "\u{2318}",
+            Modifier::Shift => "\u{21e7}",
+        }
+    }
+}
+
+fn key_label(code: u16) -> String {
+    match key_name(code) {
+        Some("return") => "\u{21b5}".into(),
+        Some("tab") => "\u{21e5}".into(),
+        Some("left") => "\u{2190}".into(),
+        Some("right") => "\u{2192}".into(),
+        Some("up") => "\u{2191}".into(),
+        Some("down") => "\u{2193}".into(),
+        Some("space") => "Space".into(),
+        Some(n) => n.to_uppercase(),
+        None => "?".into(),
+    }
+}
+
+impl Shortcut {
+    /// The shortcut as keycaps read in sentences: `fn`, `right ⌥`, `F13`, `⌃ ⌥ Space`.
+    pub fn label(&self) -> String {
+        match self {
+            Shortcut::Fn => "fn".into(),
+            Shortcut::Modifier(m) => format!(
+                "right {}",
+                match m {
+                    RightModifier::Option => Modifier::Option,
+                    RightModifier::Cmd => Modifier::Cmd,
+                    RightModifier::Ctrl => Modifier::Ctrl,
+                }
+                .symbol()
+            ),
+            Shortcut::Key(c) => key_label(*c),
+            Shortcut::Chord(mods, c) => {
+                let mut parts: Vec<String> = mods.iter().map(|m| m.symbol().to_owned()).collect();
+                parts.push(key_label(*c));
+                parts.join(" ")
+            }
+        }
+    }
+}
+
 impl fmt::Display for Shortcut {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -285,6 +334,16 @@ mod tests {
             Shortcut::parse("banana"),
             Err(ShortcutError::Unknown(_))
         ));
+    }
+
+    #[test]
+    fn labels_match_the_keycaps() {
+        let label = |s: &str| Shortcut::parse(s).unwrap().label();
+        assert_eq!(label("fn"), "fn");
+        assert_eq!(label("right_option"), "right \u{2325}");
+        assert_eq!(label("f13"), "F13");
+        assert_eq!(label("option+ctrl+space"), "\u{2303} \u{2325} Space");
+        assert_eq!(label("cmd+shift+d"), "\u{2318} \u{21e7} D");
     }
 
     #[test]

@@ -9,6 +9,9 @@ pub enum Error {
     /// The model has not been downloaded; `path` never fetches it.
     #[error("model `{0}` is not installed")]
     NotInstalled(String),
+    /// Another download of this model is running, in this process or another.
+    #[error("model `{0}` is already downloading")]
+    Busy(String),
     /// The download was cancelled; partial data is kept for resume.
     #[error("download cancelled")]
     Cancelled,

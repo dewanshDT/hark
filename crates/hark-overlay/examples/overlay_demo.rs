@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use hark_config::{CaptionAlign, CaptionCorner, CaptionPosition, Captions};
-use hark_overlay::{Caption, Notice, Overlay, OverlayAction, OverlayHandle, View};
+use hark_overlay::{Caption, Notice, NoticeAction, Overlay, OverlayAction, OverlayHandle, View};
 
 const SPOKEN: &str = "um so I think we should move the Storm release to Friday so the Mac pass has time to finish and can you ping Dewansh about it before the standup tomorrow morning";
 const RAW: &str = "um so I think we should uh move the Storm release to Friday so the Mac pass has time to finish and can you ping Dewansh about it";
@@ -80,11 +80,13 @@ fn script(overlay: OverlayHandle) {
             app: "Notes".into(),
             raw: RAW.into(),
             cleaned: CLEANED.into(),
+            note: None,
         });
         pause(6.5);
         overlay.set_view(View::Review {
             raw: RAW.into(),
             cleaned: CLEANED.into(),
+            copied: false,
         });
         pause(8.0);
         overlay.set_view(View::NothingHeard);
@@ -94,7 +96,11 @@ fn script(overlay: OverlayHandle) {
             Notice::CannotType {
                 app: "Notes".into(),
             },
-            Notice::CleanupTooSlow,
+            Notice::Problem {
+                title: "The speech model didn't load".into(),
+                body: "Hark couldn't open the model files.".into(),
+                actions: vec![NoticeAction::OpenHarkSettings, NoticeAction::ShowLog],
+            },
         ] {
             overlay.set_view(View::Notice(notice));
             pause(5.0);
