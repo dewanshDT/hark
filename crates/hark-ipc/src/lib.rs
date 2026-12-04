@@ -31,4 +31,7 @@ pub use frame::{
     Frame, KIND_AUDIO, KIND_CONTROL, MAX_FRAME_LEN, Peer, expect_hello, handshake, read_frame,
     send_hello, write_audio, write_frame, write_message,
 };
-pub use message::{AppEvent, CleanupSpec, Message, PROTOCOL_VERSION, Role, WorkerErrorKind};
+pub use message::{
+    AppEvent, AppPage, CleanupSpec, MemoryInfo, Message, PROTOCOL_VERSION, PermissionKind,
+    PermissionState, PermissionsInfo, Role, SettingsPane, Status, TestAction, WorkerErrorKind,
+};

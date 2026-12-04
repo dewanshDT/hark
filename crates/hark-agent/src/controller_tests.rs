@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use hark_config::Captions;
 use hark_core::Segment;
+use hark_ipc::{AppEvent, AppPage, Message};
 use hark_overlay::OverlayAction;
 use hark_platform::{KeyEvent, Permissions};
 
@@ -19,6 +20,7 @@ struct Knobs {
     cleanup: bool,
     insert: Option<Result<InsertOutcome, String>>,
     worker_id: u64,
+    app_connected: bool,
 }
 
 #[derive(Default)]
@@ -34,6 +36,7 @@ struct Log {
     captions: Vec<Captions>,
     params: Vec<SessionParams>,
     downloads: usize,
+    sent: Vec<(Option<u64>, Message)>,
 }
 
 #[derive(Clone)]
@@ -144,6 +147,10 @@ impl Host for FakeHost {
     fn set_capture_esc(&mut self, on: bool) {
         self.0.log.borrow_mut().esc.push(on);
     }
+    fn activate(&mut self, pid: i32) -> bool {
+        self.0.call(format!("activate({pid})"));
+        true
+    }
     fn ensure_hotkey(&mut self) -> bool {
         true
     }
@@ -155,6 +162,23 @@ impl Host for FakeHost {
     }
     fn rss_bytes(&self, pid: Option<u32>) -> Option<u64> {
         Some(if pid.is_some() { 480 } else { 14 } * 1024 * 1024)
+    }
+}
+
+struct FakeBus(Env);
+impl AppBus for FakeBus {
+    fn subscribe(&mut self, client: u64) {
+        self.0.call(format!("bus.subscribe({client})"));
+    }
+    fn send_to(&mut self, client: u64, msg: Message) {
+        self.0.log.borrow_mut().sent.push((Some(client), msg));
+    }
+    fn broadcast(&mut self, msg: Message) {
+        self.0.log.borrow_mut().sent.push((None, msg));
+    }
+    fn navigate(&mut self, page: AppPage) -> bool {
+        self.0.call(format!("bus.navigate({})", page.as_arg()));
+        self.0.knobs.borrow().app_connected
     }
 }
 
@@ -266,6 +290,7 @@ fn setup(toml: &str) -> (Controller, Env) {
             tray: Box::new(FakeTray(env.clone())),
             history: Box::new(FakeHistory(env.clone())),
             models: Box::new(FakeModels(env.clone())),
+            app: Box::new(FakeBus(env.clone())),
         },
         cfg,
     );
@@ -903,4 +928,174 @@ fn history_can_be_turned_off() {
     dictate(&mut c, &env, 1);
     assert_eq!(env.count("insert"), 1);
     assert!(env.log.borrow().records.is_empty());
+}
+
+fn app(c: &mut Controller, client: u64, msg: Message) {
+    c.handle(Input::App { client, msg });
+}
+
+fn sent(env: &Env) -> Vec<(Option<u64>, Message)> {
+    env.log.borrow().sent.clone()
+}
+
+fn statuses(env: &Env) -> Vec<hark_ipc::Status> {
+    sent(env)
+        .into_iter()
+        .filter_map(|(_, m)| match m {
+            Message::Status(s) => Some(s),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn subscribe_replies_with_status_to_that_client_only() {
+    let (mut c, env) = setup("");
+    app(&mut c, 7, Message::Subscribe);
+    assert_eq!(env.count("bus.subscribe(7)"), 1);
+    let (to, msg) = sent(&env).into_iter().find(|(to, _)| to.is_some()).unwrap();
+    assert_eq!(to, Some(7));
+    let Message::Status(s) = msg else {
+        panic!("not status")
+    };
+    assert!(s.model_ready && !s.paused && s.hotkey_ok);
+    assert_eq!(s.memory.agent_mb, Some(14));
+    assert_eq!(s.permissions.microphone, hark_ipc::PermissionState::Granted);
+}
+
+#[test]
+fn status_is_pushed_when_a_field_changes_and_not_otherwise() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::TogglePause));
+    assert!(statuses(&env).last().unwrap().paused);
+    let n = statuses(&env).len();
+    c.tick();
+    assert_eq!(statuses(&env).len(), n);
+    env.knobs.borrow_mut().speech = false;
+    env.advance(2100);
+    c.tick();
+    assert!(!statuses(&env).last().unwrap().model_ready);
+}
+
+#[test]
+fn caption_state_and_inserted_events_are_published() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    let events: Vec<AppEvent> = sent(&env)
+        .into_iter()
+        .filter_map(|(_, m)| match m {
+            Message::Event(e) => Some(e),
+            _ => None,
+        })
+        .collect();
+    assert!(events.contains(&AppEvent::Caption {
+        text: "hello world".into(),
+        stable_words: 1
+    }));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        AppEvent::StateChanged {
+            state: StateKind::Listening
+        }
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        AppEvent::Inserted { app: Some(a), .. } if a == "Notes"
+    )));
+}
+
+#[test]
+fn permission_requests_and_panes_reach_the_host() {
+    let (mut c, env) = setup("");
+    app(
+        &mut c,
+        1,
+        Message::RequestPermission {
+            kind: hark_ipc::PermissionKind::Microphone,
+        },
+    );
+    assert_eq!(env.count("request_microphone"), 1);
+    app(
+        &mut c,
+        1,
+        Message::OpenSystemSettings {
+            pane: hark_ipc::SettingsPane::Keyboard,
+        },
+    );
+    assert_eq!(env.log.borrow().panes, vec![Pane::Keyboard]);
+}
+
+#[test]
+fn test_dictation_runs_a_session_for_the_frontmost_app() {
+    let (mut c, env) = setup("");
+    app(
+        &mut c,
+        1,
+        Message::TestDictation {
+            action: hark_ipc::TestAction::Start,
+        },
+    );
+    assert_eq!(c.state_kind(), StateKind::Listening);
+    app(
+        &mut c,
+        1,
+        Message::TestDictation {
+            action: hark_ipc::TestAction::Stop,
+        },
+    );
+    assert_eq!(c.state_kind(), StateKind::Finishing);
+    assert_eq!(env.count("mic.start"), 1);
+}
+
+#[test]
+fn insert_text_goes_to_the_last_non_hark_app() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::OpenSettingsApp));
+    app(
+        &mut c,
+        1,
+        Message::InsertText {
+            text: "again".into(),
+        },
+    );
+    assert_eq!(env.count("activate(77)"), 1);
+    assert_eq!(env.count("insert(\"again\", Some(77))"), 1);
+    assert!(sent(&env).iter().any(|(_, m)| matches!(
+        m,
+        Message::Event(AppEvent::Inserted { text, .. }) if text == "again"
+    )));
+}
+
+#[test]
+fn insert_text_without_a_target_copies_and_reports() {
+    let (mut c, env) = setup("");
+    app(&mut c, 1, Message::InsertText { text: "x".into() });
+    assert_eq!(env.count("copy(\"x\")"), 1);
+    assert!(
+        sent(&env)
+            .iter()
+            .any(|(_, m)| matches!(m, Message::Event(AppEvent::Error { .. })))
+    );
+}
+
+#[test]
+fn menu_pages_navigate_a_running_app_instead_of_relaunching() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::OpenHistory));
+    assert_eq!(env.count("settings_app(Some(\"history\"))"), 1);
+    env.knobs.borrow_mut().app_connected = true;
+    c.handle(Input::Menu(MenuAction::OpenHistory));
+    assert_eq!(env.count("bus.navigate(history)"), 2);
+    assert_eq!(env.count("settings_app(Some(\"history\"))"), 1);
+    assert_eq!(env.count("settings_app(None)"), 1);
+}
+
+#[test]
+fn first_run_opens_welcome_until_done() {
+    let (mut c, env) = setup("");
+    c.open_first_run();
+    assert_eq!(env.count("settings_app(Some(\"welcome\"))"), 1);
+    let (mut c, env) = setup("[behaviour]\nfirst_run_done = true\n");
+    c.open_first_run();
+    assert_eq!(env.count("settings_app"), 0);
 }

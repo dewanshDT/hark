@@ -7,6 +7,7 @@ use anyhow::{Context, Result};
 use hark_config::Config;
 use hark_overlay::Overlay;
 
+use crate::app_server::{NullBus, SocketBus};
 use crate::config_watch;
 use crate::controller::{Controller, Deps};
 use crate::history_sink::StoreHistory;
@@ -14,7 +15,7 @@ use crate::host::RealHost;
 use crate::mic_port::RealMic;
 use crate::model_files::ModelFiles;
 use crate::overlay_sink::RealOverlay;
-use crate::ports::{Clock, Input};
+use crate::ports::{AppBus, Clock, Input};
 use crate::worker_port::RealWorker;
 
 struct SystemClock;
@@ -97,7 +98,14 @@ pub fn run() -> Result<()> {
                 }
             })?;
     }
-    config_watch::spawn(path, tx.clone());
+    config_watch::spawn(path.clone(), tx.clone());
+    let app_bus: Box<dyn AppBus + Send> = match SocketBus::start(path, tx.clone()) {
+        Ok(bus) => Box::new(bus),
+        Err(e) => {
+            tracing::warn!("Hark Settings cannot connect: {e}");
+            Box::new(NullBus)
+        }
+    };
     let quit = handle.clone();
     let worker_tx = tx.clone();
     let tray_tx = tx.clone();
@@ -113,8 +121,10 @@ pub fn run() -> Result<()> {
                 tray: tray(&tray_tx),
                 history: Box::new(StoreHistory::open(&cfg)),
                 models: Box::new(ModelFiles::new(worker_tx)),
+                app: app_bus,
             };
             let mut controller = Controller::new(deps, cfg);
+            controller.open_first_run();
             if let Some(e) = config_error {
                 controller.handle(Input::Config(Err(e)));
             }

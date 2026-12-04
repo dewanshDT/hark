@@ -67,6 +67,11 @@ pub fn listen_at(path: &Path) -> io::Result<Listener> {
         .create_sync()
 }
 
+/// Blocks until a client connects.
+pub fn accept(listener: &Listener) -> io::Result<Stream> {
+    listener.accept()
+}
+
 /// Connects to an explicit socket path.
 pub fn connect_at(path: &Path) -> io::Result<Stream> {
     Stream::connect(path_name(path)?)

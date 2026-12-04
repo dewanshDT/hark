@@ -55,3 +55,13 @@ pub(crate) fn open_url(url: &str) -> Result<()> {
         }
     }
 }
+
+pub(crate) fn activate_app(pid: i32) {
+    unsafe {
+        let app: Option<Retained<AnyObject>> =
+            msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
+        if let Some(app) = app {
+            let _: Bool = msg_send![&*app, activateWithOptions: 2usize];
+        }
+    }
+}

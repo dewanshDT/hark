@@ -13,15 +13,18 @@ use std::time::{Duration, Instant};
 use hark_config::{Config, MemoryLoad};
 use hark_core::Segment;
 use hark_core::session::{Effect, ErrorKind, Event, Machine, SessionConfig, State, StateKind};
-use hark_ipc::{CleanupSpec, WorkerErrorKind};
+use hark_ipc::{
+    AppEvent, AppPage, CleanupSpec, MemoryInfo, Message, PermissionKind, PermissionState,
+    PermissionsInfo, SettingsPane, Status, TestAction, WorkerErrorKind,
+};
 use hark_overlay::{Caption, Notice, OverlayAction, View};
 use hark_platform::{AppInfo, InsertOutcome, KeyEvent, KeyMsg, Pane, Permission, Permissions};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
 use crate::menu::{self, Facts, MenuAction, ModelFact};
 use crate::ports::{
-    Clock, Download, History, Host, Input, Mark, Mic, MicError, Models, OverlaySink, Record, Tray,
-    WorkerPort,
+    AppBus, Clock, Download, History, Host, Input, Mark, Mic, MicError, Models, OverlaySink,
+    Record, Tray, WorkerPort,
 };
 
 /// How long a cold start waits before sending the session to the worker.
@@ -29,6 +32,8 @@ const CHORD_HOLD: Duration = Duration::from_millis(200);
 /// How long to wait for the worker to finish after the key is released.
 const FINISH_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL_EVERY: Duration = Duration::from_secs(2);
+const FRONT_EVERY: Duration = Duration::from_secs(1);
+const HARK_BUNDLE_PREFIX: &str = "dev.dewansh.hark";
 const RSS_LOG_EVERY: Duration = Duration::from_secs(60);
 const HINT: Duration = Duration::from_secs(2);
 const KEEP_AUDIO_MAX_SAMPLES: usize = 16_000 * 600;
@@ -52,6 +57,8 @@ pub struct Deps {
     pub history: Box<dyn History>,
     /// Model files.
     pub models: Box<dyn Models>,
+    /// Hark Settings connections.
+    pub app: Box<dyn AppBus>,
 }
 
 struct Session {
@@ -145,6 +152,11 @@ pub struct Controller {
     settings_available: bool,
     quit_requested: bool,
     queue: VecDeque<Event>,
+    last_app: Option<AppInfo>,
+    talking_mb: Option<u64>,
+    last_status: Option<Status>,
+    last_state_pub: Option<StateKind>,
+    next_front: Instant,
     next_poll: Instant,
     next_rss_log: Instant,
 }
@@ -183,6 +195,11 @@ impl Controller {
             settings_available: false,
             quit_requested: false,
             queue: VecDeque::new(),
+            last_app: None,
+            talking_mb: None,
+            last_status: None,
+            last_state_pub: None,
+            next_front: t0 + FRONT_EVERY,
             next_poll: t0 + POLL_EVERY,
             next_rss_log: t0 + RSS_LOG_EVERY,
         };
@@ -256,6 +273,7 @@ impl Controller {
             Input::Menu(action) => self.on_menu(action),
             Input::Config(result) => self.on_config(result),
             Input::Download(d) => self.on_download(d),
+            Input::App { client, msg } => self.on_app(client, msg),
             Input::Quit => self.queue_quit(),
         }
         self.settle();
@@ -284,6 +302,10 @@ impl Controller {
         if stuck {
             self.fail(ErrorKind::Transcription, None);
         }
+        if now >= self.next_front {
+            self.next_front = now + FRONT_EVERY;
+            self.track_frontmost();
+        }
         if now >= self.next_poll {
             self.next_poll = now + POLL_EVERY;
             self.poll();
@@ -301,7 +323,7 @@ impl Controller {
     /// How long until the next [`Controller::tick`] is needed.
     pub fn wait(&self) -> Duration {
         let now = self.now();
-        let mut next = self.next_poll;
+        let mut next = self.next_poll.min(self.next_front);
         if let Some(d) = self.machine.next_deadline() {
             next = next.min(self.t0 + d);
         }
@@ -357,6 +379,9 @@ impl Controller {
             None
         };
         self.worker_mb = pid.and_then(|p| self.d.host.rss_bytes(Some(p))).map(mb);
+        if self.worker_mb.is_some() {
+            self.talking_mb = self.worker_mb;
+        }
     }
 
     fn step(&mut self, event: Event) {
@@ -371,9 +396,14 @@ impl Controller {
         }
         self.render();
         self.publish_menu();
+        self.publish_app();
     }
 
     fn fail(&mut self, kind: ErrorKind, notice: Option<Notice>) {
+        self.d.app.broadcast(Message::Event(AppEvent::Error {
+            kind,
+            message: kind.to_string(),
+        }));
         self.sticky = Some(notice.unwrap_or_else(|| default_notice(kind)));
         self.queue.push_back(Event::Failed(kind));
     }
@@ -676,6 +706,10 @@ impl Controller {
                     return;
                 }
                 let now = self.now();
+                self.d.app.broadcast(Message::Event(AppEvent::Caption {
+                    text: text.clone(),
+                    stable_words,
+                }));
                 if let Some(s) = self.session.as_mut() {
                     s.caption = Caption { text, stable_words };
                     if !s.first_partial_logged {
@@ -798,6 +832,14 @@ impl Controller {
                     let ms = self.now().saturating_duration_since(t).as_millis();
                     tracing::info!(target: "budget", "metric=insert ms={ms}");
                 }
+                self.d.app.broadcast(Message::Event(AppEvent::Inserted {
+                    text: text.to_owned(),
+                    app: self
+                        .session
+                        .as_ref()
+                        .and_then(|s| s.app.as_ref())
+                        .map(|a| a.name.clone()),
+                }));
                 self.record(true);
             }
             Ok(InsertOutcome::Copied) => {
@@ -899,8 +941,8 @@ impl Controller {
 
     fn on_menu(&mut self, action: MenuAction) {
         match action {
-            MenuAction::OpenSettingsApp => self.d.host.open_settings_app(None),
-            MenuAction::OpenHistory => self.d.host.open_settings_app(Some("history")),
+            MenuAction::OpenSettingsApp => self.open_page(AppPage::Settings),
+            MenuAction::OpenHistory => self.open_page(AppPage::History),
             MenuAction::TogglePause => {
                 self.paused = !self.paused;
                 if self.paused && self.state_kind() == StateKind::Listening {
@@ -929,6 +971,160 @@ impl Controller {
                 self.d.host.request_accessibility();
                 self.d.host.open_pane(Pane::Accessibility);
             }
+        }
+    }
+
+    /// Opens the welcome flow when the user has not finished it yet.
+    pub fn open_first_run(&mut self) {
+        if !self.cfg.behaviour.first_run_done && self.settings_available {
+            self.open_page(AppPage::Welcome);
+        }
+    }
+
+    fn open_page(&mut self, page: AppPage) {
+        self.track_frontmost();
+        let running = self.d.app.navigate(page);
+        self.d
+            .host
+            .open_settings_app((!running).then(|| page.as_arg()));
+    }
+
+    fn track_frontmost(&mut self) {
+        if let Some(app) = self.d.host.frontmost_app()
+            && !app
+                .bundle_id
+                .as_deref()
+                .is_some_and(|b| b.starts_with(HARK_BUNDLE_PREFIX))
+        {
+            self.last_app = Some(app);
+        }
+    }
+
+    fn on_app(&mut self, client: u64, msg: Message) {
+        match msg {
+            Message::Subscribe => {
+                self.d.app.subscribe(client);
+                let status = self.status();
+                self.d.app.send_to(client, Message::Status(status));
+            }
+            Message::GetStatus => {
+                let status = self.status();
+                self.d.app.send_to(client, Message::Status(status));
+            }
+            Message::RequestPermission { kind } => {
+                match kind {
+                    PermissionKind::Microphone => self.d.host.request_microphone(),
+                    PermissionKind::InputMonitoring => self.d.host.request_input_monitoring(),
+                    PermissionKind::Accessibility => self.d.host.request_accessibility(),
+                }
+                self.perms = self.d.host.permissions();
+                self.hotkey_ok = self.d.host.ensure_hotkey();
+            }
+            Message::OpenSystemSettings { pane } => self.d.host.open_pane(match pane {
+                SettingsPane::Microphone => Pane::Microphone,
+                SettingsPane::InputMonitoring => Pane::InputMonitoring,
+                SettingsPane::Accessibility => Pane::Accessibility,
+                SettingsPane::Keyboard => Pane::Keyboard,
+            }),
+            Message::TestDictation { action } => self.on_test_dictation(action),
+            Message::InsertText { text } => self.insert_for_app(&text),
+            other => tracing::debug!(?other, "ignored app message"),
+        }
+    }
+
+    fn on_test_dictation(&mut self, action: TestAction) {
+        let listening = self.state_kind() == StateKind::Listening;
+        match action {
+            TestAction::Start if !listening => self.fn_down(self.now()),
+            TestAction::Stop if listening => {
+                let toggle = self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle;
+                self.step(if toggle { Event::KeyDown } else { Event::KeyUp });
+            }
+            _ => {}
+        }
+    }
+
+    fn insert_for_app(&mut self, text: &str) {
+        if !matches!(
+            self.state_kind(),
+            StateKind::Idle | StateKind::Inserted | StateKind::NothingHeard | StateKind::Cancelled
+        ) {
+            return;
+        }
+        let error = |c: &mut Self, message: &str| {
+            c.d.app.broadcast(Message::Event(AppEvent::Error {
+                kind: ErrorKind::Insert,
+                message: message.into(),
+            }));
+        };
+        let Some(app) = self.last_app.clone() else {
+            let _ = self.d.host.copy(text);
+            error(self, "No app to insert into. The text is on the clipboard.");
+            return;
+        };
+        if !self.d.host.activate(app.pid) {
+            let _ = self.d.host.copy(text);
+            error(self, "Couldn't switch back. The text is on the clipboard.");
+            return;
+        }
+        match self.d.host.insert(text, Some(app.pid)) {
+            Ok(InsertOutcome::Pasted | InsertOutcome::Typed) => {
+                self.d.app.broadcast(Message::Event(AppEvent::Inserted {
+                    text: text.to_owned(),
+                    app: Some(app.name),
+                }));
+            }
+            Ok(InsertOutcome::Copied) => {
+                error(self, "Couldn't type that. The text is on the clipboard.");
+            }
+            Err(e) => {
+                tracing::warn!("insert for app failed: {e}");
+                let _ = self.d.host.copy(text);
+                error(self, "Couldn't type that. The text is on the clipboard.");
+            }
+        }
+    }
+
+    fn status(&self) -> Status {
+        let p = |p: Permission| match p {
+            Permission::Granted => PermissionState::Granted,
+            Permission::Denied => PermissionState::Denied,
+            Permission::NotDetermined => PermissionState::NotDetermined,
+        };
+        Status {
+            state: self.state_kind(),
+            permissions: PermissionsInfo {
+                microphone: p(self.perms.microphone),
+                input_monitoring: p(self.perms.input_monitoring),
+                accessibility: p(self.perms.accessibility),
+            },
+            memory: MemoryInfo {
+                agent_mb: self.agent_mb,
+                worker_mb: self.worker_mb,
+                while_talking_mb: self.talking_mb,
+            },
+            model_ready: self.model == ModelFact::Ready,
+            model_download: match self.model {
+                ModelFact::Downloading(pct) => Some(pct),
+                _ => None,
+            },
+            paused: self.paused,
+            hotkey_ok: self.hotkey_ok,
+        }
+    }
+
+    fn publish_app(&mut self) {
+        let kind = self.state_kind();
+        if self.last_state_pub != Some(kind) {
+            self.last_state_pub = Some(kind);
+            self.d
+                .app
+                .broadcast(Message::Event(AppEvent::StateChanged { state: kind }));
+        }
+        let status = self.status();
+        if self.last_status.as_ref() != Some(&status) {
+            self.d.app.broadcast(Message::Status(status.clone()));
+            self.last_status = Some(status);
         }
     }
 

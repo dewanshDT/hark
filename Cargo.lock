@@ -2180,6 +2180,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "directories",
+ "hark-app-client",
  "hark-audio",
  "hark-config",
  "hark-core",
@@ -2194,6 +2195,17 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tray-icon",
+]
+
+[[package]]
+name = "hark-app-client"
+version = "0.2.0"
+dependencies = [
+ "hark-core",
+ "hark-ipc",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

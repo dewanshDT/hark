@@ -30,6 +30,8 @@ pub enum Pane {
     InputMonitoring,
     /// Accessibility.
     Accessibility,
+    /// Keyboard (where macOS's fn key action lives).
+    Keyboard,
 }
 
 impl Pane {
@@ -44,6 +46,7 @@ impl Pane {
             Pane::Accessibility => {
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
             }
+            Pane::Keyboard => "x-apple.systempreferences:com.apple.Keyboard-Settings.extension",
         }
     }
 }
