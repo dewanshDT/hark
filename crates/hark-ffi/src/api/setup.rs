@@ -1,0 +1,32 @@
+use std::path::PathBuf;
+
+use crate::paths::{self, Overrides};
+
+/// Where to find things. Every field left empty falls back to the platform default
+/// (`HARK_CONFIG`, `[storage] dir` and `HARK_MODELS_DIR` are honoured as usual).
+pub struct FfiPaths {
+    /// The `config.toml` to read and edit.
+    pub config_path: Option<String>,
+    /// The data directory holding `history.db` and measurements.
+    pub data_dir: Option<String>,
+    /// The model cache.
+    pub models_dir: Option<String>,
+    /// The `hark-rs` binary used to measure speed.
+    pub hark_rs: Option<String>,
+}
+
+/// Sets the path overrides for this process. Call it before the first API call.
+pub fn init_paths(paths: FfiPaths) {
+    let p = |s: Option<String>| s.filter(|s| !s.is_empty()).map(PathBuf::from);
+    paths::set_overrides(Overrides {
+        config_path: p(paths.config_path),
+        data_dir: p(paths.data_dir),
+        models_dir: p(paths.models_dir),
+        hark_rs: p(paths.hark_rs),
+    });
+}
+
+#[flutter_rust_bridge::frb(init)]
+pub fn init_app() {
+    flutter_rust_bridge::setup_default_user_utils();
+}

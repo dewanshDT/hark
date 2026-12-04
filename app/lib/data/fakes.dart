@@ -439,6 +439,13 @@ class FakeAgentRepository implements AgentRepository {
   Future<MemoryFigures> memory() async =>
       const MemoryFigures(rightNowMb: 14, whileTalkingMb: 474);
 
+  final _navigation = StreamController<AppPage>.broadcast();
+
+  void navigate(AppPage page) => _navigation.add(page);
+
+  @override
+  Stream<AppPage> navigation() => _navigation.stream;
+
   @override
   Future<StorageFigures> storage() async => const StorageFigures(
     modelsMb: 2800,

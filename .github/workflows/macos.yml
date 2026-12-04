@@ -57,6 +57,16 @@ jobs:
           crates/hark-agent/bundle/build.sh
       - name: Install script test
         run: scripts/install-test.sh hark-app.zip
+      - name: Bridge symbols are exported by the app
+        run: |
+          fw=$(find app/build/macos -name hark_ffi -path '*hark_ffi.framework*' -type f | head -1)
+          echo "$fw"
+          nm -gU "$fw" | grep frb_get_rust_content_hash
+      - name: FFI tests against the macOS library
+        run: |
+          cargo build -p hark-ffi --lib --examples
+          cd app
+          HARK_FFI_LIB=../target/debug/libhark_ffi.dylib flutter test test/data/ffi_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: overlay-slint

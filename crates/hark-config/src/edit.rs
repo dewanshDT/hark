@@ -35,6 +35,30 @@ pub fn set_value(
     Ok(doc.to_string())
 }
 
+/// Replaces the string-to-string table at `section` with `entries`, keeping the rest of the file.
+pub fn set_string_table(
+    text: &str,
+    section: &str,
+    entries: &[(String, String)],
+) -> Result<String, ConfigError> {
+    let mut doc = parse(text)?;
+    let mut table = doc.as_table_mut();
+    for part in section.split('.') {
+        let entry = table
+            .entry(part)
+            .or_insert_with(|| Item::Table(Table::new()));
+        table = entry
+            .as_table_mut()
+            .ok_or_else(|| ConfigError::invalid(section, "expected a table"))?;
+        table.set_implicit(false);
+    }
+    table.clear();
+    for (heard, meant) in entries {
+        table.insert(heard, Item::Value(Value::from(meant.as_str())));
+    }
+    Ok(doc.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,6 +84,16 @@ mod tests {
         let out = set_value(SRC, "memory", "unload_after_s", 60).unwrap();
         assert!(out.starts_with(SRC));
         assert_eq!(Config::parse(&out).unwrap().memory.unload_after_s, 60);
+    }
+
+    #[test]
+    fn string_table_is_replaced() {
+        let src = "[vocabulary.replace]\n\"a\" = \"b\"\n\"c\" = \"d\"\n";
+        let out = set_string_table(src, "vocabulary.replace", &[("x".into(), "y".into())]).unwrap();
+        assert_eq!(
+            Config::parse(&out).unwrap().vocabulary.replace,
+            vec![("x".to_owned(), "y".to_owned())]
+        );
     }
 
     #[test]

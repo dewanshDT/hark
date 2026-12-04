@@ -115,6 +115,9 @@ enum Command {
         threads: u32,
         #[arg(long)]
         verbose: bool,
+        /// Print `{"mean_s", "keep_wer"}` instead of the table row.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -197,6 +200,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             model,
             threads,
             verbose,
-        } => bench_cleanup::child(&model, threads, verbose),
+            json,
+        } => bench_cleanup::child(&model, threads, verbose, json),
     }
 }

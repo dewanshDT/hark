@@ -201,6 +201,16 @@ impl Store {
         Ok(out)
     }
 
+    /// Distinct target app names of the live dictations, alphabetical.
+    pub fn apps(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT DISTINCT app FROM dictations
+             WHERE deleted_at IS NULL AND app IS NOT NULL AND app <> '' ORDER BY app COLLATE NOCASE",
+        )?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// Deletes one dictation, its segments and its audio file.
     pub fn delete(&self, id: DictationId) -> Result<bool> {
         Ok(self.delete_where("id = ?1", vec![Value::Integer(id.0)])? > 0)

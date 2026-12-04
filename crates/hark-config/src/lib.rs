@@ -17,7 +17,7 @@ pub use defaults::{
     DEFAULT_CLEANUP_MODEL, DEFAULT_ENGINE, DEFAULT_REPLACE, DEFAULT_WORDS, FAST_CLEANUP_MODEL,
     default_toml,
 };
-pub use edit::set_value;
+pub use edit::{set_string_table, set_value};
 pub use error::ConfigError;
 pub use migrate::{Migration, migrate};
 pub use model::{
