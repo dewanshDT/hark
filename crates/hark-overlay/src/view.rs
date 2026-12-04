@@ -23,6 +23,13 @@ pub enum Notice {
     },
     /// Clean-up is too slow on this machine.
     CleanupTooSlow,
+    /// Any other problem: a title, one sentence and a Dismiss button.
+    Message {
+        /// What went wrong, short.
+        title: String,
+        /// What to do about it.
+        body: String,
+    },
 }
 
 /// One screen of the overlay.

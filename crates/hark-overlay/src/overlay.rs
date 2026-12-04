@@ -159,6 +159,11 @@ impl OverlayHandle {
         });
     }
 
+    /// Runs `f` on the event loop right after the views queued so far have been drawn.
+    pub fn after_draw(&self, f: impl FnOnce() + Send + 'static) {
+        self.run(move |_| f());
+    }
+
     /// Hide the overlay and destroy its window.
     pub fn hide(&self) {
         self.run(|st| {

@@ -44,6 +44,8 @@ jobs:
           prototypes/overlay-slint/build.sh
       - name: Build the overlay demo (ad-hoc signed app)
         run: crates/hark-overlay/demo/build.sh
+      - name: Build Hark.app (ad-hoc signed)
+        run: crates/hark-agent/bundle/build.sh
       - name: Build the AppKit prototype
         run: prototypes/overlay-appkit/build.sh
       - uses: subosito/flutter-action@v2
@@ -65,6 +67,11 @@ jobs:
         with:
           name: overlay-demo
           path: overlay-demo.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-app
+          path: hark-app.zip
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:

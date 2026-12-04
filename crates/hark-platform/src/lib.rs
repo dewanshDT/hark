@@ -128,6 +128,11 @@ pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Res
     }
 }
 
+/// Replaces the clipboard contents with `text`.
+pub fn copy_to_clipboard(text: &str) -> Result<()> {
+    sys::copy_to_clipboard(text)
+}
+
 /// Sends ⌘Z if `pid` is still frontmost; returns whether it was sent.
 pub fn undo_last(pid: i32) -> bool {
     if sys::frontmost_app().map(|a| a.pid) != Some(pid) {

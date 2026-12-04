@@ -306,6 +306,11 @@ fn notice_card(notice: &Notice, width: f32, measure: &dyn Measure) -> Card {
                 emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc")),
             ],
         ),
+        Notice::Message { title, body } => (
+            title.clone(),
+            body.clone(),
+            vec![emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc"))],
+        ),
     };
     Card {
         icon: Some(Icon::Alert),
@@ -657,6 +662,13 @@ mod tests {
                 app: "Notes".into()
             })[0],
             Emit(OverlayAction::OpenSettings)
+        );
+        assert_eq!(
+            buttons(Notice::Message {
+                title: "t".into(),
+                body: "b".into()
+            }),
+            vec![Emit(OverlayAction::Dismiss)]
         );
         let slow = buttons(Notice::CleanupTooSlow);
         assert!(slow.contains(&Emit(OverlayAction::TurnOnCleanup)));
