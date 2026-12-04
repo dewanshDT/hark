@@ -5,8 +5,8 @@ use hark_core::session::{ErrorKind, StateKind};
 use hark_ipc::{
     AppEvent, AppPage, CleanupSpec, Error, Frame, MAX_FRAME_LEN, MemoryInfo, Message,
     PROTOCOL_VERSION, PermissionKind, PermissionState, PermissionsInfo, RecordOutcome, Role,
-    SettingsPane, Status, TestAction, UpdateInfo, UpdateState, WorkerErrorKind, expect_hello, handshake, read_frame, socket,
-    write_audio, write_frame, write_message,
+    SettingsPane, Status, TestAction, UpdateInfo, UpdateState, WorkerErrorKind, expect_hello,
+    handshake, read_frame, socket, write_audio, write_frame, write_message,
 };
 
 fn every_message() -> Vec<Message> {

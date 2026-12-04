@@ -126,7 +126,13 @@ impl Updater {
                 .into_string()
                 .map_err(|e| Error::Http(e.to_string()))?;
             if let Some(etag) = etag {
-                let _ = self.save_cache(&cache_path, &Cached { etag, body: body.clone() });
+                let _ = self.save_cache(
+                    &cache_path,
+                    &Cached {
+                        etag,
+                        body: body.clone(),
+                    },
+                );
             }
             body
         };
@@ -279,10 +285,7 @@ mod tests {
             u.check(&v("0.3.0")).unwrap(),
             CheckResult::Available(_)
         ));
-        assert_eq!(
-            *seen.lock().unwrap(),
-            vec![None, Some("\"v1\"".to_owned())]
-        );
+        assert_eq!(*seen.lock().unwrap(), vec![None, Some("\"v1\"".to_owned())]);
     }
 
     #[test]
@@ -291,7 +294,11 @@ mod tests {
         let calls = Arc::new(AtomicUsize::new(0));
         let n = Arc::clone(&calls);
         let base = serve(move |_| {
-            let code = if n.fetch_add(1, Ordering::SeqCst) == 0 { 403 } else { 500 };
+            let code = if n.fetch_add(1, Ordering::SeqCst) == 0 {
+                403
+            } else {
+                500
+            };
             Response::from_string("").with_status_code(code)
         });
         let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());

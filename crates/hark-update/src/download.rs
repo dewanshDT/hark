@@ -93,7 +93,14 @@ impl Updater {
             have = 0;
         }
         if have == 0 || have < total || total == 0 {
-            self.transfer(&release.zip.url, &partial, have, total, cancel, &mut progress)?;
+            self.transfer(
+                &release.zip.url,
+                &partial,
+                have,
+                total,
+                cancel,
+                &mut progress,
+            )?;
         }
 
         if sha256_file(&partial)? != expected {
@@ -235,15 +242,22 @@ mod tests {
         let base = server(data.clone(), sha.clone());
         let mut last = (0, 0);
         let path = updater(dir.path())
-            .download(&release(&base, &data), dir.path(), &Cancel::new(), |a, b| {
-                last = (a, b)
-            })
+            .download(
+                &release(&base, &data),
+                dir.path(),
+                &Cancel::new(),
+                |a, b| last = (a, b),
+            )
             .unwrap();
         assert_eq!(fs::read(&path).unwrap(), data);
         assert_eq!(last, (data.len() as u64, data.len() as u64));
         let sha_path = format!("{}.sha256", path.display());
         assert_eq!(fs::read_to_string(sha_path).unwrap(), sha);
-        assert!(!dir.path().join("Hark-0.4.0-macos-arm64.zip.partial").exists());
+        assert!(
+            !dir.path()
+                .join("Hark-0.4.0-macos-arm64.zip.partial")
+                .exists()
+        );
     }
 
     #[test]
@@ -258,9 +272,14 @@ mod tests {
         .unwrap();
         let mut first = None;
         let path = updater(dir.path())
-            .download(&release(&base, &data), dir.path(), &Cancel::new(), |a, _| {
-                first.get_or_insert(a);
-            })
+            .download(
+                &release(&base, &data),
+                dir.path(),
+                &Cancel::new(),
+                |a, _| {
+                    first.get_or_insert(a);
+                },
+            )
             .unwrap();
         assert_eq!(fs::read(path).unwrap(), data);
         assert!(first.unwrap() > 100_000);
@@ -272,11 +291,20 @@ mod tests {
         let data = data();
         let base = server(data.clone(), digest(b"something else"));
         let err = updater(dir.path())
-            .download(&release(&base, &data), dir.path(), &Cancel::new(), |_, _| {})
+            .download(
+                &release(&base, &data),
+                dir.path(),
+                &Cancel::new(),
+                |_, _| {},
+            )
             .unwrap_err();
         assert!(matches!(err, Error::Corrupt));
         assert!(!dir.path().join("Hark-0.4.0-macos-arm64.zip").exists());
-        assert!(!dir.path().join("Hark-0.4.0-macos-arm64.zip.partial").exists());
+        assert!(
+            !dir.path()
+                .join("Hark-0.4.0-macos-arm64.zip.partial")
+                .exists()
+        );
     }
 
     #[test]
@@ -292,7 +320,11 @@ mod tests {
             })
             .unwrap_err();
         assert!(matches!(err, Error::Cancelled));
-        assert!(dir.path().join("Hark-0.4.0-macos-arm64.zip.partial").exists());
+        assert!(
+            dir.path()
+                .join("Hark-0.4.0-macos-arm64.zip.partial")
+                .exists()
+        );
     }
 
     #[test]
@@ -302,7 +334,8 @@ mod tests {
         let base = server(data.clone(), digest(&data));
         let rel = release(&base, &data);
         let u = updater(dir.path());
-        u.download(&rel, dir.path(), &Cancel::new(), |_, _| {}).unwrap();
+        u.download(&rel, dir.path(), &Cancel::new(), |_, _| {})
+            .unwrap();
         let mut transferred = false;
         let rel2 = Release {
             zip: Asset {
