@@ -20,6 +20,31 @@ class FfiSystemRepository implements SystemRepository {
   @override
   Future<void> openUrl(String url) => _open([url]);
 
+  @override
+  Future<bool> updateSigningReady() async {
+    final home = Platform.environment['HOME'];
+    if (home != null &&
+        File('$home/Library/Caches/Hark/signing-adhoc').existsSync()) {
+      return false;
+    }
+    final exe = Platform.resolvedExecutable;
+    final end = exe.indexOf('.app/');
+    if (end < 0) return true;
+    final bundle = exe.substring(0, end + 4);
+    try {
+      final dv = await Process.run('/usr/bin/codesign', ['-dv', bundle]);
+      if ('${dv.stderr}'.contains('Signature=adhoc')) return false;
+      final ids = await Process.run('/usr/bin/security', [
+        'find-identity',
+        '-p',
+        'codesigning',
+      ]);
+      return '${ids.stdout}'.contains('"Hark Local Signing"');
+    } on ProcessException {
+      return true;
+    }
+  }
+
   Future<void> _open(List<String> args) async {
     final result = await Process.run('/usr/bin/open', args);
     if (result.exitCode != 0) {
