@@ -25,8 +25,11 @@ pub enum InsertOutcome {
 pub(crate) enum Field {
     /// A text field, text area or anything whose value can be set.
     Editable,
-    /// Something is focused (or nothing is) and it is not a text input.
+    /// Something is focused and it is not a recognisable text input. Terminal views look like
+    /// this, so text is still typed into them.
     NotEditable,
+    /// Nothing at all has focus.
+    NoFocus,
     /// The app does not answer accessibility queries; try anyway.
     Unknown,
 }
@@ -51,23 +54,64 @@ pub(crate) enum Plan {
     Type,
 }
 
+/// Bundle ids where typing blindly would do harm: Hark itself and the Finder (desktop).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn is_no_type_app(bundle_id: Option<&str>) -> bool {
+    bundle_id.is_some_and(|b| b.starts_with("dev.dewansh.hark") || b == "com.apple.finder")
+}
+
 pub(crate) fn plan(
     trusted: bool,
     target: Option<i32>,
     frontmost: Option<i32>,
+    no_type_app: bool,
     method: InsertMethod,
     field: Field,
 ) -> Plan {
     let target_lost = matches!((target, frontmost), (Some(t), f) if f != Some(t));
-    if !trusted || target_lost {
+    if !trusted {
         return Plan::Copy;
     }
-    if field == Field::NotEditable {
-        return Plan::NoField;
+    if field == Field::NoFocus {
+        return if target_lost {
+            Plan::Copy
+        } else {
+            Plan::NoField
+        };
+    }
+    if field != Field::Editable && (no_type_app || target_lost) {
+        return if target_lost {
+            Plan::Copy
+        } else {
+            Plan::NoField
+        };
     }
     match method {
         InsertMethod::Paste => Plan::Paste,
         InsertMethod::Type => Plan::Type,
+    }
+}
+
+/// One way of getting text into the focused app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Strategy {
+    /// Unicode key events posted straight to the focused app's process.
+    Unicode,
+    /// Accessibility: replace the focused element's selection.
+    Accessibility,
+    /// Clipboard and ⌘V.
+    Clipboard,
+}
+
+/// The strategies to try, in order, until one works.
+pub(crate) fn strategies(method: InsertMethod) -> &'static [Strategy] {
+    match method {
+        InsertMethod::Paste => &[
+            Strategy::Unicode,
+            Strategy::Accessibility,
+            Strategy::Clipboard,
+        ],
+        InsertMethod::Type => &[Strategy::Unicode],
     }
 }
 
@@ -114,38 +158,60 @@ mod tests {
     }
 
     #[test]
+    fn chunks_of_200_never_exceed_the_limit() {
+        let text = "😀a".repeat(150);
+        let chunks = utf16_chunks(&text, 200);
+        assert!(chunks.iter().all(|c| c.len() <= 200));
+        assert_eq!(String::from_utf16(&chunks.concat()).unwrap(), text);
+    }
+
+    #[test]
+    fn insertion_order() {
+        assert_eq!(
+            strategies(InsertMethod::Paste),
+            [
+                Strategy::Unicode,
+                Strategy::Accessibility,
+                Strategy::Clipboard
+            ]
+        );
+        assert_eq!(strategies(InsertMethod::Type), [Strategy::Unicode]);
+    }
+
+    #[test]
     fn chunks_empty() {
         assert!(utf16_chunks("", 20).is_empty());
     }
 
     #[test]
     fn plan_mapping() {
+        use Field::*;
         use InsertMethod::*;
-        assert_eq!(
-            plan(false, None, Some(1), Paste, Field::Editable),
-            Plan::Copy
-        );
-        assert_eq!(
-            plan(true, Some(2), Some(1), Paste, Field::Editable),
-            Plan::Copy
-        );
-        assert_eq!(
-            plan(true, Some(1), None, Paste, Field::Editable),
-            Plan::Copy
-        );
-        assert_eq!(
-            plan(true, Some(1), Some(1), Paste, Field::Editable),
-            Plan::Paste
-        );
-        assert_eq!(plan(true, None, Some(1), Type, Field::Unknown), Plan::Type);
-        assert_eq!(
-            plan(true, Some(1), Some(1), Paste, Field::NotEditable),
-            Plan::NoField
-        );
-        assert_eq!(
-            plan(false, None, None, Paste, Field::NotEditable),
-            Plan::Copy
-        );
+        let p = |trusted, target, front, no_type, field| {
+            plan(trusted, target, front, no_type, Paste, field)
+        };
+        assert_eq!(p(false, None, Some(1), false, Editable), Plan::Copy);
+        assert_eq!(p(true, Some(1), Some(1), false, Editable), Plan::Paste);
+        assert_eq!(p(true, Some(2), Some(1), false, Editable), Plan::Paste);
+        assert_eq!(p(true, Some(1), None, false, Editable), Plan::Paste);
+        assert_eq!(p(true, Some(2), Some(1), false, Unknown), Plan::Copy);
+        assert_eq!(p(true, Some(2), Some(1), false, NotEditable), Plan::Copy);
+        assert_eq!(p(true, Some(1), Some(1), false, NotEditable), Plan::Paste);
+        assert_eq!(p(true, Some(1), Some(1), false, Unknown), Plan::Paste);
+        assert_eq!(p(true, None, Some(1), false, NotEditable), Plan::Paste);
+        assert_eq!(p(true, Some(1), Some(1), false, NoFocus), Plan::NoField);
+        assert_eq!(p(true, Some(1), Some(1), true, NotEditable), Plan::NoField);
+        assert_eq!(p(true, Some(1), Some(1), true, Editable), Plan::Paste);
+        assert_eq!(p(false, None, None, false, NoFocus), Plan::Copy);
+        assert_eq!(plan(true, None, Some(1), false, Type, Unknown), Plan::Type);
+    }
+
+    #[test]
+    fn no_type_apps() {
+        assert!(is_no_type_app(Some("com.apple.finder")));
+        assert!(is_no_type_app(Some("dev.dewansh.hark.settings")));
+        assert!(!is_no_type_app(Some("com.apple.Terminal")));
+        assert!(!is_no_type_app(None));
     }
 
     #[test]

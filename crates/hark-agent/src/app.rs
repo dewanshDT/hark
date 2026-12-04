@@ -58,6 +58,7 @@ fn tray(_: &mpsc::Sender<Input>) -> Box<dyn crate::ports::Tray> {
 /// Starts the agent. Blocks on the main thread until Quit.
 pub fn run() -> Result<()> {
     crate::logging::init();
+    crate::logging::install_panic_hook();
     tracing::info!("hark-agent {} starting", env!("CARGO_PKG_VERSION"));
     if crate::launch::hand_off_to_running_agent() {
         return Ok(());
@@ -133,11 +134,13 @@ pub fn run() -> Result<()> {
                 controller.handle(Input::Config(Err(e)));
             }
             run_loop(&mut controller, &rx);
+            tracing::info!("controller stopped, quitting the event loop");
             drop(controller);
             quit.quit();
         })?;
 
     let result = overlay.run().context("the event loop failed");
+    tracing::info!("event loop ended: {result:?}");
     let _ = tx.send(Input::Quit);
     let _ = controller.join();
     result

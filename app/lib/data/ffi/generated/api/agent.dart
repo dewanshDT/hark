@@ -26,12 +26,11 @@ Future<void> agentGetStatus() =>
 Future<bool> agentReloadConfig() =>
     HarkNative.instance.api.crateApiAgentAgentReloadConfig();
 
-/// Triggers a permission prompt (`microphone`, `input_monitoring` or `accessibility`).
+/// Triggers a permission prompt (`microphone` or `accessibility`).
 Future<void> agentRequestPermission({required String kind}) =>
     HarkNative.instance.api.crateApiAgentAgentRequestPermission(kind: kind);
 
-/// Opens a System Settings pane (`microphone`, `input_monitoring`, `accessibility` or
-/// `keyboard`).
+/// Opens a System Settings pane (`microphone`, `accessibility` or `keyboard`).
 Future<void> agentOpenSettings({required String pane}) =>
     HarkNative.instance.api.crateApiAgentAgentOpenSettings(pane: pane);
 
@@ -168,9 +167,6 @@ class FfiAgentStatus {
   /// Microphone: `granted`, `denied` or `not_determined`.
   final String microphone;
 
-  /// Input Monitoring, same values.
-  final String inputMonitoring;
-
   /// Accessibility, same values.
   final String accessibility;
 
@@ -198,7 +194,6 @@ class FfiAgentStatus {
   const FfiAgentStatus({
     required this.state,
     required this.microphone,
-    required this.inputMonitoring,
     required this.accessibility,
     this.agentMb,
     this.workerMb,
@@ -213,7 +208,6 @@ class FfiAgentStatus {
   int get hashCode =>
       state.hashCode ^
       microphone.hashCode ^
-      inputMonitoring.hashCode ^
       accessibility.hashCode ^
       agentMb.hashCode ^
       workerMb.hashCode ^
@@ -230,7 +224,6 @@ class FfiAgentStatus {
           runtimeType == other.runtimeType &&
           state == other.state &&
           microphone == other.microphone &&
-          inputMonitoring == other.inputMonitoring &&
           accessibility == other.accessibility &&
           agentMb == other.agentMb &&
           workerMb == other.workerMb &&

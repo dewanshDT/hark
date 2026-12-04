@@ -15,8 +15,6 @@ pub struct FfiAgentStatus {
     pub state: String,
     /// Microphone: `granted`, `denied` or `not_determined`.
     pub microphone: String,
-    /// Input Monitoring, same values.
-    pub input_monitoring: String,
     /// Accessibility, same values.
     pub accessibility: String,
     /// The agent's memory in MB.
@@ -127,7 +125,6 @@ fn status(s: Status) -> FfiAgentStatus {
     FfiAgentStatus {
         state: state_name(s.state).into(),
         microphone: permission(s.permissions.microphone),
-        input_monitoring: permission(s.permissions.input_monitoring),
         accessibility: permission(s.permissions.accessibility),
         agent_mb: s.memory.agent_mb,
         worker_mb: s.memory.worker_mb,
@@ -278,23 +275,20 @@ pub(crate) fn reload() -> bool {
     }
 }
 
-/// Triggers a permission prompt (`microphone`, `input_monitoring` or `accessibility`).
+/// Triggers a permission prompt (`microphone` or `accessibility`).
 pub fn agent_request_permission(kind: String) -> Result<()> {
     let kind = match kind.as_str() {
         "microphone" => PermissionKind::Microphone,
-        "input_monitoring" => PermissionKind::InputMonitoring,
         "accessibility" => PermissionKind::Accessibility,
         other => return Err(anyhow!("unknown permission `{other}`")),
     };
     Ok(client()?.request_permission(kind)?)
 }
 
-/// Opens a System Settings pane (`microphone`, `input_monitoring`, `accessibility` or
-/// `keyboard`).
+/// Opens a System Settings pane (`microphone`, `accessibility` or `keyboard`).
 pub fn agent_open_settings(pane: String) -> Result<()> {
     let pane = match pane.as_str() {
         "microphone" => SettingsPane::Microphone,
-        "input_monitoring" => SettingsPane::InputMonitoring,
         "accessibility" => SettingsPane::Accessibility,
         "keyboard" => SettingsPane::Keyboard,
         other => return Err(anyhow!("unknown pane `{other}`")),
