@@ -53,6 +53,14 @@ abstract interface class AgentRepository {
 
   /// Asks the agent for a fresh status; the answer arrives on [watchState].
   Future<void> refresh();
+
+  /// Has the agent capture the next shortcut pressed, which sees fn and right-hand modifiers
+  /// that the window never gets. Completes when the user pressed something, cancelled or it
+  /// timed out; [ShortcutRecordingKind.unavailable] when no agent can do it.
+  Future<ShortcutRecording> recordShortcut();
+
+  /// Stops a pending [recordShortcut].
+  Future<void> cancelRecordShortcut();
   Future<MemoryFigures> memory();
   Future<StorageFigures> storage();
 

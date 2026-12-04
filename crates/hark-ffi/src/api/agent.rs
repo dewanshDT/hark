@@ -2,8 +2,8 @@ use std::sync::OnceLock;
 
 use anyhow::{Result, anyhow};
 use hark_app_client::{
-    AgentClient, AppEvent, AppPage, ClientEvent, PermissionKind, PermissionState, SettingsPane,
-    StateKind, Status, TestAction,
+    AgentClient, AppEvent, AppPage, ClientEvent, PermissionKind, PermissionState, RecordOutcome,
+    SettingsPane, StateKind, Status, TestAction,
 };
 
 use crate::frb_generated::StreamSink;
@@ -36,7 +36,7 @@ pub struct FfiAgentStatus {
 }
 
 /// Something the agent connection reports. `kind` says which of the other fields is set:
-/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate` or `history_changed`.
+/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate`, `history_changed` or `shortcut_recorded`.
 #[derive(Default)]
 pub struct FfiAgentEvent {
     /// What happened.
@@ -53,6 +53,9 @@ pub struct FfiAgentEvent {
     pub stable_words: u32,
     /// `navigate`: `settings`, `history` or `welcome`.
     pub page: Option<String>,
+    /// `shortcut_recorded`: `recorded`, `rejected`, `cancelled`, `timed_out` or `unavailable`;
+    /// `text` holds the key (`recorded`) or the reason (`rejected`, `unavailable`).
+    pub outcome: Option<String>,
 }
 
 fn client() -> Result<&'static AgentClient> {
@@ -121,6 +124,20 @@ fn event(e: ClientEvent) -> FfiAgentEvent {
             ..of("status")
         },
         ClientEvent::HistoryChanged => of("history_changed"),
+        ClientEvent::ShortcutRecorded(o) => {
+            let (outcome, text) = match o {
+                RecordOutcome::Recorded { key } => ("recorded", Some(key)),
+                RecordOutcome::Rejected { reason } => ("rejected", Some(reason)),
+                RecordOutcome::Cancelled => ("cancelled", None),
+                RecordOutcome::TimedOut => ("timed_out", None),
+                RecordOutcome::Unavailable { reason } => ("unavailable", Some(reason)),
+            };
+            FfiAgentEvent {
+                outcome: Some(outcome.into()),
+                text,
+                ..of("shortcut_recorded")
+            }
+        }
         ClientEvent::Navigate(p) => FfiAgentEvent {
             page: Some(AppPage::as_arg(p).into()),
             ..of("navigate")
@@ -203,6 +220,17 @@ pub fn agent_open_settings(pane: String) -> Result<()> {
         other => return Err(anyhow!("unknown pane `{other}`")),
     };
     Ok(client()?.open_system_settings(pane)?)
+}
+
+/// Asks the agent to capture the next shortcut pressed; the answer is a `shortcut_recorded`
+/// event. Errors when no agent is connected.
+pub fn agent_record_shortcut() -> Result<()> {
+    Ok(client()?.record_shortcut()?)
+}
+
+/// Stops a pending [`agent_record_shortcut`].
+pub fn agent_cancel_record_shortcut() -> Result<()> {
+    Ok(client()?.cancel_record_shortcut()?)
 }
 
 /// Starts or stops a dictation as if fn were pressed.
