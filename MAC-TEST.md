@@ -4,13 +4,16 @@ One pass on your M1 covers all three milestones (D43). It takes about an hour, p
 
 ## 0. Get Hark.app
 
-**A. From CI (once Actions billing works again).** Download the `hark-app` artifact from the latest green `macos` run on `main`:
+**A. From CI.** Download the `hark-app` artifact from the latest green `macos` run on `main`:
 
 ```sh
 mkdir -p ~/hark-test && cd ~/hark-test
 gh run download -R dewanshDT/hark --name hark-app
 unzip -oq hark-app.zip
+curl -fsSLO https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh
 ```
+
+To use the browser instead, open https://github.com/dewanshDT/hark/actions/workflows/macos.yml, pick the latest green run on `main` and download `hark-app`. Artifact zips from the browser are double-zipped: unzip once to get `hark-app.zip`. (Or clone the repo and use its `scripts/install.sh`.)
 
 **B. Build it on the Mac** (needs Xcode command line tools, `rustup`, `brew install cmake librsvg`, and Flutter 3.44.8 on PATH):
 

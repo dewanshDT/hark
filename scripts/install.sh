@@ -1,11 +1,8 @@
 #!/bin/sh
 # Hark installer for macOS (Apple silicon). Idempotent: re-run it to update.
 #
-#   gh api repos/dewanshDT/hark/contents/scripts/install.sh -H 'Accept: application/vnd.github.raw' | sh
-#   HARK_TOKEN=... sh install.sh [--version 1.0.0]
-#
-# The repo is private, so downloads need either an authenticated `gh` CLI or a
-# GitHub token (HARK_TOKEN or GITHUB_TOKEN) that can read dewanshDT/hark.
+#   curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh | sh -s -- --version 1.0.0
 #
 # Options: --version X.Y.Z | --from-zip PATH | --no-open | --help
 # Env:     HARK_APP_DIR (default /Applications), HARK_KEYCHAIN (default login keychain),
@@ -29,7 +26,7 @@ while [ $# -gt 0 ]; do
     --version) [ $# -ge 2 ] || die "--version needs a value"; version=${2#v}; shift 2 ;;
     --from-zip) [ $# -ge 2 ] || die "--from-zip needs a path"; zip=$2; shift 2 ;;
     --no-open) open_after=0; shift ;;
-    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -40,34 +37,21 @@ done
 work=$(mktemp -d "${TMPDIR:-/tmp}/hark-install.XXXXXX")
 trap 'rm -rf "$work"' EXIT INT TERM
 
-token=${HARK_TOKEN:-${GITHUB_TOKEN:-}}
-
 download() {
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    say "downloading with gh"
-    if [ -n "$version" ]; then tag=v$version; else tag=; fi
-    # shellcheck disable=SC2086
-    gh release download $tag -R "$REPO" -p 'Hark-*-macos-arm64.zip*' -D "$work" || die "gh release download failed"
-    return
-  fi
-  [ -n "$token" ] || die "not authenticated: run 'gh auth login', or set HARK_TOKEN to a GitHub token that can read $REPO"
-  say "downloading with a token"
-  if [ -n "$version" ]; then path="tags/v$version"; else path=latest; fi
-  curl -fsSL -H "Authorization: Bearer $token" -H "Accept: application/vnd.github+json" \
-    "https://api.github.com/repos/$REPO/releases/$path" >"$work/release.json" || die "could not read the release ($path)"
-  n=$(plutil -extract assets raw -o - "$work/release.json")
-  i=0
-  while [ "$i" -lt "$n" ]; do
-    name=$(plutil -extract "assets.$i.name" raw -o - "$work/release.json")
-    id=$(plutil -extract "assets.$i.id" raw -o - "$work/release.json")
-    case $name in
-      Hark-*-macos-arm64.zip|Hark-*-macos-arm64.zip.sha256)
-        curl -fsSL -H "Authorization: Bearer $token" -H "Accept: application/octet-stream" \
-          -o "$work/$name" "https://api.github.com/repos/$REPO/releases/assets/$id" || die "download of $name failed"
-        ;;
+  if [ -z "$version" ]; then
+    say "looking up the latest release"
+    tag=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" 2>/dev/null) || tag=
+    tag=${tag##*/}
+    case $tag in
+      v[0-9]*) version=${tag#v} ;;
+      *) die "no release published yet for $REPO" ;;
     esac
-    i=$((i + 1))
-  done
+  fi
+  name="Hark-$version-macos-arm64.zip"
+  base="https://github.com/$REPO/releases/download/v$version"
+  say "downloading Hark $version"
+  curl -fsSL -o "$work/$name" "$base/$name" || die "download of $name failed (is v$version a published release?)"
+  curl -fsSL -o "$work/$name.sha256" "$base/$name.sha256" || die "download of $name.sha256 failed"
 }
 
 if [ -n "$zip" ]; then
