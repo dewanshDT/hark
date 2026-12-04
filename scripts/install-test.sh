@@ -35,7 +35,7 @@ second=$(dr); echo "$second"
 [ "$first" = "$second" ] || { echo "designated requirement changed across installs"; exit 1; }
 
 for p in "Contents/Helpers/Hark Settings.app" Contents/MacOS/hark-worker Contents/MacOS/hark-rs; do
-  codesign -dv "$HARK_APP_DIR/Hark.app/$p" 2>&1 | grep -q 'Authority=Hark Local Signing' || { echo "$p not signed with the local identity"; exit 1; }
+  codesign -dv --verbose=4 "$HARK_APP_DIR/Hark.app/$p" 2>&1 | grep -q 'Authority=Hark Local Signing' || { echo "$p not signed with the local identity"; exit 1; }
 done
 
 sh "$here/uninstall.sh" --yes --purge --remove-identity
