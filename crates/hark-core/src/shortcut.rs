@@ -79,9 +79,10 @@ impl RightModifier {
 }
 
 /// What starts dictation.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Shortcut {
     /// The fn / globe key.
+    #[default]
     Fn,
     /// A right-hand modifier on its own.
     Modifier(RightModifier),
@@ -89,12 +90,6 @@ pub enum Shortcut {
     Key(u16),
     /// Modifiers plus a key: modifiers in canonical order, macOS virtual keycode.
     Chord(Vec<Modifier>, u16),
-}
-
-impl Default for Shortcut {
-    fn default() -> Self {
-        Shortcut::Fn
-    }
 }
 
 const KEYS: &[(&str, u16)] = &[
