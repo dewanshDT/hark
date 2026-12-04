@@ -32,3 +32,4 @@ tray-icon = "0.28"
 
 [dev-dependencies]
 tempfile = "3"
+hark-app-client = { version = "0.2.0", path = "../hark-app-client" }

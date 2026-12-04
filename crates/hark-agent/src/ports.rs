@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use hark_config::{Captions, Config};
 use hark_core::Segment;
+use hark_ipc::{AppPage, Message};
 use hark_overlay::{OverlayAction, View};
 use hark_platform::{AppInfo, InsertOutcome, KeyMsg, Pane, Permissions};
 use hark_worker_client::{SessionParams, WorkerEvent};
@@ -44,6 +45,13 @@ pub enum Input {
     Config(Result<Box<Config>, String>),
     /// Progress of a model download.
     Download(Download),
+    /// A message from a Hark Settings client.
+    App {
+        /// Which connection sent it.
+        client: u64,
+        /// What it said.
+        msg: Message,
+    },
     /// Shut everything down.
     Quit,
 }
@@ -157,6 +165,8 @@ pub trait Host {
     fn open_pane(&mut self, pane: Pane);
     /// Whether esc is consumed while Hark's result is on screen.
     fn set_capture_esc(&mut self, on: bool);
+    /// Brings the app `pid` to the front; false if it did not get focus.
+    fn activate(&mut self, pid: i32) -> bool;
     /// Makes sure the key tap runs; false when it cannot (permission missing).
     fn ensure_hotkey(&mut self) -> bool;
     /// Whether `Hark Settings.app` is installed beside this app.
@@ -165,6 +175,18 @@ pub trait Host {
     fn open_settings_app(&mut self, page: Option<&str>);
     /// Resident memory of a process (`None` means this one), in bytes.
     fn rss_bytes(&self, pid: Option<u32>) -> Option<u64>;
+}
+
+/// The connections to Hark Settings. Writes never block the controller.
+pub trait AppBus {
+    /// Remembers that `client` wants status and events.
+    fn subscribe(&mut self, client: u64);
+    /// Sends `msg` to one client.
+    fn send_to(&mut self, client: u64, msg: Message);
+    /// Sends `msg` to every subscribed client.
+    fn broadcast(&mut self, msg: Message);
+    /// Tells every connected client to show `page`; false when none is connected.
+    fn navigate(&mut self, page: AppPage) -> bool;
 }
 
 /// One finished dictation, for history.

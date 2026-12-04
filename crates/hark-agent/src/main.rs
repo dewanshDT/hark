@@ -2,6 +2,7 @@
 //! `hark-agent --report` summarises the latency and memory budgets from the local log.
 
 mod app;
+mod app_server;
 mod config_watch;
 mod controller;
 mod history_sink;

@@ -80,6 +80,10 @@ impl Host for RealHost {
         }
     }
 
+    fn activate(&mut self, pid: i32) -> bool {
+        hark_platform::activate_app(pid)
+    }
+
     fn set_capture_esc(&mut self, on: bool) {
         self.capture_esc.store(on, Ordering::SeqCst);
     }
