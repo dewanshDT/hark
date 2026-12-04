@@ -34,5 +34,5 @@ pub use frame::{
 pub use message::{
     AppEvent, AppPage, CleanupSpec, MemoryInfo, Message, PROTOCOL_VERSION, PermissionKind,
     PermissionState, PermissionsInfo, RecordOutcome, Role, SettingsPane, Status, TestAction,
-    WorkerErrorKind,
+    UpdateInfo, UpdateState, WorkerErrorKind,
 };
