@@ -210,7 +210,7 @@ class EmptyState extends StatelessWidget {
     super.key,
     required this.title,
     required this.body,
-    this.icon = HarkIcons.waveform,
+    this.icon = HarkIcons.captions,
   });
 
   final String title;
