@@ -65,11 +65,12 @@ mod mac {
     /// Creates the menu bar item. Must run on the main thread, inside the event loop.
     pub fn install(tx: Sender<Input>) {
         event_loop::invoke(move || {
-            let handler: Arc<dyn Fn(MenuEvent) + Send + Sync> = Arc::new(move |event: MenuEvent| {
-                if let Some(action) = MenuAction::from_id(&event.id.0) {
-                    let _ = tx.send(Input::Menu(action));
-                }
-            });
+            let handler: Arc<dyn Fn(MenuEvent) + Send + Sync> =
+                Arc::new(move |event: MenuEvent| {
+                    if let Some(action) = MenuAction::from_id(&event.id.0) {
+                        let _ = tx.send(Input::Menu(action));
+                    }
+                });
             MenuEvent::set_event_handler(Some(handler));
             let (first, _) = icon(IconState::Ready, 0);
             let tray = TrayIconBuilder::new()
