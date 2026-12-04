@@ -1,7 +1,7 @@
 name: hark_settings
 description: "Hark Settings: first run, settings and history for Hark."
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.1+2
 
 environment:
   sdk: ^3.12.2
