@@ -13,6 +13,8 @@ impl HotkeyInner {
 
     pub(crate) fn set_shortcut(&self, _: Shortcut) {}
 
+    pub(crate) fn set_recording(&self, _: bool) {}
+
     pub(crate) fn active(&self) -> bool {
         false
     }

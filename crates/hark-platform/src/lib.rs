@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 
-pub use hark_core::shortcut::Shortcut;
+pub use hark_core::shortcut::{Capture, Shortcut};
 pub use keys::{KeyEvent, KeyMsg};
 pub use perm::{Pane, Permission, Permissions};
 pub use text::{InsertMethod, InsertOutcome};
@@ -75,6 +75,12 @@ impl Hotkey {
     /// Watches `shortcut` from now on, without reinstalling the tap.
     pub fn set_shortcut(&self, shortcut: Shortcut) {
         self.inner.set_shortcut(shortcut);
+    }
+
+    /// While on, the tap reports what the user presses as [`KeyEvent::Captured`] (and swallows
+    /// it, with Accessibility) instead of watching for the shortcut.
+    pub fn set_recording(&self, on: bool) {
+        self.inner.set_recording(on);
     }
 
     /// False when only a listen-only tap could be installed (Input Monitoring without
