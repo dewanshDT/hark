@@ -1,16 +1,16 @@
 # Installing Hark
 
-Hark is for Apple silicon Macs on macOS 13 or later. The repo is private, so the installer needs
-access: either `gh auth login` (GitHub CLI), or a token in `HARK_TOKEN` that can read `dewanshDT/hark`.
+Hark is for Apple silicon Macs on macOS 13 or later.
 
 ```sh
-gh api repos/dewanshDT/hark/contents/scripts/install.sh -H 'Accept: application/vnd.github.raw' | sh
-# or, with a token
-curl -fsSL -H "Authorization: Bearer $HARK_TOKEN" -H 'Accept: application/vnd.github.raw' \
-  https://api.github.com/repos/dewanshDT/hark/contents/scripts/install.sh | HARK_TOKEN=$HARK_TOKEN sh
+curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh | sh
 ```
 
-Pin a release with `sh install.sh --version 1.0.0`.
+Pin a release:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh | sh -s -- --version 1.0.0
+```
 
 ## What the script does
 
@@ -30,10 +30,12 @@ Microphone, Input Monitoring (for the fn key) and Accessibility (to type into th
 
 Run the install command again.
 
+
 ## Uninstall
 
 ```sh
-sh scripts/uninstall.sh            # removes the app and resets its permissions
-sh scripts/uninstall.sh --purge    # also deletes config, models, history and logs (asks first)
-sh scripts/uninstall.sh --remove-identity   # also deletes the signing certificate
+curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/uninstall.sh | sh
 ```
+
+Add `-s -- --purge` to also delete config, models, history and logs (asks first), or `-s -- --remove-identity`
+to also delete the signing certificate. From a clone, run `sh scripts/uninstall.sh [--purge] [--remove-identity]`.
