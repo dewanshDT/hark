@@ -128,13 +128,15 @@ pub fn activate_app(pid: i32) -> bool {
 /// no text field has focus it goes there too, as [`InsertOutcome::NoField`].
 pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Result<InsertOutcome> {
     let trusted = perm::is_granted(sys::permissions().accessibility);
-    let frontmost = sys::frontmost_app().map(|a| a.pid);
+    let front = sys::frontmost_app();
+    let frontmost = front.as_ref().map(|a| a.pid);
+    let no_type_app = text::is_no_type_app(front.as_ref().and_then(|a| a.bundle_id.as_deref()));
     let field = if trusted {
         sys::focused_field()
     } else {
         text::Field::Unknown
     };
-    match text::plan(trusted, target, frontmost, method, field) {
+    match text::plan(trusted, target, frontmost, no_type_app, method, field) {
         text::Plan::NoField => {
             sys::copy_to_clipboard(text)?;
             Ok(InsertOutcome::NoField)

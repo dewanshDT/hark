@@ -25,8 +25,11 @@ pub enum InsertOutcome {
 pub(crate) enum Field {
     /// A text field, text area or anything whose value can be set.
     Editable,
-    /// Something is focused (or nothing is) and it is not a text input.
+    /// Something is focused and it is not a recognisable text input. Terminal views look like
+    /// this, so text is still typed into them.
     NotEditable,
+    /// Nothing at all has focus.
+    NoFocus,
     /// The app does not answer accessibility queries; try anyway.
     Unknown,
 }
@@ -51,10 +54,17 @@ pub(crate) enum Plan {
     Type,
 }
 
+/// Bundle ids where typing blindly would do harm: Hark itself and the Finder (desktop).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn is_no_type_app(bundle_id: Option<&str>) -> bool {
+    bundle_id.is_some_and(|b| b.starts_with("dev.dewansh.hark") || b == "com.apple.finder")
+}
+
 pub(crate) fn plan(
     trusted: bool,
     target: Option<i32>,
     frontmost: Option<i32>,
+    no_type_app: bool,
     method: InsertMethod,
     field: Field,
 ) -> Plan {
@@ -62,17 +72,19 @@ pub(crate) fn plan(
     if !trusted {
         return Plan::Copy;
     }
-    if field == Field::NotEditable {
+    if field == Field::NoFocus {
         return if target_lost {
             Plan::Copy
         } else {
             Plan::NoField
         };
     }
-    // The user moved on: the text goes where the cursor is now, but only if that is surely a
-    // text field, never blindly into whatever else took focus.
-    if target_lost && field != Field::Editable {
-        return Plan::Copy;
+    if field != Field::Editable && (no_type_app || target_lost) {
+        return if target_lost {
+            Plan::Copy
+        } else {
+            Plan::NoField
+        };
     }
     match method {
         InsertMethod::Paste => Plan::Paste,
@@ -173,41 +185,33 @@ mod tests {
 
     #[test]
     fn plan_mapping() {
+        use Field::*;
         use InsertMethod::*;
-        assert_eq!(
-            plan(false, None, Some(1), Paste, Field::Editable),
-            Plan::Copy
-        );
-        assert_eq!(
-            plan(true, Some(2), Some(1), Paste, Field::Editable),
-            Plan::Paste,
-            "the cursor moved to another text field"
-        );
-        assert_eq!(
-            plan(true, Some(2), Some(1), Paste, Field::Unknown),
-            Plan::Copy
-        );
-        assert_eq!(
-            plan(true, Some(2), Some(1), Paste, Field::NotEditable),
-            Plan::Copy
-        );
-        assert_eq!(
-            plan(true, Some(1), None, Paste, Field::Editable),
-            Plan::Paste
-        );
-        assert_eq!(
-            plan(true, Some(1), Some(1), Paste, Field::Editable),
-            Plan::Paste
-        );
-        assert_eq!(plan(true, None, Some(1), Type, Field::Unknown), Plan::Type);
-        assert_eq!(
-            plan(true, Some(1), Some(1), Paste, Field::NotEditable),
-            Plan::NoField
-        );
-        assert_eq!(
-            plan(false, None, None, Paste, Field::NotEditable),
-            Plan::Copy
-        );
+        let p = |trusted, target, front, no_type, field| {
+            plan(trusted, target, front, no_type, Paste, field)
+        };
+        assert_eq!(p(false, None, Some(1), false, Editable), Plan::Copy);
+        assert_eq!(p(true, Some(1), Some(1), false, Editable), Plan::Paste);
+        assert_eq!(p(true, Some(2), Some(1), false, Editable), Plan::Paste);
+        assert_eq!(p(true, Some(1), None, false, Editable), Plan::Paste);
+        assert_eq!(p(true, Some(2), Some(1), false, Unknown), Plan::Copy);
+        assert_eq!(p(true, Some(2), Some(1), false, NotEditable), Plan::Copy);
+        assert_eq!(p(true, Some(1), Some(1), false, NotEditable), Plan::Paste);
+        assert_eq!(p(true, Some(1), Some(1), false, Unknown), Plan::Paste);
+        assert_eq!(p(true, None, Some(1), false, NotEditable), Plan::Paste);
+        assert_eq!(p(true, Some(1), Some(1), false, NoFocus), Plan::NoField);
+        assert_eq!(p(true, Some(1), Some(1), true, NotEditable), Plan::NoField);
+        assert_eq!(p(true, Some(1), Some(1), true, Editable), Plan::Paste);
+        assert_eq!(p(false, None, None, false, NoFocus), Plan::Copy);
+        assert_eq!(plan(true, None, Some(1), false, Type, Unknown), Plan::Type);
+    }
+
+    #[test]
+    fn no_type_apps() {
+        assert!(is_no_type_app(Some("com.apple.finder")));
+        assert!(is_no_type_app(Some("dev.dewansh.hark.settings")));
+        assert!(!is_no_type_app(Some("com.apple.Terminal")));
+        assert!(!is_no_type_app(None));
     }
 
     #[test]

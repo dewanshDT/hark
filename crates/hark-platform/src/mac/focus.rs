@@ -83,7 +83,7 @@ pub(crate) fn focused_field() -> Field {
         CFRelease(system);
         let focused = match focused {
             Ok(f) => f,
-            Err(AX_NO_VALUE) => return Field::NotEditable,
+            Err(AX_NO_VALUE) => return Field::NoFocus,
             Err(_) => return Field::Unknown,
         };
         let role = attribute(focused, "AXRole")
