@@ -4,7 +4,7 @@ use crate::menu::IconState;
 
 /// Canvas size in pixels.
 pub const SIZE: u32 = 44;
-/// Frames of the rippling working animation.
+/// Frames of the working animation, words arriving.
 pub const WORKING_FRAMES: usize = 4;
 
 const RED: [u8; 3] = [0xFF, 0x5A, 0x5F];
@@ -48,14 +48,23 @@ impl Canvas {
         }
     }
 
-    fn bar(&mut self, colour: [u8; 3], cx: f32, height: f32, width: f32) {
-        let cy = SIZE as f32 / 2.0;
-        let (hw, hh) = (width / 2.0, height / 2.0);
-        self.paint(colour, move |x, y| {
-            let (dx, dy) = ((x - cx).abs(), (y - cy).abs() - (hh - hw));
-            let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
-            let inside = dx.max(dy).min(0.0);
-            0.5 - (outside + inside - hw)
+    fn outline(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, stroke: f32) {
+        let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+        let (hx, hy) = (w / 2.0 - radius, h / 2.0 - radius);
+        self.paint(BLACK, move |px, py| {
+            let (dx, dy) = ((px - cx).abs() - hx, (py - cy).abs() - hy);
+            let d =
+                (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt() + dx.max(dy).min(0.0) - radius;
+            0.5 - (d.abs() - stroke / 2.0)
+        });
+    }
+
+    fn line(&mut self, (x0, y0): (f32, f32), (x1, y1): (f32, f32), stroke: f32) {
+        self.paint(BLACK, move |px, py| {
+            let (vx, vy) = (x1 - x0, y1 - y0);
+            let t = (((px - x0) * vx + (py - y0) * vy) / (vx * vx + vy * vy)).clamp(0.0, 1.0);
+            let d = ((px - x0 - t * vx).powi(2) + (py - y0 - t * vy).powi(2)).sqrt();
+            0.5 - (d - stroke / 2.0)
         });
     }
 
@@ -66,35 +75,27 @@ impl Canvas {
         });
     }
 
-    fn bars(&mut self, heights: &[f32]) {
-        let width = 4.0;
-        let gap = 4.0;
-        let total = heights.len() as f32 * width + (heights.len() as f32 - 1.0) * gap;
-        let left = (SIZE as f32 - total) / 2.0 + width / 2.0;
-        for (i, h) in heights.iter().enumerate() {
-            self.bar(BLACK, left + i as f32 * (width + gap), *h, width);
-        }
+    fn band(&mut self, second_end: f32) {
+        self.outline(4.0, 11.0, 36.0, 22.0, 4.0, 3.2);
+        self.line((11.0, 18.8), (33.0, 18.8), 3.2);
+        self.line((11.0, 25.2), (second_end, 25.2), 3.2);
     }
 }
 
-const READY: [f32; 5] = [12.0, 22.0, 32.0, 22.0, 12.0];
-const RIPPLE: [[f32; 5]; WORKING_FRAMES] = [
-    [12.0, 26.0, 16.0, 32.0, 14.0],
-    [18.0, 14.0, 30.0, 20.0, 26.0],
-    [28.0, 20.0, 12.0, 26.0, 32.0],
-    [20.0, 32.0, 22.0, 12.0, 24.0],
-];
+const READY_END: f32 = 22.0;
+/// End x of the second caption line per working frame; the ready icon ends at 22.
+const WORDS: [f32; WORKING_FRAMES] = [14.0, 18.0, 23.0, 28.0];
 
 /// Draws the icon for `state`; `frame` only matters for [`IconState::Working`].
 pub fn render(state: IconState, frame: usize) -> Icon {
     let mut c = Canvas::new();
     let template = match state {
         IconState::Ready => {
-            c.bars(&READY);
+            c.band(READY_END);
             true
         }
         IconState::Working => {
-            c.bars(&RIPPLE[frame % WORKING_FRAMES]);
+            c.band(WORDS[frame % WORKING_FRAMES]);
             true
         }
         IconState::Listening => {
@@ -138,13 +139,19 @@ mod tests {
     }
 
     #[test]
-    fn waveform_is_a_template_with_a_tall_middle() {
+    fn ready_is_a_caption_band_template() {
         let ready = render(IconState::Ready, 0);
         assert!(ready.template);
-        assert_eq!(alpha(&ready, 22, 22), 255);
-        assert_eq!(alpha(&ready, 22, 8), 255);
-        assert_eq!(alpha(&ready, 22, 2), 0);
-        assert_eq!(alpha(&ready, 22 - 16, 8), 0, "outer bars are shorter");
+        assert_eq!(alpha(&ready, 22, 11), 255, "top edge of the outline");
+        assert_eq!(alpha(&ready, 4, 22), 255, "left edge of the outline");
+        assert_eq!(alpha(&ready, 22, 19), 255, "first line");
+        assert_eq!(alpha(&ready, 16, 25), 255, "second line");
+        assert_eq!(alpha(&ready, 30, 25), 0, "second line is short");
+        assert_eq!(alpha(&ready, 22, 22), 0, "between the lines");
+        assert_eq!(alpha(&ready, 22, 29), 0, "below the lines inside the band");
+        for (x, y) in [(0, 0), (43, 0), (0, 43), (43, 43)] {
+            assert_eq!(alpha(&ready, x, y), 0);
+        }
     }
 
     #[test]

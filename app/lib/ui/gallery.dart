@@ -506,7 +506,7 @@ final galleryEntries = <GalleryEntry>[
   GalleryEntry(
     'Icons',
     'HarkIcon',
-    '20 px grid, 1.6 px round strokes. The waveform is the Hark mark.',
+    '20 px grid, 1.6 px round strokes. The caption band is the Hark mark.',
     (context) => Wrap(
       spacing: 14,
       runSpacing: 14,

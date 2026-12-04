@@ -9,7 +9,7 @@ enum HarkIcons {
     'M10 3a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1-5 0v-4A2.5 2.5 0 0 1 10 3zM5 9.5a5 5 0 0 0 10 0M10 14.5V17',
   ),
   keyboard('M3 6h14v9H3zM6 9h1M9 9h1M12 9h1M6 12h8'),
-  captions('M3 5h14v10H3zM6 12h8M6 9h5'),
+  captions('M3 5h14v10H3zM6 8.6h8M6 11.4h5'),
   model('M6 6h8v8H6zM8 3v3M12 3v3M8 14v3M12 14v3M3 8h3M3 12h3M14 8h3M14 12h3'),
   cleanup('M4 6h8M4 10h12M4 14h6M14 13l2 2 2-3'),
   vocabulary('M5 4h9a1 1 0 0 1 1 1v11H6a1 1 0 0 1-1-1zM5 13h10'),
