@@ -2347,7 +2347,7 @@ dependencies = [
 
 [[package]]
 name = "hark-agent"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -2371,7 +2371,7 @@ dependencies = [
 
 [[package]]
 name = "hark-app-client"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hark-core",
  "hark-ipc",
@@ -2382,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "hark-audio"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "cpal",
  "hound",
@@ -2393,7 +2393,7 @@ dependencies = [
 
 [[package]]
 name = "hark-cleanup"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hark-core",
  "hark-models",
@@ -2405,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "hark-cli"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2426,7 +2426,7 @@ dependencies = [
 
 [[package]]
 name = "hark-config"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "directories",
  "hark-core",
@@ -2438,7 +2438,7 @@ dependencies = [
 
 [[package]]
 name = "hark-core"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "regex",
  "serde",
@@ -2448,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "hark-engines"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hark-audio",
  "hark-core",
@@ -2460,7 +2460,7 @@ dependencies = [
 
 [[package]]
 name = "hark-ffi"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
@@ -2478,7 +2478,7 @@ dependencies = [
 
 [[package]]
 name = "hark-ipc"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "directories",
  "hark-core",
@@ -2491,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "hark-models"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "bzip2 0.4.4",
  "directories",
@@ -2507,7 +2507,7 @@ dependencies = [
 
 [[package]]
 name = "hark-overlay"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hark-config",
  "objc2 0.6.5",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "hark-platform"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "block2 0.6.2",
  "core-foundation 0.10.1",
@@ -2535,7 +2535,7 @@ dependencies = [
 
 [[package]]
 name = "hark-store"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hark-config",
  "hark-core",
@@ -2551,7 +2551,7 @@ dependencies = [
 
 [[package]]
 name = "hark-worker"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "hark-audio",
@@ -2569,7 +2569,7 @@ dependencies = [
 
 [[package]]
 name = "hark-worker-client"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "hark-core",
  "hark-ipc",
