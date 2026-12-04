@@ -137,11 +137,21 @@ pub fn activate_app(pid: i32) -> bool {
 }
 
 /// Puts `text` into the focused app. Without Accessibility, or when `target` is no longer
-/// frontmost, the text goes to the clipboard and [`InsertOutcome::Copied`] is returned.
+/// frontmost, the text goes to the clipboard and [`InsertOutcome::Copied`] is returned; when
+/// no text field has focus it goes there too, as [`InsertOutcome::NoField`].
 pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Result<InsertOutcome> {
     let trusted = perm::is_granted(sys::permissions().accessibility);
     let frontmost = sys::frontmost_app().map(|a| a.pid);
-    match text::plan(trusted, target, frontmost, method) {
+    let field = if trusted {
+        sys::focused_field()
+    } else {
+        text::Field::Unknown
+    };
+    match text::plan(trusted, target, frontmost, method, field) {
+        text::Plan::NoField => {
+            sys::copy_to_clipboard(text)?;
+            Ok(InsertOutcome::NoField)
+        }
         text::Plan::Copy => {
             sys::copy_to_clipboard(text)?;
             Ok(InsertOutcome::Copied)

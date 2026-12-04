@@ -1007,6 +1007,14 @@ impl Controller {
                 self.record(false);
                 self.fail(ErrorKind::Insert, Some(notice));
             }
+            Ok(InsertOutcome::NoField) => {
+                let notice = message(
+                    "Copied to clipboard",
+                    &format!("No text field was selected in {app}. Paste with \u{2318}V."),
+                );
+                self.record(false);
+                self.fail(ErrorKind::Insert, Some(notice));
+            }
             Err(e) => {
                 tracing::warn!("insert failed: {e}");
                 let _ = self.d.host.copy(text);
@@ -1238,6 +1246,12 @@ impl Controller {
             }
             Ok(InsertOutcome::Copied) => {
                 error(self, "Couldn't type that. The text is on the clipboard.");
+            }
+            Ok(InsertOutcome::NoField) => {
+                error(
+                    self,
+                    "No text field was selected. The text is on the clipboard.",
+                );
             }
             Err(e) => {
                 tracing::warn!("insert for app failed: {e}");

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/repositories.dart';
 import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
 
@@ -64,28 +65,74 @@ class ShortcutSetting extends ConsumerStatefulWidget {
 
 class _ShortcutSettingState extends ConsumerState<ShortcutSetting> {
   bool _recording = false;
+  bool _agentListening = false;
+  int _generation = 0;
+  AgentRepository? _agent;
   String? _warning;
   LogicalKeyboardKey? _lone;
 
-  void _stop() => setState(() {
-    _recording = false;
-    _warning = null;
-    _lone = null;
-  });
+  @override
+  void dispose() {
+    if (_agentListening) _agent?.cancelRecordShortcut();
+    super.dispose();
+  }
 
-  void _commit(List<String> tokens) {
+  void _stop() {
+    _generation++;
+    if (_agentListening) _agent?.cancelRecordShortcut();
+    setState(() {
+      _recording = false;
+      _agentListening = false;
+      _warning = null;
+      _lone = null;
+    });
+  }
+
+  void _begin() {
+    _agent = ref.read(agentRepositoryProvider);
+    setState(() {
+      _recording = true;
+      _agentListening = true;
+      _warning = null;
+      _lone = null;
+    });
+    _listen();
+  }
+
+  Future<void> _listen() async {
+    final generation = ++_generation;
+    final result = await _agent!.recordShortcut();
+    if (!mounted || generation != _generation) return;
+    switch (result.kind) {
+      case ShortcutRecordingKind.recorded:
+        if (!_commit(result.text!.split('+'))) _listen();
+      case ShortcutRecordingKind.rejected:
+        setState(() => _warning = result.text);
+        _listen();
+      case ShortcutRecordingKind.cancelled || ShortcutRecordingKind.timedOut:
+        _agentListening = false;
+        _stop();
+      case ShortcutRecordingKind.unavailable:
+        setState(() => _agentListening = false);
+    }
+  }
+
+  bool _commit(List<String> tokens) {
     final warning = shortcutWarning(tokens);
     if (warning != null) {
       setState(() => _warning = warning);
-      return;
+      return false;
     }
+    _agentListening = false;
     ref
         .read(settingsProvider.notifier)
         .change((s) => s.copyWith(shortcut: tokens));
     _stop();
+    return true;
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (_agentListening) return KeyEventResult.handled;
     final key = event.logicalKey;
     if (event is KeyDownEvent) {
       if (key == LogicalKeyboardKey.escape) {
@@ -130,7 +177,7 @@ class _ShortcutSettingState extends ConsumerState<ShortcutSetting> {
       prefix: s.startMode == StartMode.hold ? 'Hold' : 'Tap',
       recording: _recording,
       warning: _warning,
-      onChange: () => setState(() => _recording = true),
+      onChange: _begin,
       onCancel: _stop,
       onUseFn: () => _commit(const ['fn']),
     );

@@ -1468,3 +1468,36 @@ fn a_denied_accessibility_notice_names_the_app_and_refreshes_the_cache() {
         hark_ipc::PermissionState::Denied
     );
 }
+
+#[test]
+fn no_focused_text_field_keeps_the_text_on_the_clipboard_and_says_so() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().insert = Some(Ok(InsertOutcome::NoField));
+    dictate(&mut c, &env, 1);
+    assert_eq!(
+        env.last_view(),
+        Some(View::Notice(Notice::Message {
+            title: "Copied to clipboard".into(),
+            body: "No text field was selected in Notes. Paste with \u{2318}V.".into(),
+        }))
+    );
+    assert!(!env.log.borrow().records[0].inserted);
+    assert!(
+        !sent(&env)
+            .iter()
+            .any(|(_, m)| matches!(m, Message::Event(AppEvent::Inserted { .. })))
+    );
+    assert_eq!(env.count("undo"), 0);
+}
+
+#[test]
+fn insert_again_without_a_text_field_reports_an_error() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::OpenSettingsApp));
+    env.knobs.borrow_mut().insert = Some(Ok(InsertOutcome::NoField));
+    app(&mut c, 1, Message::InsertText { text: "x".into() });
+    assert!(sent(&env).iter().any(|(_, m)| matches!(
+        m,
+        Message::Event(AppEvent::Error { message, .. }) if message.contains("No text field")
+    )));
+}

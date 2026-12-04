@@ -472,6 +472,34 @@ class FakeAgentRepository implements AgentRepository {
   @override
   Future<void> refresh() async => refreshes++;
 
+  /// What [recordShortcut] answers; null leaves it pending until [finishRecording].
+  ShortcutRecording? recordAnswer = const ShortcutRecording(
+    ShortcutRecordingKind.unavailable,
+    'Hark is not running.',
+  );
+  int recordings = 0;
+  int recordingCancels = 0;
+  Completer<ShortcutRecording>? _recording;
+
+  @override
+  Future<ShortcutRecording> recordShortcut() {
+    recordings++;
+    final answer = recordAnswer;
+    if (answer != null) return Future.value(answer);
+    return (_recording = Completer<ShortcutRecording>()).future;
+  }
+
+  void finishRecording(ShortcutRecording result) =>
+      _recording?.complete(result);
+
+  @override
+  Future<void> cancelRecordShortcut() async {
+    recordingCancels++;
+    _recording?.complete(
+      const ShortcutRecording(ShortcutRecordingKind.cancelled),
+    );
+  }
+
   MemoryFigures figures = const MemoryFigures(
     rightNowMb: 14,
     whileTalkingMb: 474,
