@@ -783,6 +783,11 @@ fn without_accessibility_the_text_is_copied_and_the_user_told() {
     key(&mut c, &env, KeyEvent::Esc);
     assert!(c.sticky.is_none());
     assert!(env.log.borrow().hidden > hidden);
+    assert!(
+        !c.quit_requested,
+        "dismissing a notice never quits the agent"
+    );
+    assert!(c.handle(Input::Overlay(OverlayAction::Dismiss)));
 }
 
 #[test]

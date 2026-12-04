@@ -13,7 +13,7 @@ use core_graphics::event::{
 };
 
 use super::perms::is_trusted;
-use crate::keys::{KeyEvent, Recorder, Tracker};
+use crate::keys::{KeyEvent, Recorder, Tracker, is_synthetic};
 use crate::{Error, KeyMsg, Result, Shortcut};
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -124,6 +124,9 @@ fn run(
                          kind: CGEventType,
                          event: &CGEvent|
           -> Option<CGEvent> {
+        if is_synthetic(event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA)) {
+            return None;
+        }
         let at = Instant::now();
         let send = |event| {
             let _ = sender.send(KeyMsg { event, at });
