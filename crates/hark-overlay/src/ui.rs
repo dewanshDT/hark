@@ -5,85 +5,125 @@ use std::rc::Rc;
 use hark_config::{CaptionAlign, Captions};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
-use crate::model::{self, ButtonKind, Icon, Line, SegStyle, Tone, ViewModel};
+use crate::model::{self, ButtonKind, ChipPart, Line, Pill, SegStyle, ViewModel};
 
 slint::include_modules!();
 
-fn seg_data(line: &Line) -> LineData {
-    let segs: Vec<SegData> = line
-        .segs
+fn model_of<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
+    ModelRc::from(Rc::new(VecModel::from(items)))
+}
+
+fn line_data(line: &Line, alpha: &dyn Fn(usize) -> f32) -> LineData {
+    let words: Vec<WordData> = line
+        .words
         .iter()
-        .map(|s| SegData {
-            text: SharedString::from(s.text.as_str()),
-            style: match s.style {
+        .enumerate()
+        .map(|(i, w)| WordData {
+            text: SharedString::from(w.text.as_str()),
+            style: match w.style {
                 SegStyle::Normal => 0,
                 SegStyle::Dim => 1,
                 SegStyle::Struck => 2,
             },
-            gap: s.gap,
+            gap: w.gap,
+            join: if w.joined { line.words[i + 1].gap } else { 0.0 },
+            alpha: alpha(w.index),
         })
         .collect();
     LineData {
-        segs: ModelRc::from(Rc::new(VecModel::from(segs))),
+        words: model_of(words),
     }
 }
 
-fn lines_model(lines: &[Line]) -> ModelRc<LineData> {
-    let data: Vec<LineData> = lines.iter().map(seg_data).collect();
-    ModelRc::from(Rc::new(VecModel::from(data)))
+fn pill_data(p: &Pill, index: usize) -> PillData {
+    PillData {
+        label: p.label.as_str().into(),
+        key: p.key.as_deref().unwrap_or("").into(),
+        kind: match p.kind {
+            ButtonKind::Normal => 0,
+            ButtonKind::Primary => 1,
+            ButtonKind::Accent => 2,
+        },
+        index: index as i32,
+    }
 }
 
-/// Push `vm` and the style settings of `cfg` into the window.
-pub fn apply(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions) {
-    ui.set_has_chip(vm.chip.is_some());
-    if let Some(chip) = &vm.chip {
-        ui.set_chip(ChipData {
-            text: chip.text.as_str().into(),
-            tone: match chip.tone {
-                Tone::Plain => 0,
-                Tone::Live => 1,
-                Tone::Working => 2,
-            },
-        });
-    }
-    ui.set_lines(lines_model(&vm.lines));
-    ui.set_has_card(vm.card.is_some());
-    if let Some(card) = &vm.card {
-        let buttons: Vec<ButtonData> = card
+/// Push `vm` and the style settings of `cfg` into the window. `alpha` gives the opacity of the
+/// word at an index, for fading new words in.
+pub fn apply(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions, alpha: &dyn Fn(usize) -> f32) {
+    let chips: Vec<ChipData> = vm
+        .chips
+        .iter()
+        .map(|c| {
+            let parts: Vec<PartData> = c
+                .parts
+                .iter()
+                .map(|p| {
+                    let (kind, text) = match p {
+                        ChipPart::Dot => (0, ""),
+                        ChipPart::Check => (1, ""),
+                        ChipPart::Dots => (2, ""),
+                        ChipPart::Text(t) => (3, t.as_str()),
+                        ChipPart::Dim(t) => (4, t.as_str()),
+                        ChipPart::Key(t) => (5, t.as_str()),
+                    };
+                    PartData {
+                        kind,
+                        text: text.into(),
+                    }
+                })
+                .collect();
+            ChipData {
+                parts: model_of(parts),
+                subdued: c.subdued,
+            }
+        })
+        .collect();
+    ui.set_chips(model_of(chips));
+    ui.set_lines(model_of(
+        vm.lines.iter().map(|l| line_data(l, alpha)).collect(),
+    ));
+
+    let mut next = 0;
+    ui.set_has_toast(vm.toast.is_some());
+    if let Some(toast) = &vm.toast {
+        ui.set_toast_label(toast.label.as_str().into());
+        let buttons: Vec<PillData> = toast
             .buttons
             .iter()
-            .map(|b| ButtonData {
-                label: b.label.as_str().into(),
-                key: b.key.unwrap_or("").into(),
-                kind: match b.kind {
-                    ButtonKind::Normal => 0,
-                    ButtonKind::Primary => 1,
-                    ButtonKind::Link => 2,
-                },
+            .map(|b| {
+                next += 1;
+                pill_data(b, next - 1)
             })
             .collect();
-        ui.set_card(CardData {
-            icon: match card.icon {
-                None | Some(Icon::None) => 0,
-                Some(Icon::Check) => 1,
-                Some(Icon::Alert) => 2,
-            },
-            title: card.title.as_str().into(),
-            body: lines_model(&card.body),
-            body_size: card.body_size,
-            body_muted: card.body_muted,
-            buttons: ModelRc::from(Rc::new(VecModel::from(buttons))),
-            compact: card.compact,
-        });
+        ui.set_toast_buttons(model_of(buttons));
     }
+    let rows: Vec<PillRowData> = vm
+        .pills
+        .iter()
+        .map(|row| {
+            let pills: Vec<PillData> = row
+                .iter()
+                .map(|p| {
+                    next += 1;
+                    pill_data(p, next - 1)
+                })
+                .collect();
+            PillRowData {
+                pills: model_of(pills),
+            }
+        })
+        .collect();
+    ui.set_pill_rows(model_of(rows));
+
     ui.set_align(match crate::placement::Placement::from_config(cfg).align {
         CaptionAlign::Left => 0,
         CaptionAlign::Center => 1,
         CaptionAlign::Right => 2,
     });
     ui.set_caption_size(model::text_size(cfg));
-    let alpha = (cfg.background.clamp(0.4, 1.0) * 255.0).round() as u8;
-    ui.set_band_fill(Color::from_argb_u8(alpha, 8, 8, 8));
+    let a = (cfg.background.clamp(0.4, 1.0) * 255.0).round() as u8;
+    ui.set_band_fill(Color::from_argb_u8(a, 8, 8, 8));
 }
 
 /// Size the window to its content. Returns the logical size.

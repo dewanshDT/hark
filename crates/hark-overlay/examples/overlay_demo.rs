@@ -48,10 +48,16 @@ fn listening(words: &[&str], secs: u64, warming: bool, toggle: bool) -> View {
         elapsed: Duration::from_secs(secs),
         warming,
         toggle,
-        caption: Caption {
-            text: words.join(" "),
-            stable_words: words.len().saturating_sub(2),
-        },
+        shortcut: "fn".into(),
+        app: Some("Notes".into()),
+        caption: caption(words),
+    }
+}
+
+fn caption(words: &[&str]) -> Caption {
+    Caption {
+        text: words.join(" "),
+        stable_words: words.len().saturating_sub(2),
     }
 }
 
@@ -74,7 +80,10 @@ fn script(overlay: OverlayHandle) {
             pause(0.24);
         }
         pause(0.8);
-        overlay.set_view(View::Working);
+        overlay.set_view(View::Working {
+            app: Some("Notes".into()),
+            caption: caption(&words),
+        });
         pause(1.5);
         overlay.set_view(View::Inserted {
             app: "Notes".into(),
@@ -83,11 +92,17 @@ fn script(overlay: OverlayHandle) {
         });
         pause(6.5);
         overlay.set_view(View::Review {
+            app: Some("Notes".into()),
             raw: RAW.into(),
             cleaned: CLEANED.into(),
+            fixes: 4,
+            shortcut: "fn".into(),
         });
         pause(8.0);
-        overlay.set_view(View::NothingHeard);
+        overlay.set_view(View::NothingHeard {
+            shortcut: "fn".into(),
+            toggle: false,
+        });
         pause(3.0);
         for notice in [
             Notice::MicDenied,

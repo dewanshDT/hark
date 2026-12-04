@@ -1,5 +1,6 @@
-//! Turns a [`View`] into the flat view model the renderer draws: status chip, caption lines and
-//! an optional card with buttons. All text is wrapped here, so the renderer needs no measuring.
+//! Turns a [`View`] into the flat view model the renderer draws: status chips, caption bands,
+//! action pills and the inserted toast. All text is wrapped here, so the renderer needs no
+//! measuring.
 
 use std::time::Duration;
 
@@ -8,7 +9,7 @@ use hark_config::Captions;
 use crate::diff::original_tokens;
 use crate::placement::Placement;
 use crate::text::{Measure, Weight, wrap};
-use crate::view::{Notice, OverlayAction, View};
+use crate::view::{Caption, Notice, OverlayAction, View};
 
 /// How long the inserted toast stays.
 pub const TOAST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -17,80 +18,82 @@ pub const NOTHING_HEARD_TIMEOUT: Duration = Duration::from_secs(2);
 
 const MAX_LINES: u32 = 4;
 const BAND_PADDING_X: f32 = 12.0;
-const CARD_MAX_WIDTH: f32 = 600.0;
-const CARD_PADDING: f32 = 16.0;
-const CARD_BODY_SIZE: f32 = 16.0;
-const NOTICE_BODY_SIZE: f32 = 14.0;
+const PILL_TEXT_SIZE: f32 = 14.0;
+const PILL_PADDING_X: f32 = 16.0;
+const PILL_GAP: f32 = 8.0;
+const KEY_TEXT_SIZE: f32 = 11.0;
+const ESC_TEXT_SIZE: f32 = 12.0;
+const KEY_MIN_WIDTH: f32 = 20.0;
+const KEY_PADDING_X: f32 = 5.0;
 
-/// The colour meaning of the status chip's dot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tone {
-    /// No dot.
-    Plain,
-    /// Red: the mic is live.
-    Live,
-    /// Working bars.
-    Working,
+/// One piece of a status chip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ChipPart {
+    /// Pulsing red dot: the mic is live.
+    Dot,
+    /// Green check: done.
+    Check,
+    /// Three pulsing dots: working.
+    Dots,
+    /// Full-strength text.
+    Text(String),
+    /// Dimmed text.
+    Dim(String),
+    /// Shortcut drawn as a keycap.
+    Key(String),
 }
 
-/// The status line above the captions.
+/// A status chip above the captions.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chip {
-    /// Status sentence.
-    pub text: String,
-    /// Dot style.
-    pub tone: Tone,
+    /// Contents, left to right.
+    pub parts: Vec<ChipPart>,
+    /// Quieter chip, used for the target app.
+    pub subdued: bool,
 }
 
-/// How a run of words is drawn.
+/// How a word is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SegStyle {
     /// Full strength.
     Normal,
     /// 55% opacity: not settled yet.
     Dim,
-    /// Removed by clean-up: dim and struck through.
+    /// Removed by clean-up: grey and struck through.
     Struck,
 }
 
-/// A run of words in one style.
+/// One word of a caption band.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Seg {
-    /// The words, single-space separated.
+pub struct Word {
+    /// The word.
     pub text: String,
     /// Drawing style.
     pub style: SegStyle,
-    /// Space in px before this run (zero for the first run of a line).
+    /// Space in px before this word (zero for the first word of a line).
     pub gap: f32,
+    /// Position in the whole text, used to fade in new words.
+    pub index: usize,
+    /// The strike-through continues into the next word.
+    pub joined: bool,
 }
 
 /// One wrapped line.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Line {
-    /// Runs left to right.
-    pub segs: Vec<Seg>,
+    /// Words left to right.
+    pub words: Vec<Word>,
 }
 
-/// The icon in a card header.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Icon {
-    /// None.
-    None,
-    /// Green check: done.
-    Check,
-    /// Amber mark: needs action.
-    Alert,
-}
-
-/// Button emphasis.
+/// Pill emphasis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonKind {
-    /// Quiet button.
+    /// Black pill.
     Normal,
     /// The one primary action (white).
     Primary,
-    /// Text-only action.
-    Link,
+    /// Blue text inside the toast.
+    Accent,
 }
 
 /// What a button does.
@@ -102,47 +105,39 @@ pub enum ButtonAction {
     ToggleOriginal,
 }
 
-/// An action button.
+/// An action pill.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Button {
+pub struct Pill {
     /// Label.
     pub label: String,
-    /// Keycap hint, such as `fn` or `esc`.
-    pub key: Option<&'static str>,
+    /// Shortcut hint, such as `fn` or `esc`.
+    pub key: Option<String>,
     /// Emphasis.
     pub kind: ButtonKind,
     /// What it does.
     pub action: ButtonAction,
 }
 
-/// The card under the chip: toast, review, original text or a notice.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Card {
-    /// Header icon.
-    pub icon: Option<Icon>,
-    /// Header text; empty for none.
-    pub title: String,
-    /// Wrapped body.
-    pub body: Vec<Line>,
-    /// Body text size in px.
-    pub body_size: f32,
-    /// Body in the muted colour.
-    pub body_muted: bool,
-    /// Buttons, left to right.
-    pub buttons: Vec<Button>,
-    /// Header and buttons share one row (the toast).
-    pub compact: bool,
+/// The one-pill confirmation after inserting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Toast {
+    /// "Inserted into Notes".
+    pub label: String,
+    /// Undo and Show original.
+    pub buttons: Vec<Pill>,
 }
 
 /// Everything the renderer draws.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ViewModel {
-    /// Status chip.
-    pub chip: Option<Chip>,
-    /// Caption lines, oldest first.
+    /// Status chips, one row.
+    pub chips: Vec<Chip>,
+    /// Caption band lines, oldest first.
     pub lines: Vec<Line>,
-    /// Card.
-    pub card: Option<Card>,
+    /// Action pills, wrapped into rows.
+    pub pills: Vec<Vec<Pill>>,
+    /// Inserted confirmation; replaces everything else.
+    pub toast: Option<Toast>,
     /// Hide after this long.
     pub timeout: Option<Duration>,
 }
@@ -150,7 +145,17 @@ pub struct ViewModel {
 impl ViewModel {
     /// Buttons need clicks; otherwise the window is click-through.
     pub fn interactive(&self) -> bool {
-        self.card.as_ref().is_some_and(|c| !c.buttons.is_empty())
+        self.toast.is_some() || !self.pills.is_empty()
+    }
+
+    /// The action of the button with flat `index`: toast buttons first, then pills row by row.
+    pub fn action(&self, index: usize) -> Option<ButtonAction> {
+        self.toast
+            .iter()
+            .flat_map(|t| t.buttons.iter())
+            .chain(self.pills.iter().flatten())
+            .nth(index)
+            .map(|p| p.action)
     }
 }
 
@@ -164,51 +169,48 @@ pub fn text_size(cfg: &Captions) -> f32 {
     cfg.size.clamp(14, 40) as f32
 }
 
-/// Group words into wrapped lines of same-style runs.
+/// Group words into wrapped lines.
 fn style_lines(
     words: &[(&str, SegStyle)],
     width: f32,
     size: f32,
-    weight: Weight,
     measure: &dyn Measure,
 ) -> Vec<Line> {
     let plain: Vec<&str> = words.iter().map(|(w, _)| *w).collect();
-    let space = measure.width(" ", size, weight);
-    wrap(&plain, width, size, weight, measure)
+    let space = measure.width(" ", size, Weight::Medium);
+    wrap(&plain, width, size, Weight::Medium, measure)
         .into_iter()
         .map(|range| {
-            let mut segs: Vec<Seg> = Vec::new();
-            for &(word, style) in &words[range] {
-                if let Some(last) = segs.last_mut().filter(|l| l.style == style) {
-                    last.text.push(' ');
-                    last.text.push_str(word);
-                } else {
-                    let gap = if segs.is_empty() { 0.0 } else { space };
-                    segs.push(Seg {
-                        text: word.to_string(),
-                        style,
-                        gap,
-                    });
-                }
-            }
-            Line { segs }
+            let last = range.end;
+            let line = range
+                .clone()
+                .map(|i| Word {
+                    text: words[i].0.to_string(),
+                    style: words[i].1,
+                    gap: if i == range.start { 0.0 } else { space },
+                    index: i,
+                    joined: i + 1 < last
+                        && words[i].1 == SegStyle::Struck
+                        && words[i + 1].1 == SegStyle::Struck,
+                })
+                .collect();
+            Line { words: line }
         })
         .collect()
 }
 
 fn caption_lines(
-    view_caption: &crate::view::Caption,
+    caption: &Caption,
     cfg: &Captions,
     placement: Placement,
     measure: &dyn Measure,
 ) -> Vec<Line> {
-    let size = text_size(cfg);
-    let words: Vec<(&str, SegStyle)> = view_caption
+    let words: Vec<(&str, SegStyle)> = caption
         .text
         .split_whitespace()
         .enumerate()
         .map(|(i, w)| {
-            let style = if i < view_caption.stable_words {
+            let style = if i < caption.stable_words {
                 SegStyle::Normal
             } else {
                 SegStyle::Dim
@@ -217,21 +219,33 @@ fn caption_lines(
         })
         .collect();
     let width = placement.max_width - 2.0 * BAND_PADDING_X;
-    let mut lines = style_lines(&words, width, size, Weight::Medium, measure);
+    let mut lines = style_lines(&words, width, text_size(cfg), measure);
     let skip = lines.len().saturating_sub(visible_lines(cfg));
     lines.drain(..skip);
     lines
 }
 
-fn body_lines(text: &str, size: f32, width: f32, measure: &dyn Measure) -> Vec<Line> {
+fn plain_lines(
+    text: &str,
+    cfg: &Captions,
+    placement: Placement,
+    measure: &dyn Measure,
+) -> Vec<Line> {
     let words: Vec<(&str, SegStyle)> = text
         .split_whitespace()
         .map(|w| (w, SegStyle::Normal))
         .collect();
-    style_lines(&words, width, size, Weight::Regular, measure)
+    let width = placement.max_width - 2.0 * BAND_PADDING_X;
+    style_lines(&words, width, text_size(cfg), measure)
 }
 
-fn original_lines(raw: &str, cleaned: &str, width: f32, measure: &dyn Measure) -> Vec<Line> {
+fn original_lines(
+    raw: &str,
+    cleaned: &str,
+    cfg: &Captions,
+    placement: Placement,
+    measure: &dyn Measure,
+) -> Vec<Line> {
     let tokens = original_tokens(raw, cleaned);
     let words: Vec<(&str, SegStyle)> = tokens
         .iter()
@@ -244,25 +258,59 @@ fn original_lines(raw: &str, cleaned: &str, width: f32, measure: &dyn Measure) -
             (t.text.as_str(), style)
         })
         .collect();
-    style_lines(&words, width, CARD_BODY_SIZE, Weight::Regular, measure)
+    let width = placement.max_width - 2.0 * BAND_PADDING_X;
+    style_lines(&words, width, text_size(cfg), measure)
 }
 
-fn button(
-    label: &str,
-    kind: ButtonKind,
-    action: ButtonAction,
-    key: Option<&'static str>,
-) -> Button {
-    Button {
+fn pill(label: &str, kind: ButtonKind, action: ButtonAction, key: Option<&str>) -> Pill {
+    Pill {
         label: label.to_string(),
-        key,
+        key: key.map(str::to_string),
         kind,
         action,
     }
 }
 
-fn emit(label: &str, kind: ButtonKind, action: OverlayAction, key: Option<&'static str>) -> Button {
-    button(label, kind, ButtonAction::Emit(action), key)
+fn emit(label: &str, kind: ButtonKind, action: OverlayAction, key: Option<&str>) -> Pill {
+    pill(label, kind, ButtonAction::Emit(action), key)
+}
+
+fn pill_width(p: &Pill, measure: &dyn Measure) -> f32 {
+    let weight = if p.kind == ButtonKind::Primary {
+        Weight::SemiBold
+    } else {
+        Weight::Regular
+    };
+    let mut w = 2.0 * PILL_PADDING_X + measure.width(&p.label, PILL_TEXT_SIZE, weight);
+    if let Some(key) = &p.key {
+        w += PILL_GAP;
+        w += if p.kind == ButtonKind::Primary {
+            (measure.width(key, KEY_TEXT_SIZE, Weight::SemiBold) + 2.0 * KEY_PADDING_X)
+                .max(KEY_MIN_WIDTH)
+        } else {
+            measure.width(key, ESC_TEXT_SIZE, Weight::Regular)
+        };
+    }
+    w
+}
+
+fn pill_rows(pills: Vec<Pill>, max_width: f32, measure: &dyn Measure) -> Vec<Vec<Pill>> {
+    let mut rows: Vec<Vec<Pill>> = Vec::new();
+    let mut used = 0.0;
+    for p in pills {
+        let w = pill_width(&p, measure);
+        match rows.last_mut() {
+            Some(row) if used + PILL_GAP + w <= max_width => {
+                row.push(p);
+                used += PILL_GAP + w;
+            }
+            _ => {
+                rows.push(vec![p]);
+                used = w;
+            }
+        }
+    }
+    rows
 }
 
 fn minutes_seconds(d: Duration) -> String {
@@ -270,31 +318,78 @@ fn minutes_seconds(d: Duration) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn notice_card(notice: &Notice, width: f32, measure: &dyn Measure) -> Card {
+fn chip(parts: Vec<ChipPart>) -> Chip {
+    Chip {
+        parts,
+        subdued: false,
+    }
+}
+
+fn target_chip(app: &Option<String>) -> Option<Chip> {
+    app.as_ref().map(|a| Chip {
+        parts: vec![ChipPart::Text(format!("\u{2192} {a}"))],
+        subdued: true,
+    })
+}
+
+fn chips(first: Chip, app: &Option<String>) -> Vec<Chip> {
+    std::iter::once(first).chain(target_chip(app)).collect()
+}
+
+fn listening_chip(elapsed: Duration, warming: bool, toggle: bool, shortcut: &str) -> Chip {
+    let timer = ChipPart::Dim(minutes_seconds(elapsed));
+    if warming {
+        return chip(vec![
+            ChipPart::Dot,
+            ChipPart::Text("Listening \u{b7} getting ready".into()),
+            timer,
+        ]);
+    }
+    let how = if toggle {
+        "\u{b7} tap"
+    } else {
+        "\u{b7} release"
+    };
+    chip(vec![
+        ChipPart::Dot,
+        ChipPart::Text("Listening".into()),
+        timer,
+        ChipPart::Dim(how.into()),
+        ChipPart::Key(shortcut.to_string()),
+        ChipPart::Dim("to finish".into()),
+    ])
+}
+
+fn dismiss() -> Pill {
+    emit(
+        "Dismiss",
+        ButtonKind::Normal,
+        OverlayAction::Dismiss,
+        Some("esc"),
+    )
+}
+
+fn notice_parts(notice: &Notice) -> (String, Vec<Pill>) {
     use ButtonKind::{Normal, Primary};
-    let (title, body, buttons) = match notice {
+    match notice {
         Notice::MicDenied => (
-            "Hark can't use the microphone".to_string(),
-            "Allow it in System Settings, then hold fn again.".to_string(),
+            "Hark can't use the microphone. Turn on access in System Settings.".into(),
             vec![
                 emit("Open Settings", Primary, OverlayAction::OpenSettings, None),
-                emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc")),
+                dismiss(),
             ],
         ),
         Notice::CannotType { app } => (
-            "Copied to clipboard".to_string(),
             format!(
-                "Hark can't type into {app} until Accessibility is allowed. Paste with \u{2318}V."
+                "Hark can't type into {app} until Accessibility is on. The text is on your clipboard."
             ),
             vec![
                 emit("Open Settings", Primary, OverlayAction::OpenSettings, None),
-                emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc")),
+                dismiss(),
             ],
         ),
         Notice::CleanupTooSlow => (
-            "Clean-up is too slow on this machine".to_string(),
-            "Dictation still works without it. Turn it on anyway, or try the lighter model."
-                .to_string(),
+            "Clean-up is too slow on this machine. Dictation still works without it.".into(),
             vec![
                 emit(
                     "Try the lighter model",
@@ -303,23 +398,13 @@ fn notice_card(notice: &Notice, width: f32, measure: &dyn Measure) -> Card {
                     None,
                 ),
                 emit("Turn on anyway", Normal, OverlayAction::TurnOnCleanup, None),
-                emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc")),
+                dismiss(),
             ],
         ),
-        Notice::Message { title, body } => (
-            title.clone(),
-            body.clone(),
-            vec![emit("Dismiss", Normal, OverlayAction::Dismiss, Some("esc"))],
-        ),
-    };
-    Card {
-        icon: Some(Icon::Alert),
-        title,
-        body: body_lines(&body, NOTICE_BODY_SIZE, width, measure),
-        body_size: NOTICE_BODY_SIZE,
-        body_muted: true,
-        buttons,
-        compact: false,
+        Notice::Message { title, body } => {
+            let title = title.trim_end_matches('.');
+            (format!("{title}. {body}"), vec![dismiss()])
+        }
     }
 }
 
@@ -332,142 +417,141 @@ pub fn build(
     measure: &dyn Measure,
 ) -> ViewModel {
     let placement = Placement::from_config(cfg);
-    let card_width = placement.max_width.min(CARD_MAX_WIDTH) - 2.0 * CARD_PADDING;
+    let showing_chip = || chip(vec![ChipPart::Text("Showing what you said".into())]);
     match view {
         View::Listening {
             elapsed,
             warming,
             toggle,
+            shortcut,
+            app,
             caption,
         } => {
-            let text = if *warming {
-                "Listening \u{b7} getting ready".to_string()
-            } else {
-                let finish = if *toggle {
-                    "tap fn to finish"
-                } else {
-                    "release fn to finish"
-                };
-                format!("Listening {} \u{b7} {finish}", minutes_seconds(*elapsed))
-            };
+            let mut lines = caption_lines(caption, cfg, placement, measure);
+            if *warming && lines.is_empty() {
+                lines = plain_lines("\u{2022} \u{2022} \u{2022}", cfg, placement, measure);
+            }
             ViewModel {
-                chip: Some(Chip {
-                    text,
-                    tone: Tone::Live,
-                }),
-                lines: caption_lines(caption, cfg, placement, measure),
+                chips: chips(listening_chip(*elapsed, *warming, *toggle, shortcut), app),
+                lines,
                 ..ViewModel::default()
             }
         }
-        View::Working => ViewModel {
-            chip: Some(Chip {
-                text: "Tidying up".to_string(),
-                tone: Tone::Working,
-            }),
+        View::Working { app, caption } => ViewModel {
+            chips: chips(
+                chip(vec![ChipPart::Text("Tidying up".into()), ChipPart::Dots]),
+                app,
+            ),
+            lines: caption_lines(caption, cfg, placement, measure),
             ..ViewModel::default()
         },
-        View::NothingHeard => ViewModel {
-            chip: Some(Chip {
-                text: "Didn't catch that".to_string(),
-                tone: Tone::Plain,
-            }),
-            timeout: Some(NOTHING_HEARD_TIMEOUT),
-            ..ViewModel::default()
-        },
+        View::NothingHeard { shortcut, toggle } => {
+            let text = if *toggle {
+                format!("Didn't catch anything. Tap {shortcut} and talk.")
+            } else {
+                format!("Didn't catch anything. Hold {shortcut} while you talk.")
+            };
+            ViewModel {
+                lines: plain_lines(&text, cfg, placement, measure),
+                timeout: Some(NOTHING_HEARD_TIMEOUT),
+                ..ViewModel::default()
+            }
+        }
         View::Inserted { app, raw, cleaned } => {
-            let card = if showing_original {
-                Card {
-                    icon: Some(Icon::Check),
-                    title: "Original".to_string(),
-                    body: original_lines(raw, cleaned, card_width, measure),
-                    body_size: CARD_BODY_SIZE,
-                    buttons: vec![
-                        emit("Undo", ButtonKind::Link, OverlayAction::Undo, None),
-                        button(
-                            "Show cleaned",
-                            ButtonKind::Link,
-                            ButtonAction::ToggleOriginal,
-                            None,
-                        ),
-                    ],
-                    ..Card::default()
-                }
-            } else {
-                Card {
-                    icon: Some(Icon::Check),
-                    title: format!("Inserted into {app}"),
-                    buttons: vec![
-                        emit("Undo", ButtonKind::Link, OverlayAction::Undo, None),
-                        button(
-                            "Show original",
-                            ButtonKind::Link,
-                            ButtonAction::ToggleOriginal,
-                            None,
-                        ),
-                    ],
-                    compact: true,
-                    ..Card::default()
-                }
-            };
+            if showing_original {
+                let pills = vec![
+                    emit("Undo", ButtonKind::Normal, OverlayAction::Undo, None),
+                    pill(
+                        "Show cleaned",
+                        ButtonKind::Normal,
+                        ButtonAction::ToggleOriginal,
+                        None,
+                    ),
+                ];
+                return ViewModel {
+                    chips: vec![showing_chip()],
+                    lines: original_lines(raw, cleaned, cfg, placement, measure),
+                    pills: pill_rows(pills, placement.max_width, measure),
+                    ..ViewModel::default()
+                };
+            }
             ViewModel {
-                card: Some(card),
-                timeout: (!showing_original).then_some(TOAST_TIMEOUT),
+                toast: Some(Toast {
+                    label: format!("Inserted into {app}"),
+                    buttons: vec![
+                        emit("Undo", ButtonKind::Accent, OverlayAction::Undo, None),
+                        pill(
+                            "Show original",
+                            ButtonKind::Normal,
+                            ButtonAction::ToggleOriginal,
+                            None,
+                        ),
+                    ],
+                }),
+                timeout: Some(TOAST_TIMEOUT),
                 ..ViewModel::default()
             }
         }
-        View::Review { raw, cleaned } => {
-            let (body, toggle) = if showing_original {
+        View::Review {
+            app,
+            raw,
+            cleaned,
+            fixes,
+            shortcut,
+        } => {
+            let (first, lines, toggle) = if showing_original {
                 (
-                    original_lines(raw, cleaned, card_width, measure),
+                    showing_chip(),
+                    original_lines(raw, cleaned, cfg, placement, measure),
                     "Show cleaned",
                 )
             } else {
+                let label = match fixes {
+                    0 => "Cleaned up".to_string(),
+                    1 => "Cleaned up \u{b7} 1 fix".to_string(),
+                    n => format!("Cleaned up \u{b7} {n} fixes"),
+                };
                 (
-                    body_lines(cleaned, CARD_BODY_SIZE, card_width, measure),
+                    chip(vec![ChipPart::Check, ChipPart::Text(label)]),
+                    plain_lines(cleaned, cfg, placement, measure),
                     "Show original",
                 )
             };
+            let pills = vec![
+                emit(
+                    "Insert",
+                    ButtonKind::Primary,
+                    OverlayAction::Insert,
+                    Some(shortcut),
+                ),
+                emit("Copy", ButtonKind::Normal, OverlayAction::Copy, None),
+                pill(
+                    toggle,
+                    ButtonKind::Normal,
+                    ButtonAction::ToggleOriginal,
+                    None,
+                ),
+                dismiss(),
+            ];
             ViewModel {
-                card: Some(Card {
-                    icon: None,
-                    title: if showing_original {
-                        "Original".to_string()
-                    } else {
-                        String::new()
-                    },
-                    body,
-                    body_size: CARD_BODY_SIZE,
-                    buttons: vec![
-                        emit(
-                            "Insert",
-                            ButtonKind::Primary,
-                            OverlayAction::Insert,
-                            Some("fn"),
-                        ),
-                        emit("Copy", ButtonKind::Normal, OverlayAction::Copy, None),
-                        button(
-                            toggle,
-                            ButtonKind::Normal,
-                            ButtonAction::ToggleOriginal,
-                            None,
-                        ),
-                        emit("Redo", ButtonKind::Normal, OverlayAction::Redo, None),
-                        emit(
-                            "Dismiss",
-                            ButtonKind::Normal,
-                            OverlayAction::Dismiss,
-                            Some("esc"),
-                        ),
-                    ],
-                    ..Card::default()
-                }),
+                chips: if showing_original {
+                    vec![first]
+                } else {
+                    chips(first, app)
+                },
+                lines,
+                pills: pill_rows(pills, placement.max_width, measure),
                 ..ViewModel::default()
             }
         }
-        View::Notice(notice) => ViewModel {
-            card: Some(notice_card(notice, card_width, measure)),
-            ..ViewModel::default()
-        },
+        View::Notice(notice) => {
+            let (text, pills) = notice_parts(notice);
+            ViewModel {
+                lines: plain_lines(&text, cfg, placement, measure),
+                pills: pill_rows(pills, placement.max_width, measure),
+                ..ViewModel::default()
+            }
+        }
     }
 }
 
@@ -477,7 +561,6 @@ mod tests {
 
     use super::*;
     use crate::text::tests::Fixed;
-    use crate::view::Caption;
 
     fn cfg(lines: u32) -> Captions {
         Captions {
@@ -495,6 +578,8 @@ mod tests {
             elapsed: Duration::from_secs(secs),
             warming,
             toggle,
+            shortcut: "fn".into(),
+            app: Some("Notes".into()),
             caption: Caption {
                 text: text.to_string(),
                 stable_words: stable,
@@ -502,40 +587,111 @@ mod tests {
         }
     }
 
-    fn texts(line: &Line) -> Vec<(&str, SegStyle)> {
-        line.segs
+    fn working(text: &str) -> View {
+        View::Working {
+            app: Some("Notes".into()),
+            caption: Caption {
+                text: text.to_string(),
+                stable_words: 99,
+            },
+        }
+    }
+
+    fn review(raw: &str, cleaned: &str, fixes: usize) -> View {
+        View::Review {
+            app: Some("Notes".into()),
+            raw: raw.into(),
+            cleaned: cleaned.into(),
+            fixes,
+            shortcut: "fn".into(),
+        }
+    }
+
+    fn words(line: &Line) -> Vec<(&str, SegStyle)> {
+        line.words
             .iter()
-            .map(|s| (s.text.as_str(), s.style))
+            .map(|w| (w.text.as_str(), w.style))
+            .collect()
+    }
+
+    fn chip_text(c: &Chip) -> String {
+        c.parts
+            .iter()
+            .map(|p| match p {
+                ChipPart::Text(t) | ChipPart::Dim(t) | ChipPart::Key(t) => t.as_str(),
+                ChipPart::Dot | ChipPart::Check | ChipPart::Dots => "",
+            })
+            .filter(|t| !t.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn line_text(vm: &ViewModel) -> String {
+        vm.lines
+            .iter()
+            .map(|l| {
+                l.words
+                    .iter()
+                    .map(|w| w.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    fn labels(vm: &ViewModel) -> Vec<&str> {
+        vm.pills
+            .iter()
+            .flatten()
+            .map(|p| p.label.as_str())
             .collect()
     }
 
     #[test]
-    fn chip_texts() {
+    fn listening_chip_and_target() {
         let c = cfg(2);
-        let chip = |v| build(&v, &c, false, &Fixed).chip.unwrap().text;
+        let vm = build(&listening("", 0, false, false, 5), &c, false, &Fixed);
         assert_eq!(
-            chip(listening("", 0, true, false, 0)),
-            "Listening \u{b7} getting ready"
-        );
-        assert_eq!(
-            chip(listening("", 0, false, false, 5)),
+            chip_text(&vm.chips[0]),
             "Listening 0:05 \u{b7} release fn to finish"
         );
+        assert_eq!(vm.chips[0].parts[0], ChipPart::Dot);
+        assert_eq!(chip_text(&vm.chips[1]), "\u{2192} Notes");
+        assert!(vm.chips[1].subdued);
+        let vm = build(&listening("", 0, false, true, 65), &c, false, &Fixed);
         assert_eq!(
-            chip(listening("", 0, false, true, 65)),
+            chip_text(&vm.chips[0]),
             "Listening 1:05 \u{b7} tap fn to finish"
         );
-        assert_eq!(chip(View::Working), "Tidying up");
-        assert_eq!(chip(View::NothingHeard), "Didn't catch that");
     }
 
     #[test]
-    fn only_the_listening_chip_is_live() {
-        let c = cfg(2);
-        let tone = |v| build(&v, &c, false, &Fixed).chip.unwrap().tone;
-        assert_eq!(tone(listening("a", 0, false, false, 1)), Tone::Live);
-        assert_eq!(tone(View::Working), Tone::Working);
-        assert_eq!(tone(View::NothingHeard), Tone::Plain);
+    fn warming_shows_dots_band() {
+        let vm = build(&listening("", 0, true, false, 1), &cfg(2), false, &Fixed);
+        assert_eq!(
+            chip_text(&vm.chips[0]),
+            "Listening \u{b7} getting ready 0:01"
+        );
+        assert_eq!(line_text(&vm), "\u{2022} \u{2022} \u{2022}");
+    }
+
+    #[test]
+    fn no_target_chip_without_an_app() {
+        let v = View::Working {
+            app: None,
+            caption: Caption::default(),
+        };
+        assert_eq!(build(&v, &cfg(2), false, &Fixed).chips.len(), 1);
+    }
+
+    #[test]
+    fn tidying_up_keeps_the_raw_captions() {
+        let vm = build(&working("um so hi"), &cfg(2), false, &Fixed);
+        assert_eq!(chip_text(&vm.chips[0]), "Tidying up");
+        assert_eq!(vm.chips[0].parts[1], ChipPart::Dots);
+        assert_eq!(line_text(&vm), "um so hi");
+        assert!(!vm.interactive());
     }
 
     #[test]
@@ -548,16 +704,22 @@ mod tests {
         );
         assert_eq!(vm.lines.len(), 1);
         assert_eq!(
-            texts(&vm.lines[0]),
-            [("um so", SegStyle::Normal), ("I think", SegStyle::Dim)]
+            words(&vm.lines[0]),
+            [
+                ("um", SegStyle::Normal),
+                ("so", SegStyle::Normal),
+                ("I", SegStyle::Dim),
+                ("think", SegStyle::Dim)
+            ]
         );
-        assert!(vm.lines[0].segs[1].gap > 0.0);
-        assert_eq!(vm.lines[0].segs[0].gap, 0.0);
+        assert_eq!(vm.lines[0].words[0].gap, 0.0);
+        assert!(vm.lines[0].words[1].gap > 0.0);
+        let idx: Vec<_> = vm.lines[0].words.iter().map(|w| w.index).collect();
+        assert_eq!(idx, [0, 1, 2, 3]);
     }
 
     #[test]
     fn older_lines_roll_away() {
-        // Corner width 520 - 24 = 496 px; Fixed is 10 px per char: 49 chars per line.
         let words: Vec<String> = (0..60).map(|i| format!("w{i:02}")).collect();
         let text = words.join(" ");
         for lines in 1..=4 {
@@ -568,8 +730,7 @@ mod tests {
                 &Fixed,
             );
             assert!(vm.lines.len() <= lines as usize);
-            let last = vm.lines.last().unwrap().segs.last().unwrap();
-            assert!(last.text.ends_with("w59"));
+            assert_eq!(vm.lines.last().unwrap().words.last().unwrap().text, "w59");
         }
         let vm = build(
             &listening(&text, 60, false, false, 1),
@@ -578,7 +739,7 @@ mod tests {
             &Fixed,
         );
         assert_eq!(vm.lines.len(), 2);
-        assert!(!vm.lines[0].segs[0].text.starts_with("w00"));
+        assert_ne!(vm.lines[0].words[0].text, "w00");
     }
 
     #[test]
@@ -588,98 +749,147 @@ mod tests {
     }
 
     #[test]
-    fn toast_has_undo_and_original_and_times_out() {
+    fn toast_is_one_pill_with_undo_and_original() {
         let v = View::Inserted {
             app: "Notes".into(),
             raw: "um hi".into(),
             cleaned: "Hi".into(),
         };
         let vm = build(&v, &cfg(2), false, &Fixed);
-        let card = vm.card.unwrap();
-        assert_eq!(card.title, "Inserted into Notes");
+        let toast = vm.toast.as_ref().unwrap();
+        assert_eq!(toast.label, "Inserted into Notes");
         assert_eq!(vm.timeout, Some(TOAST_TIMEOUT));
-        let labels: Vec<_> = card.buttons.iter().map(|b| b.label.as_str()).collect();
-        assert_eq!(labels, ["Undo", "Show original"]);
+        assert!(vm.chips.is_empty() && vm.lines.is_empty() && vm.pills.is_empty());
+        assert_eq!(toast.buttons[0].label, "Undo");
+        assert_eq!(toast.buttons[0].kind, ButtonKind::Accent);
+        assert_eq!(toast.buttons[1].label, "Show original");
+        assert_eq!(
+            vm.action(1),
+            Some(ButtonAction::ToggleOriginal),
+            "flat indices start at the toast"
+        );
 
         let vm = build(&v, &cfg(2), true, &Fixed);
         assert_eq!(vm.timeout, None);
-        let card = vm.card.unwrap();
-        assert_eq!(card.title, "Original");
-        let struck: Vec<_> = card
-            .body
+        assert_eq!(chip_text(&vm.chips[0]), "Showing what you said");
+        let struck: Vec<_> = vm
+            .lines
             .iter()
-            .flat_map(|l| &l.segs)
-            .filter(|s| s.style == SegStyle::Struck)
-            .map(|s| s.text.as_str())
+            .flat_map(|l| &l.words)
+            .filter(|w| w.style == SegStyle::Struck)
+            .map(|w| w.text.as_str())
             .collect();
         assert_eq!(struck, ["um"]);
     }
 
     #[test]
-    fn review_has_one_primary_and_key_hints() {
-        let v = View::Review {
-            raw: "raw".into(),
-            cleaned: "Cleaned text.".into(),
-        };
-        let vm = build(&v, &cfg(2), false, &Fixed);
-        assert!(vm.interactive());
-        let card = vm.card.unwrap();
-        let labels: Vec<_> = card.buttons.iter().map(|b| b.label.as_str()).collect();
-        assert_eq!(
-            labels,
-            ["Insert", "Copy", "Show original", "Redo", "Dismiss"]
-        );
-        let primaries = card
-            .buttons
-            .iter()
-            .filter(|b| b.kind == ButtonKind::Primary)
-            .count();
-        assert_eq!(primaries, 1);
-        assert_eq!(card.buttons[0].key, Some("fn"));
-        assert_eq!(card.buttons[4].key, Some("esc"));
-        assert_eq!(card.body[0].segs[0].text, "Cleaned text.");
+    fn struck_runs_join() {
+        let vm = build(&review("um so hi", "Hi", 1), &cfg(2), true, &Fixed);
+        let w = &vm.lines[0].words;
+        assert!(w[0].joined);
+        assert!(!w[1].joined);
     }
 
     #[test]
-    fn notices_offer_their_fix() {
+    fn review_has_one_primary_and_key_hints() {
+        let vm = build(&review("raw", "Cleaned text.", 4), &cfg(2), false, &Fixed);
+        assert!(vm.interactive());
+        assert_eq!(chip_text(&vm.chips[0]), "Cleaned up \u{b7} 4 fixes");
+        assert_eq!(vm.chips[0].parts[0], ChipPart::Check);
+        assert_eq!(chip_text(&vm.chips[1]), "\u{2192} Notes");
+        assert_eq!(labels(&vm), ["Insert", "Copy", "Show original", "Dismiss"]);
+        let pills: Vec<_> = vm.pills.iter().flatten().collect();
+        assert_eq!(
+            pills
+                .iter()
+                .filter(|p| p.kind == ButtonKind::Primary)
+                .count(),
+            1
+        );
+        assert_eq!(pills[0].key.as_deref(), Some("fn"));
+        assert_eq!(pills[3].key.as_deref(), Some("esc"));
+        assert_eq!(line_text(&vm), "Cleaned text.");
+    }
+
+    #[test]
+    fn fix_count_wording() {
+        let chip = |n| chip_text(&build(&review("a", "b", n), &cfg(2), false, &Fixed).chips[0]);
+        assert_eq!(chip(0), "Cleaned up");
+        assert_eq!(chip(1), "Cleaned up \u{b7} 1 fix");
+    }
+
+    #[test]
+    fn review_original_swaps_text_and_toggle() {
+        let vm = build(&review("um hi", "Hi", 1), &cfg(2), true, &Fixed);
+        assert_eq!(vm.chips.len(), 1);
+        assert_eq!(chip_text(&vm.chips[0]), "Showing what you said");
+        assert!(labels(&vm).contains(&"Show cleaned"));
+    }
+
+    #[test]
+    fn pills_wrap_into_rows() {
+        let vm = build(&review("raw", "Cleaned text.", 4), &cfg(2), false, &Fixed);
+        assert!(vm.pills.len() >= 1);
+        assert_eq!(
+            vm.action(0),
+            Some(ButtonAction::Emit(OverlayAction::Insert))
+        );
+    }
+
+    #[test]
+    fn notices_are_one_sentence_and_offer_their_fix() {
         let c = cfg(2);
-        let buttons = |n| {
-            build(&View::Notice(n), &c, false, &Fixed)
-                .card
-                .unwrap()
-                .buttons
-                .into_iter()
-                .map(|b| b.action)
-                .collect::<Vec<_>>()
-        };
-        use ButtonAction::Emit;
+        let build_n = |n| build(&View::Notice(n), &c, false, &Fixed);
+        let mic = build_n(Notice::MicDenied);
         assert_eq!(
-            buttons(Notice::MicDenied)[0],
-            Emit(OverlayAction::OpenSettings)
+            line_text(&mic),
+            "Hark can't use the microphone. Turn on access in System Settings."
         );
         assert_eq!(
-            buttons(Notice::CannotType {
+            mic.pills[0][0].action,
+            ButtonAction::Emit(OverlayAction::OpenSettings)
+        );
+        let msg = build_n(Notice::Message {
+            title: "Couldn't transcribe that".into(),
+            body: "Hold fn and try again.".into(),
+        });
+        assert_eq!(
+            line_text(&msg),
+            "Couldn't transcribe that. Hold fn and try again."
+        );
+        assert_eq!(labels(&msg), ["Dismiss"]);
+        let slow = build_n(Notice::CleanupTooSlow);
+        assert!(labels(&slow).contains(&"Try the lighter model"));
+        assert!(labels(&slow).contains(&"Turn on anyway"));
+        assert!(
+            build_n(Notice::CannotType {
                 app: "Notes".into()
-            })[0],
-            Emit(OverlayAction::OpenSettings)
+            })
+            .lines
+            .len()
+                >= 1
         );
+    }
+
+    #[test]
+    fn nothing_heard_names_the_shortcut() {
+        let v = View::NothingHeard {
+            shortcut: "fn".into(),
+            toggle: false,
+        };
+        let vm = build(&v, &cfg(2), false, &Fixed);
         assert_eq!(
-            buttons(Notice::Message {
-                title: "t".into(),
-                body: "b".into()
-            }),
-            vec![Emit(OverlayAction::Dismiss)]
+            line_text(&vm),
+            "Didn't catch anything. Hold fn while you talk."
         );
-        let slow = buttons(Notice::CleanupTooSlow);
-        assert!(slow.contains(&Emit(OverlayAction::TurnOnCleanup)));
-        assert!(slow.contains(&Emit(OverlayAction::UseLighterModel)));
+        assert_eq!(vm.timeout, Some(NOTHING_HEARD_TIMEOUT));
+        assert!(!vm.interactive());
     }
 
     #[test]
     fn click_through_unless_buttons() {
         let c = cfg(2);
         assert!(!build(&listening("a", 0, false, false, 1), &c, false, &Fixed).interactive());
-        assert!(!build(&View::Working, &c, false, &Fixed).interactive());
-        assert!(!build(&View::NothingHeard, &c, false, &Fixed).interactive());
+        assert!(!build(&working("a"), &c, false, &Fixed).interactive());
     }
 }

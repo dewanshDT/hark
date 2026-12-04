@@ -43,11 +43,20 @@ pub enum View {
         warming: bool,
         /// Toggle mode ("tap fn to finish") instead of hold.
         toggle: bool,
+        /// Display label of the configured shortcut, such as `fn`.
+        shortcut: String,
+        /// App the text will go into, when known.
+        app: Option<String>,
         /// Captions so far.
         caption: Caption,
     },
-    /// Released; the text is being cleaned up.
-    Working,
+    /// Released; the text is being cleaned up. The raw captions stay until the clean text swaps in.
+    Working {
+        /// App the text will go into, when known.
+        app: Option<String>,
+        /// What was heard.
+        caption: Caption,
+    },
     /// Text was typed into `app`; a toast with Undo and Show original.
     Inserted {
         /// App the text went into.
@@ -59,13 +68,24 @@ pub enum View {
     },
     /// Cleaned text waiting for the user (review mode).
     Review {
+        /// App the text will go into, when known.
+        app: Option<String>,
         /// The engine's raw text.
         raw: String,
         /// The cleaned text.
         cleaned: String,
+        /// How many edits clean-up made.
+        fixes: usize,
+        /// Display label of the configured shortcut.
+        shortcut: String,
     },
     /// Nothing was recognised; fades on its own.
-    NothingHeard,
+    NothingHeard {
+        /// Display label of the configured shortcut.
+        shortcut: String,
+        /// Toggle mode instead of hold.
+        toggle: bool,
+    },
     /// A problem needing action.
     Notice(Notice),
 }

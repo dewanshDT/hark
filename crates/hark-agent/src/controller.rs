@@ -90,6 +90,10 @@ struct Session {
 }
 
 impl Session {
+    fn target(&self) -> Option<String> {
+        self.app.as_ref().map(|a| a.name.clone())
+    }
+
     fn app_name(&self) -> String {
         self.app
             .as_ref()
@@ -1255,6 +1259,11 @@ impl Controller {
         self.d.host.set_capture_esc(false);
     }
 
+    fn shortcut_label(&self) -> String {
+        hark_core::shortcut::Shortcut::parse(&self.cfg.shortcut.key)
+            .map_or_else(|_| self.cfg.shortcut.key.clone(), |k| k.to_string())
+    }
+
     fn compute_view(&self) -> Option<View> {
         if let Some(n) = &self.sticky {
             return Some(View::Notice(n.clone()));
@@ -1270,10 +1279,15 @@ impl Controller {
                     ),
                     warming: *warming,
                     toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
+                    shortcut: self.shortcut_label(),
+                    app: s.target(),
                     caption: s.caption.clone(),
                 }
             }
-            State::Finishing | State::Cleaning => View::Working,
+            State::Finishing | State::Cleaning => View::Working {
+                app: s?.target(),
+                caption: s?.caption.clone(),
+            },
             State::Inserted { .. } => {
                 let s = s?;
                 View::Inserted {
@@ -1285,11 +1299,17 @@ impl Controller {
             State::Ready { .. } => {
                 let s = s?;
                 View::Review {
+                    app: s.target(),
+                    fixes: hark_overlay::diff::fix_count(&s.raw, &s.final_text),
                     raw: s.raw.clone(),
                     cleaned: s.final_text.clone(),
+                    shortcut: self.shortcut_label(),
                 }
             }
-            State::NothingHeard { .. } => View::NothingHeard,
+            State::NothingHeard { .. } => View::NothingHeard {
+                shortcut: self.shortcut_label(),
+                toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
+            },
             State::Error { .. } => return None,
         })
     }

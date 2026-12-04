@@ -143,6 +143,8 @@ fn listening(text: &str, stable: usize, warming: bool, toggle: bool, secs: u64) 
         elapsed: Duration::from_secs(secs),
         warming,
         toggle,
+        shortcut: "fn".into(),
+        app: Some("Notes".into()),
         caption: Caption {
             text: text.to_string(),
             stable_words: stable,
@@ -164,8 +166,11 @@ fn main() {
         cleaned: CLEANED.into(),
     };
     let review = View::Review {
+        app: Some("Notes".into()),
         raw: RAW.into(),
         cleaned: CLEANED.into(),
+        fixes: 4,
+        shortcut: "fn".into(),
     };
 
     let states: Vec<(&str, View, bool)> = vec![
@@ -185,12 +190,29 @@ fn main() {
             listening(SPOKEN, spoken_words - 2, false, true, 65),
             false,
         ),
-        ("working", View::Working, false),
+        (
+            "working",
+            View::Working {
+                app: Some("Notes".into()),
+                caption: Caption {
+                    text: RAW.into(),
+                    stable_words: 99,
+                },
+            },
+            false,
+        ),
         ("inserted", inserted.clone(), false),
         ("inserted-original", inserted, true),
         ("review", review.clone(), false),
         ("review-original", review, true),
-        ("nothing-heard", View::NothingHeard, false),
+        (
+            "nothing-heard",
+            View::NothingHeard {
+                shortcut: "fn".into(),
+                toggle: false,
+            },
+            false,
+        ),
         ("notice-mic", View::Notice(Notice::MicDenied), false),
         (
             "notice-cannot-type",
