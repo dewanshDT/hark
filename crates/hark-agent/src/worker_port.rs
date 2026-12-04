@@ -93,6 +93,20 @@ impl WorkerPort for RealWorker {
         self.client()?.end_audio().map_err(|e| e.to_string())
     }
 
+    fn preload(&mut self, params: SessionParams) -> Result<(), String> {
+        let client = self.client()?;
+        client.start_session(params).map_err(|e| e.to_string())?;
+        client.cancel().map_err(|e| e.to_string())
+    }
+
+    fn set_idle_exit(&mut self, secs: u64) {
+        if let Ok(c) = self.client()
+            && let Err(e) = c.set_idle_exit(secs)
+        {
+            tracing::warn!("cannot change worker idle timeout: {e}");
+        }
+    }
+
     fn cancel(&mut self) {
         if let Ok(c) = self.client() {
             let _ = c.cancel();

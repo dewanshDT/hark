@@ -93,6 +93,10 @@ unload_after_s = 120 # free the models after this long without dictation
 [history]
 keep_days = 30       # 0 = don't keep, -1 = forever
 keep_audio = true    # keep each session's audio next to its transcript
+
+[app]
+open_at_login = true # start Hark when you log in
+start_sound = false  # play a quiet sound when listening starts
 "#
     )
 }

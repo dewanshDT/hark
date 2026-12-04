@@ -116,6 +116,10 @@ pub trait WorkerPort {
     fn end_audio(&mut self) -> Result<(), String>;
     /// Drops the session.
     fn cancel(&mut self);
+    /// Loads the models for `params` without starting a session.
+    fn preload(&mut self, params: SessionParams) -> Result<(), String>;
+    /// Changes how long a running worker may idle; no effect when none runs.
+    fn set_idle_exit(&mut self, secs: u64);
 }
 
 /// A latency to log once the view has actually been drawn.
@@ -173,6 +177,12 @@ pub trait Host {
     fn settings_app_available(&self) -> bool;
     /// Launches the settings app, optionally on a page.
     fn open_settings_app(&mut self, page: Option<&str>);
+    /// Registers or unregisters Hark as a login item.
+    fn set_login_item(&mut self, enabled: bool) -> Result<(), String>;
+    /// Whether Hark is registered as a login item.
+    fn login_item_enabled(&self) -> bool;
+    /// Plays the short sound that marks the start of listening, without blocking.
+    fn play_start_sound(&mut self);
     /// Resident memory of a process (`None` means this one), in bytes.
     fn rss_bytes(&self, pid: Option<u32>) -> Option<u64>;
 }

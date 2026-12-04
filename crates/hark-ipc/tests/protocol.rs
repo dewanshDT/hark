@@ -30,7 +30,12 @@ fn every_message() -> Vec<Message> {
                 threads: 4,
             }),
             threads: 0,
+            vad: hark_core::vad::VadConfig {
+                threshold_db: 14.0,
+                ..Default::default()
+            },
         },
+        Message::SetIdleExit { secs: 600 },
         Message::StartSession {
             session_id: 1,
             engine: "whistle".into(),
@@ -39,6 +44,7 @@ fn every_message() -> Vec<Message> {
             replacements: vec![],
             cleanup: None,
             threads: 2,
+            vad: Default::default(),
         },
         Message::EndAudio,
         Message::Cancel,

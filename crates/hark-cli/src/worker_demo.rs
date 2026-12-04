@@ -64,6 +64,7 @@ pub fn run(
             .collect(),
         cleanup,
         threads: common::resolve_threads(cfg.engine.threads) as u32,
+        vad: cfg.vad,
     })?;
 
     let print = |ev: WorkerEvent, t: f64| -> bool {

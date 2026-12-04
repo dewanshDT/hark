@@ -66,4 +66,6 @@ pub(crate) fn set_login_item(_: bool) -> Result<()> {
     Err(Error::Unsupported)
 }
 
+pub(crate) fn play_sound(_: &str) {}
+
 pub(crate) fn activate_app(_: i32) {}
