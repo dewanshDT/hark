@@ -3,9 +3,10 @@ use std::io::Cursor;
 use hark_core::Segment;
 use hark_core::session::{ErrorKind, StateKind};
 use hark_ipc::{
-    AppEvent, CleanupSpec, Error, Frame, MAX_FRAME_LEN, Message, PROTOCOL_VERSION, Role,
-    WorkerErrorKind, expect_hello, handshake, read_frame, socket, write_audio, write_frame,
-    write_message,
+    AppEvent, AppPage, CleanupSpec, Error, Frame, MAX_FRAME_LEN, MemoryInfo, Message,
+    PROTOCOL_VERSION, PermissionKind, PermissionState, PermissionsInfo, Role, SettingsPane, Status,
+    TestAction, WorkerErrorKind, expect_hello, handshake, read_frame, socket, write_audio,
+    write_frame, write_message,
 };
 
 fn every_message() -> Vec<Message> {
@@ -67,11 +68,38 @@ fn every_message() -> Vec<Message> {
             message: "no such file".into(),
         },
         Message::GetStatus,
-        Message::Status {
+        Message::Status(Status {
             state: StateKind::Listening,
-            memory_mb: 640,
-            models_loaded: vec!["moonshine-base".into()],
-            last_error: Some("mic".into()),
+            permissions: PermissionsInfo {
+                microphone: PermissionState::Granted,
+                input_monitoring: PermissionState::NotDetermined,
+                accessibility: PermissionState::Denied,
+            },
+            memory: MemoryInfo {
+                agent_mb: Some(14),
+                worker_mb: None,
+                while_talking_mb: Some(480),
+            },
+            model_ready: true,
+            model_download: None,
+            paused: false,
+            hotkey_ok: true,
+        }),
+        Message::ReloadConfig,
+        Message::RequestPermission {
+            kind: PermissionKind::InputMonitoring,
+        },
+        Message::OpenSystemSettings {
+            pane: SettingsPane::Keyboard,
+        },
+        Message::TestDictation {
+            action: TestAction::Start,
+        },
+        Message::InsertText {
+            text: "again".into(),
+        },
+        Message::Navigate {
+            page: AppPage::Welcome,
         },
         Message::Subscribe,
         Message::Event(AppEvent::StateChanged {
@@ -83,6 +111,7 @@ fn every_message() -> Vec<Message> {
         }),
         Message::Event(AppEvent::Inserted {
             text: "Hi there.".into(),
+            app: Some("Notes".into()),
         }),
         Message::Event(AppEvent::Error {
             kind: ErrorKind::MicDenied,
@@ -112,9 +141,23 @@ fn every_message_round_trips() {
 fn json_uses_snake_case_tags() {
     let json = serde_json::to_string(&Message::EndAudio).unwrap();
     assert_eq!(json, r#"{"type":"end_audio"}"#);
-    let json =
-        serde_json::to_string(&Message::Event(AppEvent::Inserted { text: "x".into() })).unwrap();
-    assert_eq!(json, r#"{"type":"event","event":"inserted","text":"x"}"#);
+    let json = serde_json::to_string(&Message::Event(AppEvent::Inserted {
+        text: "x".into(),
+        app: None,
+    }))
+    .unwrap();
+    assert_eq!(
+        json,
+        r#"{"type":"event","event":"inserted","text":"x","app":null}"#
+    );
+    let json = serde_json::to_string(&Message::OpenSystemSettings {
+        pane: SettingsPane::InputMonitoring,
+    })
+    .unwrap();
+    assert_eq!(
+        json,
+        r#"{"type":"open_system_settings","pane":"input_monitoring"}"#
+    );
 }
 
 #[test]

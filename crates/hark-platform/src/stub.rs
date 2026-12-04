@@ -65,3 +65,5 @@ pub(crate) fn login_item_enabled() -> bool {
 pub(crate) fn set_login_item(_: bool) -> Result<()> {
     Err(Error::Unsupported)
 }
+
+pub(crate) fn activate_app(_: i32) {}

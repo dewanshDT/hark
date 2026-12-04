@@ -142,6 +142,8 @@ pub struct Behaviour {
     pub after: AfterMode,
     /// Undo window in seconds.
     pub undo_seconds: u32,
+    /// The welcome flow has been completed (or skipped).
+    pub first_run_done: bool,
 }
 
 /// `[captions]`
@@ -300,6 +302,7 @@ impl Config {
                     &[("insert", AfterMode::Insert), ("review", AfterMode::Review)],
                 )?,
                 undo_seconds: behaviour.int_in("undo_seconds", 5, 0, 300)? as u32,
+                first_run_done: behaviour.boolean("first_run_done", false)?,
             },
             captions: Captions {
                 position: captions.choice(
