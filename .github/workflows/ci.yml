@@ -39,6 +39,12 @@ jobs:
         # binaries that link both abort at startup on Linux with std::bad_alloc
         run: cargo test --release -p hark-worker -p hark-cli
 
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck scripts/install.sh scripts/uninstall.sh scripts/install-test.sh scripts/make-icon.sh crates/hark-agent/bundle/build.sh
+
   python:
     runs-on: ubuntu-latest
     steps:

@@ -6,6 +6,7 @@
     <key>CFBundleDisplayName</key><string>Hark</string>
     <key>CFBundleIdentifier</key><string>dev.dewansh.hark</string>
     <key>CFBundleExecutable</key><string>hark-agent</string>
+    <key>CFBundleIconFile</key><string>Hark</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>__VERSION__</string>
     <key>CFBundleShortVersionString</key><string>__VERSION__</string>

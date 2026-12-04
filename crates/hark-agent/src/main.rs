@@ -23,7 +23,7 @@ mod worker_port;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: hark-agent [--report [--log FILE]] [--version]";
+const USAGE: &str = "usage: hark-agent [--report [--log FILE]] [--register-login-item | --unregister-login-item] [--version]";
 
 fn report(log: Option<PathBuf>) -> ExitCode {
     let files = match log {
@@ -63,6 +63,15 @@ fn main() -> ExitCode {
                 }
             };
             report(log)
+        }
+        Some(flag @ ("--register-login-item" | "--unregister-login-item")) => {
+            match hark_platform::set_login_item(flag == "--register-login-item") {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("hark-agent: {e}");
+                    ExitCode::FAILURE
+                }
+            }
         }
         Some("--version") => {
             println!("hark-agent {}", env!("CARGO_PKG_VERSION"));
