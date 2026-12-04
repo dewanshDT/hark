@@ -1236,6 +1236,16 @@ fn configured_vad_goes_to_the_worker() {
     assert_eq!(env.log.borrow().params[0].vad.threshold_db, 20.0);
 }
 
+#[test]
+fn reopening_the_app_shows_settings_or_the_first_run() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Reopen);
+    assert_eq!(env.count("settings_app(Some(\"welcome\"))"), 1);
+    let (mut c, env) = setup("[behaviour]\nfirst_run_done = true\n");
+    c.handle(Input::Reopen);
+    assert_eq!(env.count("settings_app(Some(\"settings\"))"), 1);
+}
+
 fn only_perms(mic: Permission, im: Permission, ax: Permission) -> Permissions {
     Permissions {
         microphone: mic,

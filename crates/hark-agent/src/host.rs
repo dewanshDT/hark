@@ -59,7 +59,7 @@ impl RealHost {
 }
 
 /// `Contents/Helpers/Hark Settings.app` next to `Contents/MacOS/hark-agent`.
-fn settings_app() -> Option<PathBuf> {
+pub fn settings_app() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let app = exe
         .parent()?
@@ -67,6 +67,19 @@ fn settings_app() -> Option<PathBuf> {
         .join("Helpers")
         .join("Hark Settings.app");
     app.exists().then_some(app)
+}
+
+/// Opens (or focuses) Hark Settings, starting it on `page` when it is not running.
+pub fn open_settings(page: Option<&str>) {
+    let Some(app) = settings_app() else { return };
+    let mut cmd = Command::new("open");
+    cmd.arg("-a").arg(app);
+    if let Some(page) = page {
+        cmd.args(["--args", "--page", page]);
+    }
+    if let Err(e) = cmd.spawn() {
+        tracing::warn!("cannot open Hark Settings: {e}");
+    }
 }
 
 impl Host for RealHost {
@@ -170,15 +183,7 @@ impl Host for RealHost {
     }
 
     fn open_settings_app(&mut self, page: Option<&str>) {
-        let Some(app) = settings_app() else { return };
-        let mut cmd = Command::new("open");
-        cmd.arg("-a").arg(app);
-        if let Some(page) = page {
-            cmd.args(["--args", "--page", page]);
-        }
-        if let Err(e) = cmd.spawn() {
-            tracing::warn!("cannot open Hark Settings: {e}");
-        }
+        open_settings(page);
     }
 
     fn set_login_item(&mut self, enabled: bool) -> Result<(), String> {
