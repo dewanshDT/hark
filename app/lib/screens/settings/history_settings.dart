@@ -70,6 +70,7 @@ class HistorySettingsPanel extends ConsumerWidget {
                 confirmLabel: 'Delete everything',
                 onConfirm: () async {
                   await ref.read(historyRepositoryProvider).clearAll();
+                  ref.invalidate(storageProvider);
                   ref.invalidate(historyCountProvider);
                 },
               ),

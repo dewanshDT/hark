@@ -326,6 +326,19 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'Download bar',
+    'DownloadBar',
+    'Progress for a model download, with its own label.',
+    (_) => const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 16,
+      children: [
+        DownloadBar(value: 0.42),
+        DownloadBar(value: 0.8, label: 'Downloading the clean-up model'),
+      ],
+    ),
+  ),
+  GalleryEntry(
     'Memory meter',
     'MemoryMeter',
     'Example values. Real numbers come from the agent.',

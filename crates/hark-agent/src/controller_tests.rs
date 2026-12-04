@@ -949,6 +949,17 @@ fn history_can_be_turned_off() {
     assert!(env.log.borrow().records.is_empty());
 }
 
+#[test]
+fn a_stored_dictation_tells_the_app_to_refresh_history() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    assert!(
+        sent(&env)
+            .iter()
+            .any(|(_, m)| matches!(m, Message::HistoryChanged))
+    );
+}
+
 fn app(c: &mut Controller, client: u64, msg: Message) {
     c.handle(Input::App { client, msg });
 }

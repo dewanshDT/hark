@@ -39,6 +39,9 @@ abstract interface class ModelsRepository {
 
   /// Times a clean-up model on this device against the D24 thresholds.
   Future<CleanupCheck> checkCleanup(String id);
+
+  /// Why the last download of [id] failed, if it did.
+  String? downloadError(String id);
 }
 
 abstract interface class AgentRepository {
@@ -47,6 +50,9 @@ abstract interface class AgentRepository {
   Stream<Map<HarkPermission, PermissionStatus>> watchPermissions();
   Future<void> requestPermission(HarkPermission permission);
   Future<void> openSettingsPane(HarkPermission permission);
+
+  /// Asks the agent for a fresh status; the answer arrives on [watchState].
+  Future<void> refresh();
   Future<MemoryFigures> memory();
   Future<StorageFigures> storage();
 
@@ -55,4 +61,7 @@ abstract interface class AgentRepository {
 
   /// Pages the agent asks the app to show (a menu bar click, a second launch).
   Stream<AppPage> navigation();
+
+  /// Fires when the agent stored a new dictation.
+  Stream<void> historyChanged();
 }

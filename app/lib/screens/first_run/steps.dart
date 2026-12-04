@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
+import '../permission_rows.dart';
 import '../settings/models.dart';
 import '../welcome_frame.dart';
 
@@ -201,6 +202,10 @@ class _AccessibilityBody extends ConsumerWidget {
           "This screen notices by itself, so there's no need to come back and click.",
         ),
       ],
+      const _Body(
+        'macOS also asks before Hark can notice the shortcut key. Turn on Hark under Input Monitoring too.',
+      ),
+      const HarkPermissionRow(HarkPermission.inputMonitoring),
     ]);
   }
 }
@@ -259,9 +264,6 @@ class _CleanupBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider).value;
     final ctl = ref.read(settingsProvider.notifier);
-    final check = s == null
-        ? null
-        : ref.watch(cleanupCheckProvider(s.cleanupModelId));
     return _steps([
       const _Body(
         'A small language model on this Mac removes "um"s, fixes punctuation, and applies corrections like "Tuesday, no, Wednesday". What you actually said is always kept, one click away.',
@@ -276,9 +278,18 @@ class _CleanupBody extends ConsumerWidget {
             trailing: HarkSwitch(
               semanticLabel: 'Clean up text',
               value: s?.cleanupEnabled ?? false,
-              onChanged: check?.hasValue ?? false
-                  ? (v) => ctl.change((s) => s.copyWith(cleanupEnabled: v))
-                  : null,
+              onChanged: s == null
+                  ? null
+                  : (v) async {
+                      await ctl.change((s) => s.copyWith(cleanupEnabled: v));
+                      if (v) {
+                        ref
+                            .read(
+                              cleanupSetupProvider(s.cleanupModelId).notifier,
+                            )
+                            .start();
+                      }
+                    },
             ),
           ),
         ],
