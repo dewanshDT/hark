@@ -36,7 +36,7 @@ pub enum CheckResult {
     /// The newest release is not newer than this build.
     UpToDate,
     /// A newer release exists.
-    Available(Release),
+    Available(Box<Release>),
 }
 
 /// `~/Library/Caches/Hark` on macOS; `HARK_CACHE_DIR` overrides it.
@@ -138,7 +138,7 @@ impl Updater {
         };
         let release = parse_release(&body)?;
         Ok(if release.version > *current {
-            CheckResult::Available(release)
+            CheckResult::Available(Box::new(release))
         } else {
             CheckResult::UpToDate
         })

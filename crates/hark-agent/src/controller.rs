@@ -1592,7 +1592,7 @@ impl Controller {
                             }
                             CheckResult::Available(release) => {
                                 self.update = Self::available_state(&release);
-                                self.update_release = Some(release);
+                                self.update_release = Some(*release);
                             }
                         }
                     }

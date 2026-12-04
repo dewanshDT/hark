@@ -1913,7 +1913,11 @@ fn checked(c: &mut Controller, env: &Env, result: Result<CheckResult, String>) {
 
 fn available(c: &mut Controller, env: &Env) {
     app(c, 1, Message::CheckForUpdates);
-    checked(c, env, Ok(CheckResult::Available(release("9.9.0"))));
+    checked(
+        c,
+        env,
+        Ok(CheckResult::Available(Box::new(release("9.9.0")))),
+    );
 }
 
 fn downloaded(c: &mut Controller, env: &Env) {
