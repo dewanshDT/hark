@@ -18,7 +18,8 @@ Future<Rig> _open(WidgetTester t) async {
 }
 
 Future<Rig> _openWithAgent(WidgetTester t, {ShortcutRecording? answer}) async {
-  final agent = FakeAgentRepository()..recordAnswer = answer;
+  final agent = FakeAgentRepository()..recordAnswer = null;
+  if (answer != null) agent.recordQueue.add(answer);
   final rig = Rig(settings: _done, agent: agent);
   await rig.pump(t, '/settings/general');
   await t.tap(find.text('Change'));
@@ -54,11 +55,6 @@ void main() {
 
     testWidgets('a rejection shows its reason and records again', (t) async {
       final rig = await _openWithAgent(t);
-      rig.agent.recordAnswer = null;
-      await t.tap(find.text('Cancel'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Change'));
-      await t.pumpAndSettle();
       rig.agent.finishRecording(
         const ShortcutRecording(
           ShortcutRecordingKind.rejected,
@@ -67,17 +63,12 @@ void main() {
       );
       await t.pumpAndSettle();
       expect(find.text('Left ctrl is no good.'), findsOneWidget);
-      expect(rig.agent.recordings, 3);
+      expect(rig.agent.recordings, 2);
       expect((await rig.settings).shortcut, ['fn']);
     });
 
     testWidgets('Cancel tells the agent to stop', (t) async {
       final rig = await _openWithAgent(t);
-      rig.agent.recordAnswer = null;
-      await t.tap(find.text('Cancel'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Change'));
-      await t.pumpAndSettle();
       await t.tap(find.text('Cancel'));
       await t.pumpAndSettle();
       expect(rig.agent.recordingCancels, 1);

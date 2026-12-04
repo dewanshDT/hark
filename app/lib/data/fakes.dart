@@ -472,7 +472,9 @@ class FakeAgentRepository implements AgentRepository {
   @override
   Future<void> refresh() async => refreshes++;
 
-  /// What [recordShortcut] answers; null leaves it pending until [finishRecording].
+  /// What [recordShortcut] answers once [recordQueue] is empty; null leaves it pending until
+  /// [finishRecording].
+  final List<ShortcutRecording> recordQueue = [];
   ShortcutRecording? recordAnswer = const ShortcutRecording(
     ShortcutRecordingKind.unavailable,
     'Hark is not running.',
@@ -484,7 +486,9 @@ class FakeAgentRepository implements AgentRepository {
   @override
   Future<ShortcutRecording> recordShortcut() {
     recordings++;
-    final answer = recordAnswer;
+    final answer = recordQueue.isNotEmpty
+        ? recordQueue.removeAt(0)
+        : recordAnswer;
     if (answer != null) return Future.value(answer);
     return (_recording = Completer<ShortcutRecording>()).future;
   }
