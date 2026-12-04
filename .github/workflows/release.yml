@@ -35,6 +35,10 @@ jobs:
         id: pkg
         run: |
           version=$(target/hark-app/Hark.app/Contents/MacOS/hark-agent --version | awk '{print $2}')
+          # install.sh derives the asset name from the tag
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "tag $GITHUB_REF_NAME does not match app version $version"; exit 1
+          fi
           name="Hark-${version}-macos-arm64.zip"
           mv hark-app.zip "$name"
           shasum -a 256 "$name" >"$name.sha256"
