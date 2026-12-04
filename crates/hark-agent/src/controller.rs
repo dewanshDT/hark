@@ -276,6 +276,9 @@ impl Controller {
             Input::Worker { worker, event } => self.on_worker(worker, event),
             Input::Overlay(action) => self.on_overlay(action),
             Input::Menu(action) => self.on_menu(action),
+            Input::Reopen => self.open_page(crate::launch::settings_page(
+                self.cfg.behaviour.first_run_done,
+            )),
             Input::Config(result) => self.on_config(result),
             Input::Download(d) => self.on_download(d),
             Input::App { client, msg } => self.on_app(client, msg),
