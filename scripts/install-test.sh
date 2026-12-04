@@ -23,7 +23,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-dr() { codesign -d -r- "$HARK_APP_DIR/Hark.app" 2>&1 | grep '^designated' ; }
+dr() { codesign -d -r- "$HARK_APP_DIR/Hark.app" 2>&1 | grep -E '^(# )?designated' ; }
 
 export HARK_CACHE_DIR=$tmp/cache
 export HARK_TCCUTIL=$tmp/tccutil
@@ -45,7 +45,6 @@ second=$(dr); echo "$second"
 [ ! -e "$HARK_CACHE_DIR/signing-adhoc" ] || { echo "adhoc marker present after a signed install"; exit 1; }
 
 codesign --force --sign - "$HARK_APP_DIR/Hark.app"
-echo "adhoc: $(dr)"; codesign -d -r- "$HARK_APP_DIR/Hark.app" 2>&1 || true
 sh "$here/install.sh" --from-zip "$zip" --no-open 2>&1 | tee "$tmp/out3.txt"
 grep -q "signature changed" "$tmp/out3.txt" || { echo "no signature-changed notice"; exit 1; }
 for svc in Accessibility ListenEvent Microphone; do

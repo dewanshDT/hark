@@ -150,7 +150,7 @@ CNF
 }
 
 designated_requirement() {
-  codesign -d -r- "$1" 2>&1 | sed -n 's/^designated => //p'
+  codesign -d -r- "$1" 2>&1 | sed -n 's/^\(# \)\{0,1\}designated => //p'
 }
 
 sign_with() {
