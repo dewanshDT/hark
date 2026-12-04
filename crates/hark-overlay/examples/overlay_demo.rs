@@ -1,6 +1,8 @@
 //! Cycles through every overlay state with fake data so the overlay can be judged over real apps.
 //! Usage: `overlay_demo [--position bottom|top|corner-left|corner-right] [--lines N]
-//! [--align left|center|right] [--size PX] [--background 0..1]`. Ctrl-C quits.
+//! [--align left|center|right] [--size PX] [--background 0..1] [--cycle-placements] [--smoke]`.
+//! Ctrl-C quits. On macOS `--snapshots DIR` instead renders every state with Core Animation to
+//! PNGs (no window) and exits. `--smoke` runs one fast pass of every state and quits.
 
 use std::thread;
 use std::time::Duration;
@@ -61,51 +63,111 @@ fn caption(words: &[&str]) -> Caption {
     }
 }
 
-fn pause(secs: f32) {
-    thread::sleep(Duration::from_secs_f32(secs));
+struct Pace(f32);
+
+impl Pace {
+    fn wait(&self, secs: f32) {
+        thread::sleep(Duration::from_secs_f32(secs * self.0));
+    }
 }
 
-fn script(overlay: OverlayHandle) {
+fn placements() -> Vec<Captions> {
+    let base = config();
+    let with = |position, corner, align| Captions {
+        position,
+        corner,
+        align,
+        ..base.clone()
+    };
+    vec![
+        with(
+            CaptionPosition::Bottom,
+            CaptionCorner::Left,
+            CaptionAlign::Center,
+        ),
+        with(
+            CaptionPosition::Top,
+            CaptionCorner::Left,
+            CaptionAlign::Center,
+        ),
+        with(
+            CaptionPosition::Corner,
+            CaptionCorner::Left,
+            CaptionAlign::Left,
+        ),
+        with(
+            CaptionPosition::Corner,
+            CaptionCorner::Right,
+            CaptionAlign::Right,
+        ),
+        with(
+            CaptionPosition::Bottom,
+            CaptionCorner::Left,
+            CaptionAlign::Left,
+        ),
+    ]
+}
+
+fn review(copied: bool) -> View {
+    View::Review {
+        app: Some("Notes".into()),
+        raw: RAW.into(),
+        cleaned: CLEANED.into(),
+        fixes: 4,
+        shortcut: "fn".into(),
+        copied,
+    }
+}
+
+fn script(overlay: OverlayHandle, pace: Pace, cycle: bool, once: bool) {
     let words: Vec<&str> = SPOKEN.split_whitespace().collect();
+    let all = placements();
+    let mut round = 0;
     loop {
+        if cycle {
+            overlay.set_config(all[round % all.len()].clone());
+            round += 1;
+        }
         overlay.set_view(listening(&[], 0, true, false));
-        pause(1.2);
-        for n in 1..=words.len() {
+        pace.wait(1.2);
+        let step = if once { 4 } else { 1 };
+        for n in (1..=words.len()).step_by(step) {
             overlay.set_view(listening(
                 &words[..n],
                 (n as u64 * 240) / 1000,
                 false,
                 false,
             ));
-            pause(0.24);
+            pace.wait(0.24);
         }
-        pause(0.8);
+        overlay.set_view(listening(&words, 8, false, true));
+        pace.wait(0.8);
         overlay.set_view(View::Working {
             app: Some("Notes".into()),
             caption: caption(&words),
         });
-        pause(1.5);
-        overlay.set_view(View::Inserted {
-            app: "Notes".into(),
-            raw: RAW.into(),
-            cleaned: CLEANED.into(),
-            note: None,
-        });
-        pause(6.5);
-        overlay.set_view(View::Review {
-            app: Some("Notes".into()),
-            raw: RAW.into(),
-            cleaned: CLEANED.into(),
-            fixes: 4,
-            shortcut: "fn".into(),
-            copied: false,
-        });
-        pause(8.0);
+        pace.wait(1.5);
+        for note in [
+            None,
+            Some("Clean-up was skipped because the model was busy.".into()),
+        ] {
+            overlay.set_view(View::Inserted {
+                app: "Notes".into(),
+                raw: RAW.into(),
+                cleaned: CLEANED.into(),
+                note,
+            });
+            pace.wait(6.5);
+        }
+        overlay.set_view(review(false));
+        pace.wait(8.0);
+        overlay.set_view(review(true));
+        pace.wait(2.0);
         overlay.set_view(View::NothingHeard {
             shortcut: "fn".into(),
             toggle: false,
         });
-        pause(3.0);
+        pace.wait(3.0);
         for notice in [
             Notice::MicDenied,
             Notice::CannotType {
@@ -118,14 +180,126 @@ fn script(overlay: OverlayHandle) {
             },
         ] {
             overlay.set_view(View::Notice(notice));
-            pause(5.0);
+            pace.wait(5.0);
         }
+        overlay.set_view(View::Hint("Nothing to undo".into()));
+        pace.wait(3.0);
         overlay.hide();
-        pause(2.0);
+        pace.wait(2.0);
+        if once {
+            overlay.quit();
+            return;
+        }
     }
 }
 
+#[cfg(target_os = "macos")]
+fn snapshots(dir: &str) {
+    use hark_overlay::native::snapshot;
+
+    std::fs::create_dir_all(dir).expect("create the output folder");
+    let words: Vec<&str> = SPOKEN.split_whitespace().collect();
+    let views: Vec<(&str, View, bool)> = vec![
+        ("listening-warming", listening(&[], 0, true, false), false),
+        ("listening", listening(&words[..14], 4, false, false), false),
+        ("listening-long", listening(&words, 9, false, true), false),
+        (
+            "tidying",
+            View::Working {
+                app: Some("Notes".into()),
+                caption: caption(&words[..14]),
+            },
+            false,
+        ),
+        ("review", review(false), false),
+        ("review-copied", review(true), false),
+        ("review-original", review(false), true),
+        (
+            "inserted",
+            View::Inserted {
+                app: "Notes".into(),
+                raw: RAW.into(),
+                cleaned: CLEANED.into(),
+                note: None,
+            },
+            false,
+        ),
+        (
+            "inserted-note",
+            View::Inserted {
+                app: "Notes".into(),
+                raw: RAW.into(),
+                cleaned: CLEANED.into(),
+                note: Some("Clean-up was skipped because the model was busy.".into()),
+            },
+            false,
+        ),
+        (
+            "nothing-heard",
+            View::NothingHeard {
+                shortcut: "fn".into(),
+                toggle: false,
+            },
+            false,
+        ),
+        ("notice-mic", View::Notice(Notice::MicDenied), false),
+        (
+            "notice-problem",
+            View::Notice(Notice::Problem {
+                title: "The speech model didn't load".into(),
+                body: "Hark couldn't open the model files.".into(),
+                actions: vec![NoticeAction::OpenHarkSettings, NoticeAction::ShowLog],
+            }),
+            false,
+        ),
+        ("hint", View::Hint("Nothing to undo".into()), false),
+    ];
+    for (i, cfg) in placements().iter().enumerate() {
+        if i > 2 {
+            break;
+        }
+        for (name, view, original) in &views {
+            let frame = snapshot(view, cfg, *original, 2.0).expect("render a frame");
+            let corner_alpha = frame.rgba[3];
+            let path = format!("{dir}/p{i}-{name}.png");
+            write_png(&path, &frame);
+            println!(
+                "{path} {}x{} corner alpha {corner_alpha}",
+                frame.width, frame.height
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn write_png(path: &str, frame: &hark_overlay::Frame) {
+    const BACKDROP: [u8; 3] = [94, 110, 146];
+    let mut flat = Vec::with_capacity(frame.rgba.len() / 4 * 3);
+    for px in frame.rgba.as_chunks::<4>().0 {
+        let a = u32::from(px[3]);
+        for c in 0..3 {
+            let v = (u32::from(px[c]) * a + u32::from(BACKDROP[c]) * (255 - a)) / 255;
+            flat.push(v as u8);
+        }
+    }
+    let file = std::io::BufWriter::new(std::fs::File::create(path).expect("create the png"));
+    let mut enc = png::Encoder::new(file, frame.width, frame.height);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()
+        .and_then(|mut w| w.write_image_data(&flat))
+        .expect("write the png");
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    #[cfg(target_os = "macos")]
+    if let Some(i) = args.iter().position(|a| a == "--snapshots") {
+        snapshots(args.get(i + 1).map_or("overlay-snapshots", String::as_str));
+        return;
+    }
+    let smoke = args.iter().any(|a| a == "--smoke");
+    let cycle = smoke || args.iter().any(|a| a == "--cycle-placements");
     hark_overlay::set_accessory_policy();
     let mut overlay = Overlay::new(config()).expect("start the overlay");
     let handle = overlay.handle();
@@ -139,6 +313,7 @@ fn main() {
             }
         }
     });
-    thread::spawn(move || script(handle));
+    let pace = Pace(if smoke { 0.12 } else { 1.0 });
+    thread::spawn(move || script(handle, pace, cycle, smoke));
     overlay.run().expect("event loop");
 }

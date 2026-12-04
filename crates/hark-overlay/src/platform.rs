@@ -1,17 +1,16 @@
-//! Window behaviour the toolkit cannot give: non-activating, never key, all Spaces, status level,
-//! click-through unless there are buttons. macOS only; other platforms get no-ops.
+//! Window behaviour the toolkit cannot give: accessory activation policy, screen geometry and the
+//! non-activating panel the native overlay lives in. macOS only; other platforms get no-ops.
 
 use crate::placement::Screen;
 
 #[cfg(target_os = "macos")]
-mod mac {
-    use std::sync::OnceLock;
-
-    use objc2::encode::{Encode, Encoding};
+pub(crate) mod mac {
+    use objc2::rc::{Allocated, Retained};
     use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
     use objc2::{class, msg_send, sel};
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use std::sync::OnceLock;
 
+    use crate::native::ffi::CgRect;
     use crate::placement::{Rect, Screen};
 
     #[link(name = "AppKit", kind = "framework")]
@@ -21,40 +20,8 @@ mod mac {
     const STATUS_WINDOW_LEVEL: isize = 25;
     // canJoinAllSpaces | stationary | ignoresCycle | fullScreenAuxiliary
     const COLLECTION_BEHAVIOR: usize = 1 | (1 << 4) | (1 << 6) | (1 << 8);
-    const NONACTIVATING_PANEL: usize = 1 << 7;
-
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct Point {
-        x: f64,
-        y: f64,
-    }
-
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct Size {
-        w: f64,
-        h: f64,
-    }
-
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct NsRect {
-        origin: Point,
-        size: Size,
-    }
-
-    unsafe impl Encode for Point {
-        const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
-    }
-
-    unsafe impl Encode for Size {
-        const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
-    }
-
-    unsafe impl Encode for NsRect {
-        const ENCODING: Encoding = Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
-    }
+    const BORDERLESS_NONACTIVATING: usize = 1 << 7;
+    const BACKING_BUFFERED: usize = 2;
 
     pub fn set_accessory_policy() {
         unsafe {
@@ -67,8 +34,8 @@ mod mac {
         Bool::NO
     }
 
-    // An NSPanel subclass lets the window carry the non-activating bit, so clicking a button does
-    // not make Hark the active app. winit's window class has no instance variables to lose.
+    // An NSPanel subclass carries the non-activating bit and refuses key status, so clicking a
+    // button never makes Hark the active app.
     fn panel_class() -> &'static AnyClass {
         static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
         CLASS.get_or_init(|| {
@@ -82,7 +49,7 @@ mod mac {
         })
     }
 
-    fn to_rect(r: NsRect, primary_height: f64) -> Rect {
+    fn to_rect(r: CgRect, primary_height: f64) -> Rect {
         Rect {
             x: r.origin.x as f32,
             y: (primary_height - (r.origin.y + r.size.h)) as f32,
@@ -91,16 +58,23 @@ mod mac {
         }
     }
 
-    pub fn screen() -> Option<Screen> {
+    /// Height of the primary screen, the reference for flipping y between Cocoa and top-left.
+    pub fn primary_height() -> Option<f64> {
         unsafe {
             let screens: &AnyObject = msg_send![class!(NSScreen), screens];
             let first: Option<&AnyObject> = msg_send![screens, firstObject];
-            let primary: NsRect = msg_send![first?, frame];
+            let primary: CgRect = msg_send![first?, frame];
+            Some(primary.size.h)
+        }
+    }
+
+    pub fn screen() -> Option<Screen> {
+        unsafe {
+            let h = primary_height()?;
             let main: Option<&AnyObject> = msg_send![class!(NSScreen), mainScreen];
             let main = main?;
-            let frame: NsRect = msg_send![main, frame];
-            let visible: NsRect = msg_send![main, visibleFrame];
-            let h = primary.size.h;
+            let frame: CgRect = msg_send![main, frame];
+            let visible: CgRect = msg_send![main, visibleFrame];
             Some(Screen {
                 frame: to_rect(frame, h),
                 visible: to_rect(visible, h),
@@ -108,43 +82,37 @@ mod mac {
         }
     }
 
-    pub fn configure(window: &impl HasWindowHandle, interactive: bool) -> bool {
-        let Ok(handle) = window.window_handle() else {
-            return false;
-        };
-        let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
-            return false;
-        };
+    /// A clear, shadowless, borderless panel at `frame` (Cocoa coordinates) that floats over
+    /// every Space without taking focus. Not shown yet.
+    pub fn new_panel(frame: CgRect, interactive: bool) -> Retained<AnyObject> {
         unsafe {
-            let view = &*(appkit.ns_view.as_ptr() as *const AnyObject);
-            let win: Option<&AnyObject> = msg_send![view, window];
-            let Some(win) = win else { return false };
-
-            let panel = panel_class();
-            if !std::ptr::eq(win.class(), panel) {
-                AnyObject::set_class(win, panel);
-                let mask: usize = msg_send![win, styleMask];
-                let _: () = msg_send![win, setStyleMask: mask | NONACTIVATING_PANEL];
-                let _: () = msg_send![win, setBecomesKeyOnlyIfNeeded: Bool::YES];
-            }
-
+            let alloc: Allocated<AnyObject> = msg_send![panel_class(), alloc];
+            let win: Retained<AnyObject> = msg_send![
+                alloc,
+                initWithContentRect: frame,
+                styleMask: BORDERLESS_NONACTIVATING,
+                backing: BACKING_BUFFERED,
+                defer: Bool::NO
+            ];
             let clear: &AnyObject = msg_send![class!(NSColor), clearColor];
-            let _: () = msg_send![win, setOpaque: false];
-            let _: () = msg_send![win, setBackgroundColor: clear];
-            let _: () = msg_send![win, setHasShadow: false];
-            let _: () = msg_send![win, setIgnoresMouseEvents: Bool::new(!interactive)];
-            let _: () = msg_send![win, setHidesOnDeactivate: false];
-            let _: () = msg_send![win, setLevel: STATUS_WINDOW_LEVEL];
-            let _: () = msg_send![win, setCollectionBehavior: COLLECTION_BEHAVIOR];
-
-            let is_key: Bool = msg_send![win, isKeyWindow];
-            if is_key.as_bool() {
-                let app: &AnyObject = msg_send![class!(NSApplication), sharedApplication];
-                let _: () = msg_send![app, deactivate];
-            }
-            let _: () = msg_send![win, orderFrontRegardless];
+            let _: () = msg_send![&*win, setReleasedWhenClosed: Bool::NO];
+            let _: () = msg_send![&*win, setBecomesKeyOnlyIfNeeded: Bool::YES];
+            let _: () = msg_send![&*win, setOpaque: Bool::NO];
+            let _: () = msg_send![&*win, setBackgroundColor: clear];
+            let _: () = msg_send![&*win, setHasShadow: Bool::NO];
+            let _: () = msg_send![&*win, setHidesOnDeactivate: Bool::NO];
+            let _: () = msg_send![&*win, setLevel: STATUS_WINDOW_LEVEL];
+            let _: () = msg_send![&*win, setCollectionBehavior: COLLECTION_BEHAVIOR];
+            let _: () = msg_send![&*win, setAcceptsMouseMovedEvents: Bool::YES];
+            set_interactive(&win, interactive);
+            win
         }
-        true
+    }
+
+    pub fn set_interactive(win: &AnyObject, interactive: bool) {
+        unsafe {
+            let _: () = msg_send![win, setIgnoresMouseEvents: Bool::new(!interactive)];
+        }
     }
 }
 
@@ -161,17 +129,4 @@ pub fn screen() -> Option<Screen> {
     return mac::screen();
     #[cfg(not(target_os = "macos"))]
     None
-}
-
-/// Apply the overlay window behaviour. Returns false when the native window was not reachable.
-pub fn configure(window: &slint::Window, interactive: bool) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        return mac::configure(&window.window_handle(), interactive);
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (window, interactive);
-        false
-    }
 }

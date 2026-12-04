@@ -45,6 +45,8 @@ jobs:
         run: |
           brew install librsvg
           crates/hark-agent/bundle/build.sh
+      - name: Agent binary size
+        run: ls -l target/release/hark-agent target/release/hark-worker | awk '{print $5, $9}'
       - name: Install script test
         run: scripts/install-test.sh hark-app.zip
       - name: Bridge symbols are exported by the app
@@ -112,6 +114,15 @@ jobs:
           prototypes/overlay-slint/build.sh
       - name: Build the overlay demo (ad-hoc signed app)
         run: crates/hark-overlay/demo/build.sh
+      - name: Overlay layers render without a window
+        run: |
+          target/release/examples/overlay_demo --snapshots overlay-snapshots
+          test "$(ls overlay-snapshots | wc -l)" -ge 30
+      - name: Overlay demo runs a full pass on screen
+        run: |
+          (sleep 4; screencapture -x overlay-screen.png || true) &
+          target/release/examples/overlay_demo --smoke
+          wait
       - name: Build the AppKit prototype
         run: prototypes/overlay-appkit/build.sh
       - uses: actions/upload-artifact@v4
@@ -123,6 +134,13 @@ jobs:
         with:
           name: overlay-demo
           path: overlay-demo.zip
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: overlay-snapshots
+          path: |
+            overlay-snapshots
+            overlay-screen.png
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:

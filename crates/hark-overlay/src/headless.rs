@@ -12,20 +12,11 @@ use slint::platform::software_renderer::{
 use slint::platform::{Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, PhysicalSize};
 
+use crate::Frame;
 use crate::model::{self, ViewModel};
 use crate::text::InterMeasure;
 use crate::ui::{self, OverlayWindow};
 use crate::view::View;
-
-/// A rendered image with straight (not premultiplied) alpha.
-pub struct Frame {
-    /// Pixel width.
-    pub width: u32,
-    /// Pixel height.
-    pub height: u32,
-    /// `width * height * 4` bytes, top-left first.
-    pub rgba: Vec<u8>,
-}
 
 struct Headless;
 

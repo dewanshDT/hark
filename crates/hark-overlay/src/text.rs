@@ -28,6 +28,15 @@ pub trait Measure {
 /// Measures with the bundled Inter font's advance widths.
 pub struct InterMeasure;
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn font_bytes(weight: Weight) -> &'static [u8] {
+    match weight {
+        Weight::Regular => REGULAR,
+        Weight::Medium => MEDIUM,
+        Weight::SemiBold => SEMIBOLD,
+    }
+}
+
 fn faces() -> &'static [Face<'static>; 3] {
     static FACES: OnceLock<[Face<'static>; 3]> = OnceLock::new();
     FACES.get_or_init(|| {
