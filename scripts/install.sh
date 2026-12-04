@@ -173,3 +173,4 @@ if [ "$open_after" -eq 1 ]; then
   open "$APP_DIR/Hark.app"
 fi
 say "done: $("$APP_DIR/Hark.app/Contents/MacOS/hark-agent" --version)"
+say "Look for the Hark icon in your menu bar"

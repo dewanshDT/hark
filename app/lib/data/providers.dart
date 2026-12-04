@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'fakes.dart';
+import 'ffi/generated/api/setup.dart' as native;
 import 'ffi_agent.dart';
 import 'ffi_config.dart';
 import 'ffi_history.dart';
@@ -37,6 +38,11 @@ final agentRepositoryProvider = Provider<AgentRepository>((ref) {
   return repo;
 });
 
+/// The version of Hark Settings, from the native library.
+final appVersionProvider = Provider<String?>(
+  (ref) => ref.watch(nativeReadyProvider) ? native.harkVersion() : null,
+);
+
 class SettingsController extends AsyncNotifier<HarkSettings> {
   @override
   Future<HarkSettings> build() async {
@@ -61,6 +67,18 @@ final settingsProvider =
 final agentStateProvider = StreamProvider<AgentState>(
   (ref) => ref.watch(agentRepositoryProvider).watchState(),
 );
+
+final agentLinkProvider = StreamProvider<AgentLink>(
+  (ref) => ref.watch(agentRepositoryProvider).watchLink(),
+);
+
+/// False when the agent is known to be gone or out of date, so actions that need it are off.
+final agentReachableProvider = Provider<bool>((ref) {
+  final link = ref.watch(agentLinkProvider).value;
+  return link == null ||
+      link == AgentLink.connecting ||
+      link == AgentLink.running;
+});
 
 final agentNavigationProvider = StreamProvider<AppPage>(
   (ref) => ref.watch(agentRepositoryProvider).navigation(),
@@ -116,10 +134,18 @@ class PermissionsController
   }
 
   Future<void> request(HarkPermission p) =>
-      ref.read(agentRepositoryProvider).requestPermission(p);
+      _unlessGone(() => ref.read(agentRepositoryProvider).requestPermission(p));
 
   Future<void> openPane(HarkPermission p) =>
-      ref.read(agentRepositoryProvider).openSettingsPane(p);
+      _unlessGone(() => ref.read(agentRepositoryProvider).openSettingsPane(p));
+
+  Future<void> _unlessGone(Future<void> Function() call) async {
+    try {
+      await call();
+    } on AgentUnavailable {
+      ref.invalidate(agentLinkProvider);
+    }
+  }
 }
 
 final permissionsProvider =
@@ -154,17 +180,87 @@ final historyCountProvider = FutureProvider<int>((ref) {
       .count(ref.watch(historyQueryProvider));
 });
 
-/// Starts the speech model download on first run if it is not on disk yet.
-/// Completes with whether the model was already there.
-final speechBootstrapProvider = FutureProvider<bool>((ref) async {
-  final id = (await ref.read(settingsProvider.future)).speechModelId;
-  final repo = ref.read(modelsRepositoryProvider);
-  final models = await repo.list(ModelKind.speech);
-  final model = models.where((m) => m.id == id).firstOrNull;
-  if (model == null || model.status == ModelStatus.ready) return true;
-  if (model.status == ModelStatus.notDownloaded) await repo.download(id);
-  return false;
-});
+enum SpeechModelPhase { preparing, downloading, ready, failed }
+
+@immutable
+class SpeechModelStatus {
+  const SpeechModelStatus(this.phase, {this.fraction = 0, this.error});
+
+  final SpeechModelPhase phase;
+  final double fraction;
+  final String? error;
+
+  bool get ready => phase == SpeechModelPhase.ready;
+}
+
+/// Gets the selected speech model onto the disk on first run. Reading it is what starts the
+/// download, so it begins on whichever step the app opens at.
+class SpeechModelController extends Notifier<SpeechModelStatus> {
+  String? _id;
+
+  @override
+  SpeechModelStatus build() {
+    ref.listen(downloadProgressProvider, (_, next) {
+      final p = next.value;
+      if (p == null || p.modelId != _id) return;
+      if (!p.done) {
+        state = SpeechModelStatus(
+          SpeechModelPhase.downloading,
+          fraction: p.fraction,
+        );
+      } else if (p.finished) {
+        state = const SpeechModelStatus(SpeechModelPhase.ready);
+      } else {
+        state = SpeechModelStatus(
+          SpeechModelPhase.failed,
+          error: p.error ?? 'The download was stopped',
+        );
+      }
+    });
+    Future.microtask(_bootstrap);
+    return const SpeechModelStatus(SpeechModelPhase.preparing);
+  }
+
+  Future<void> _bootstrap() async {
+    try {
+      final id = (await ref.read(settingsProvider.future)).speechModelId;
+      _id = id;
+      final repo = ref.read(modelsRepositoryProvider);
+      final models = await repo.list(ModelKind.speech);
+      if (!ref.mounted) return;
+      final model = models.where((m) => m.id == id).firstOrNull;
+      if (model == null || model.status == ModelStatus.ready) {
+        state = const SpeechModelStatus(SpeechModelPhase.ready);
+      } else if (model.status == ModelStatus.notDownloaded) {
+        await repo.download(id);
+      } else {
+        state = const SpeechModelStatus(SpeechModelPhase.downloading);
+      }
+    } catch (e) {
+      if (ref.mounted) {
+        state = SpeechModelStatus(SpeechModelPhase.failed, error: '$e');
+      }
+    }
+  }
+
+  Future<void> retry() async {
+    state = const SpeechModelStatus(SpeechModelPhase.preparing);
+    final id = _id;
+    if (id == null) return _bootstrap();
+    try {
+      await ref.read(modelsRepositoryProvider).download(id);
+    } catch (e) {
+      if (ref.mounted) {
+        state = SpeechModelStatus(SpeechModelPhase.failed, error: '$e');
+      }
+    }
+  }
+}
+
+final speechModelProvider =
+    NotifierProvider<SpeechModelController, SpeechModelStatus>(
+      SpeechModelController.new,
+    );
 
 final storageProvider = FutureProvider<StorageFigures>((ref) {
   ref.listen(downloadProgressProvider, (_, next) {

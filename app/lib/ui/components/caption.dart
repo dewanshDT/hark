@@ -180,7 +180,12 @@ class CaptionToast extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(message, style: HarkType.body.copyWith(color: _bandWhite)),
+          Flexible(
+            child: Text(
+              message,
+              style: HarkType.body.copyWith(color: _bandWhite),
+            ),
+          ),
           if (actionLabel != null)
             HarkPressable(
               onTap: onAction,

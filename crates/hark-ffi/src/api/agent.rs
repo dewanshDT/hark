@@ -36,7 +36,8 @@ pub struct FfiAgentStatus {
 }
 
 /// Something the agent connection reports. `kind` says which of the other fields is set:
-/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate` or `history_changed`.
+/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate`,
+/// `history_changed` or `version_mismatch`.
 #[derive(Default)]
 pub struct FfiAgentEvent {
     /// What happened.
@@ -53,6 +54,10 @@ pub struct FfiAgentEvent {
     pub stable_words: u32,
     /// `navigate`: `settings`, `history` or `welcome`.
     pub page: Option<String>,
+    /// `version_mismatch`: this app's protocol version.
+    pub app_protocol: Option<u32>,
+    /// `version_mismatch`: the running agent's protocol version.
+    pub agent_protocol: Option<u32>,
 }
 
 fn client() -> Result<&'static AgentClient> {
@@ -121,6 +126,11 @@ fn event(e: ClientEvent) -> FfiAgentEvent {
             ..of("status")
         },
         ClientEvent::HistoryChanged => of("history_changed"),
+        ClientEvent::VersionMismatch { app, agent } => FfiAgentEvent {
+            app_protocol: Some(app),
+            agent_protocol: Some(agent),
+            ..of("version_mismatch")
+        },
         ClientEvent::Navigate(p) => FfiAgentEvent {
             page: Some(AppPage::as_arg(p).into()),
             ..of("navigate")

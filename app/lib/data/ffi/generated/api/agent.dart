@@ -48,7 +48,8 @@ Future<void> agentInsertAgain({required PlatformInt64 id}) =>
     HarkNative.instance.api.crateApiAgentAgentInsertAgain(id: id);
 
 /// Something the agent connection reports. `kind` says which of the other fields is set:
-/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate` or `history_changed`.
+/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate`,
+/// `history_changed` or `version_mismatch`.
 class FfiAgentEvent {
   /// What happened.
   final String kind;
@@ -71,6 +72,12 @@ class FfiAgentEvent {
   /// `navigate`: `settings`, `history` or `welcome`.
   final String? page;
 
+  /// `version_mismatch`: this app's protocol version.
+  final int? appProtocol;
+
+  /// `version_mismatch`: the running agent's protocol version.
+  final int? agentProtocol;
+
   const FfiAgentEvent({
     required this.kind,
     this.status,
@@ -79,6 +86,8 @@ class FfiAgentEvent {
     this.app,
     required this.stableWords,
     this.page,
+    this.appProtocol,
+    this.agentProtocol,
   });
 
   static Future<FfiAgentEvent> default_() =>
@@ -92,7 +101,9 @@ class FfiAgentEvent {
       text.hashCode ^
       app.hashCode ^
       stableWords.hashCode ^
-      page.hashCode;
+      page.hashCode ^
+      appProtocol.hashCode ^
+      agentProtocol.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -105,7 +116,9 @@ class FfiAgentEvent {
           text == other.text &&
           app == other.app &&
           stableWords == other.stableWords &&
-          page == other.page;
+          page == other.page &&
+          appProtocol == other.appProtocol &&
+          agentProtocol == other.agentProtocol;
 }
 
 /// What the agent reports about itself.

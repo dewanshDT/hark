@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'ffi/generated/api/agent.dart';
+import 'hark_launcher.dart';
 import 'ffi/generated/api/models.dart';
 import 'models.dart';
 import 'repositories.dart';
@@ -10,9 +11,18 @@ import 'repositories.dart';
 /// One subscription feeds everything; a disconnected agent shows as [AgentPhase.needsYou] with
 /// "Hark is not running".
 class FfiAgentRepository implements AgentRepository {
-  FfiAgentRepository() {
+  FfiAgentRepository({this.launcher = const HarkLauncher()}) {
     _sub = agentWatch().listen(_onEvent, onError: (Object _) => _disconnect());
+    _linkTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (_link == AgentLink.connecting) _setLink(AgentLink.notRunning);
+    });
   }
+
+  final HarkLauncher launcher;
+  late final Timer _linkTimer;
+  final _links = StreamController<AgentLink>.broadcast();
+  AgentLink _link = AgentLink.connecting;
+  bool _hotkeyOk = true;
 
   late final StreamSubscription<FfiAgentEvent> _sub;
   final _states = StreamController<AgentState>.broadcast();
@@ -28,22 +38,35 @@ class FfiAgentRepository implements AgentRepository {
   );
 
   void dispose() {
+    _linkTimer.cancel();
     _sub.cancel();
   }
 
+  void _setLink(AgentLink l) {
+    if (_link == l) return;
+    _link = l;
+    _links.add(l);
+  }
+
   void _disconnect() {
+    _setLink(AgentLink.notRunning);
     _status = null;
     _emit(const AgentState(AgentPhase.needsYou, 'Hark is not running'));
-    _permissions.add(_noPermissions);
   }
 
   void _onEvent(FfiAgentEvent e) {
     switch (e.kind) {
+      case 'connected':
+        _setLink(AgentLink.running);
+      case 'version_mismatch':
+        _setLink(AgentLink.versionMismatch);
       case 'disconnected':
         _disconnect();
       case 'status':
         final s = e.status!;
         _status = s;
+        _hotkeyOk = s.hotkeyOk;
+        _setLink(AgentLink.running);
         if (!_firstStatus.isCompleted) _firstStatus.complete();
         _permissions.add(_permissionsOf(s));
         _emit(_stateOf(s.state, s));
@@ -72,7 +95,7 @@ class FfiAgentRepository implements AgentRepository {
   }
 
   void _emit(AgentState s) {
-    _state = s;
+    _state = s = s.withHotkey(_hotkeyOk);
     _states.add(s);
   }
 
@@ -142,16 +165,40 @@ class FfiAgentRepository implements AgentRepository {
   Stream<Map<HarkPermission, PermissionStatus>> watchPermissions() =>
       _permissions.stream;
 
+  Future<void> _guard(Future<void> Function() call) async {
+    try {
+      await call();
+    } catch (e) {
+      throw '$e'.contains('not connected') ? const AgentUnavailable() : e;
+    }
+  }
+
+  @override
+  Stream<AgentLink> watchLink() async* {
+    yield _link;
+    yield* _links.stream;
+  }
+
+  @override
+  Future<void> startHark() => launcher.start();
+
+  @override
+  Future<void> restartHark() => launcher.restart();
+
+  @override
+  Future<void> quitHark() => launcher.quit();
+
   @override
   Future<void> requestPermission(HarkPermission permission) =>
-      agentRequestPermission(kind: _wire(permission));
+      _guard(() => agentRequestPermission(kind: _wire(permission)));
 
   @override
   Future<void> openSettingsPane(HarkPermission permission) =>
-      agentOpenSettings(pane: _wire(permission));
+      _guard(() => agentOpenSettings(pane: _wire(permission)));
 
   @override
-  Future<void> openKeyboardSettings() => agentOpenSettings(pane: 'keyboard');
+  Future<void> openKeyboardSettings() =>
+      _guard(() => agentOpenSettings(pane: 'keyboard'));
 
   @override
   Future<MemoryFigures> memory() async {

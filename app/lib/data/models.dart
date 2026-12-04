@@ -270,10 +270,21 @@ class ModelInfo {
 
 @immutable
 class DownloadProgress {
-  const DownloadProgress(this.modelId, this.fraction, {this.done = false});
+  const DownloadProgress(
+    this.modelId,
+    this.fraction, {
+    this.done = false,
+    this.error,
+  });
   final String modelId;
   final double fraction;
   final bool done;
+
+  /// Set on the last event when the download failed.
+  final String? error;
+
+  bool get failed => done && error != null;
+  bool get finished => done && fraction >= 1;
 }
 
 /// Result of timing a clean-up model on this machine (D24).
@@ -317,6 +328,17 @@ enum AppPage { settings, history, welcome }
 
 enum AgentPhase { ready, listening, working, needsYou }
 
+/// How Settings reaches the agent.
+enum AgentLink { connecting, running, notRunning, versionMismatch }
+
+/// An action needed the agent and it was not there.
+class AgentUnavailable implements Exception {
+  const AgentUnavailable();
+
+  @override
+  String toString() => "Hark isn't running";
+}
+
 /// Text the agent typed into the focused app after a dictation.
 @immutable
 class InsertedEvent {
@@ -332,8 +354,20 @@ class AgentState {
     this.message, {
     this.caption = '',
     this.inserted,
+    this.hotkeyOk = true,
   });
   final AgentPhase phase;
+
+  /// False when the agent cannot see the shortcut key.
+  final bool hotkeyOk;
+
+  AgentState withHotkey(bool ok) => AgentState(
+    phase,
+    message,
+    caption: caption,
+    inserted: inserted,
+    hotkeyOk: ok,
+  );
   final String message;
 
   /// Live caption text while listening; empty otherwise.

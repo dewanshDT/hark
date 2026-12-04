@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
+import 'agent_chrome.dart';
 import 'sections.dart';
 
 class SettingsShell extends ConsumerWidget {
@@ -23,6 +24,7 @@ class SettingsShell extends ConsumerWidget {
         perms != null && perms.values.any((s) => s != PermissionStatus.granted);
     final state = ref.watch(agentStateProvider).value;
     final memory = ref.watch(memoryProvider).value;
+    final version = ref.watch(appVersionProvider);
     final dotColor = switch (state?.phase) {
       AgentPhase.needsYou => c.attention,
       AgentPhase.listening => c.live,
@@ -108,13 +110,20 @@ class SettingsShell extends ConsumerWidget {
                         'Everything stays on this Mac',
                         style: HarkType.small.copyWith(color: c.muted),
                       ),
+                      if (version != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Hark $version',
+                          style: HarkType.small.copyWith(color: c.muted),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          Expanded(child: child),
+          Expanded(child: AgentChrome(child: child)),
         ],
       ),
     );

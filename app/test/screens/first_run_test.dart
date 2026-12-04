@@ -113,6 +113,10 @@ void main() {
   group('accessibility', () {
     testWidgets("is skippable with I'll paste myself", (t) async {
       final agent = FakeAgentRepository();
+      agent.setPermission(
+        HarkPermission.inputMonitoring,
+        PermissionStatus.granted,
+      );
       await Rig(agent: agent).pump(t, '/welcome/accessibility');
       expect(enabled(t, 'Continue'), isFalse);
       await t.tap(find.text('Open System Settings').first);
@@ -125,6 +129,10 @@ void main() {
 
     testWidgets('granted hides the skip and enables Continue', (t) async {
       final agent = FakeAgentRepository();
+      agent.setPermission(
+        HarkPermission.inputMonitoring,
+        PermissionStatus.granted,
+      );
       await Rig(agent: agent).pump(t, '/welcome/accessibility');
       agent.setPermission(
         HarkPermission.accessibility,

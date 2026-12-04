@@ -21,6 +21,7 @@ class HarkPermissionRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final status = ref.watch(permissionsProvider).value?[permission];
+    final reachable = ref.watch(agentReachableProvider);
     final ctl = ref.read(permissionsProvider.notifier);
     final state = permissionStateOf(status);
     final asks = permission == HarkPermission.microphone;
@@ -45,8 +46,13 @@ class HarkPermissionRow extends ConsumerWidget {
     return PermissionRow(
       icon: icon,
       title: title,
-      description: state == PermissionState.granted ? 'Allowed.' : why,
+      description: !reachable
+          ? "Hark isn't running."
+          : state == PermissionState.granted
+          ? 'Allowed.'
+          : why,
       state: state,
+      disabled: !reachable,
       actionLabel: canAsk ? 'Allow microphone' : 'Open System Settings',
       onAction: () =>
           canAsk ? ctl.request(permission) : ctl.openPane(permission),

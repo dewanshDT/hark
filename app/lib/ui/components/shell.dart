@@ -82,6 +82,7 @@ class PermissionRow extends StatelessWidget {
     required this.state,
     this.actionLabel,
     this.onAction,
+    this.disabled = false,
   });
 
   final HarkIcons icon;
@@ -90,6 +91,9 @@ class PermissionRow extends StatelessWidget {
   final PermissionState state;
   final String? actionLabel;
   final VoidCallback? onAction;
+
+  /// The action is off, for example because Hark isn't running; [description] says why.
+  final bool disabled;
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +145,7 @@ class PermissionRow extends StatelessWidget {
               HarkButton(
                 label: actionLabel!,
                 variant: HarkButtonVariant.primary,
-                onPressed: onAction,
+                onPressed: disabled ? null : onAction,
               ),
             ],
           ],

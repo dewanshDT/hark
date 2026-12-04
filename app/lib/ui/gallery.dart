@@ -426,6 +426,34 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'Confirmation toast',
+    'HarkToast',
+    'Confirms Copy, Delete and Insert again at the bottom of the window. Undo stays for 5 s.',
+    (_) => Center(
+      child: HarkToast(
+        message: 'Deleted',
+        actionLabel: 'Undo',
+        onAction: () {},
+      ),
+    ),
+    onStage: true,
+  ),
+  GalleryEntry(
+    'Inline error',
+    'InlineError',
+    'What failed, in one line, with Retry beside it.',
+    (_) => InlineError(
+      message: "Couldn't download the speech model",
+      onRetry: () {},
+    ),
+  ),
+  GalleryEntry(
+    'Menu bar hint',
+    'MenuBarHint',
+    'Shows where Hark lives once its window is closed.',
+    (_) => const MenuBarHint(),
+  ),
+  GalleryEntry(
     'Empty state',
     'EmptyState',
     'Says what will appear and where it lives.',

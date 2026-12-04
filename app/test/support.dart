@@ -49,6 +49,9 @@ class Rig {
   Future<HarkSettings> get settings => config.get();
 
   /// [settle] also runs the fakes' timers (checks, downloads) to completion.
+  Future<void> pumpWith(WidgetTester t, String route, {String? version}) =>
+      pump(t, route, version: version);
+
   Future<void> pump(
     WidgetTester t,
     String route, {
@@ -56,6 +59,7 @@ class Rig {
     GlobalKey? boundary,
     ThemeMode? themeMode,
     Size size = const Size(1100, 900),
+    String? version,
   }) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
@@ -68,6 +72,7 @@ class Rig {
           modelsRepositoryProvider.overrideWithValue(models),
           historyRepositoryProvider.overrideWithValue(history),
           memoryRefreshProvider.overrideWithValue(null),
+          if (version != null) appVersionProvider.overrideWithValue(version),
         ],
         child: RepaintBoundary(
           key: boundary,

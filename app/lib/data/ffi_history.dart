@@ -70,7 +70,13 @@ class FfiHistoryRepository implements HistoryRepository {
   }
 
   @override
-  Future<void> insertAgain(int id) => agentInsertAgain(id: id);
+  Future<void> insertAgain(int id) async {
+    try {
+      await agentInsertAgain(id: id);
+    } catch (e) {
+      throw '$e'.contains('not connected') ? const AgentUnavailable() : e;
+    }
+  }
 
   @override
   Future<void> delete(int id) async {

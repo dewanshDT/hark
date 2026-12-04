@@ -177,10 +177,22 @@ class FakeHistoryRepository implements HistoryRepository {
   }
 
   @override
-  Future<void> insertAgain(int id) async => inserted.add(id);
+  Future<void> insertAgain(int id) async {
+    if (insertError != null) throw insertError!;
+    inserted.add(id);
+  }
+
+  /// Thrown by [insertAgain] when set.
+  Object? insertError;
+
+  /// Ids passed to [delete], in order.
+  final List<int> deleted = [];
 
   @override
-  Future<void> delete(int id) async => _entries.removeWhere((e) => e.id == id);
+  Future<void> delete(int id) async {
+    deleted.add(id);
+    _entries.removeWhere((e) => e.id == id);
+  }
 
   @override
   Future<void> clearDay(DateTime day) async {
@@ -294,9 +306,14 @@ class FakeModelsRepository implements ModelsRepository {
     ),
   ];
 
+  /// Makes [list] throw this.
+  Object? listError;
+
   @override
-  Future<List<ModelInfo>> list(ModelKind kind) async =>
-      _models.where((m) => m.kind == kind).toList();
+  Future<List<ModelInfo>> list(ModelKind kind) async {
+    if (listError != null) throw listError!;
+    return _models.where((m) => m.kind == kind).toList();
+  }
 
   void _replace(String id, ModelInfo Function(ModelInfo) f) {
     final i = _models.indexWhere((m) => m.id == id);
@@ -308,7 +325,7 @@ class FakeModelsRepository implements ModelsRepository {
     downloadedIds.add(id);
     if (failing.contains(id)) {
       downloadErrors[id] = 'No network';
-      _progress.add(DownloadProgress(id, 0, done: true));
+      _progress.add(DownloadProgress(id, 0, done: true, error: 'No network'));
       return;
     }
     _replace(id, (m) => m.copyWith(status: ModelStatus.downloading));
@@ -336,9 +353,22 @@ class FakeModelsRepository implements ModelsRepository {
   @override
   Stream<DownloadProgress> downloads() => _progress.stream;
 
+  /// Ids removed through [delete].
+  final List<String> deletedIds = [];
+
+  @override
+  Future<void> delete(String id) async {
+    deletedIds.add(id);
+    _replace(id, (m) => m.copyWith(status: ModelStatus.notDownloaded));
+  }
+
+  /// Makes [measure] throw this.
+  Object? measureError;
+
   @override
   Future<ModelInfo> measure(String id) async {
     await Future<void>.delayed(tick);
+    if (measureError != null) throw measureError!;
     _replace(id, (m) => m.copyWith(speed: 18));
     return _models.firstWhere((m) => m.id == id);
   }
@@ -395,6 +425,31 @@ class FakeAgentRepository implements AgentRepository {
   final List<HarkPermission> openedPanes = [];
   final List<HarkPermission> requested = [];
   int keyboardSettingsOpened = 0;
+  int started = 0;
+  int restarted = 0;
+  int quit = 0;
+  AgentLink _link = AgentLink.running;
+  final _links = StreamController<AgentLink>.broadcast();
+
+  @override
+  Stream<AgentLink> watchLink() async* {
+    yield _link;
+    yield* _links.stream;
+  }
+
+  void setLink(AgentLink l) {
+    _link = l;
+    _links.add(l);
+  }
+
+  @override
+  Future<void> startHark() async => started++;
+
+  @override
+  Future<void> restartHark() async => restarted++;
+
+  @override
+  Future<void> quitHark() async => quit++;
 
   @override
   Stream<AgentState> watchState() async* {

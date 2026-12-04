@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hark_settings/app/agent_chrome.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/history_list.dart';
 import 'package:hark_settings/data/models.dart';
@@ -31,7 +32,7 @@ Future<void> _pump(
       ],
       child: MaterialApp(
         theme: buildHarkTheme(brightness),
-        home: const Scaffold(body: HistoryScreen()),
+        home: const Scaffold(body: AgentChrome(child: HistoryScreen())),
       ),
     ),
   );
@@ -99,7 +100,7 @@ void main() {
     await t.tap(find.text('Copy'));
     await t.pump();
     expect(clip.last, entry.text);
-    expect(find.text('Copied'), findsOneWidget);
+    expect(find.text('Copied'), findsWidgets);
 
     await t.tap(find.text('Copy what I said'));
     await t.pump();
@@ -119,7 +120,11 @@ void main() {
     expect((await config.get()).replacements['thanks'], 'cheers');
 
     await t.tap(find.text('Delete').last);
+    await t.pump();
+    expect(find.text('Undo'), findsOneWidget);
+    await t.pump(undoWindow + const Duration(seconds: 1));
     await t.pumpAndSettle();
+    expect(repo.deleted, [entry.id]);
     expect(await repo.count(const HistoryQuery()), 119);
     expect(find.text('119 dictations, only on this Mac.'), findsOneWidget);
     expect(find.textContaining('You said:'), findsNothing);

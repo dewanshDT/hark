@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../screens/history_screen.dart';
@@ -101,8 +102,21 @@ class _HarkAppState extends ConsumerState<HarkApp> {
     config: ref.read(configRepositoryProvider),
   );
 
+  static const _menu = MethodChannel('dev.dewansh.hark/menu');
+
+  @override
+  void initState() {
+    super.initState();
+    _menu.setMethodCallHandler((call) async {
+      if (call.method == 'preferences') {
+        _router.go(SettingsSection.general.path);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    _menu.setMethodCallHandler(null);
     _router.dispose();
     super.dispose();
   }

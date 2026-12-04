@@ -30,3 +30,9 @@ pub fn init_paths(paths: FfiPaths) {
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
 }
+
+/// The version of Hark this library was built from.
+#[flutter_rust_bridge::frb(sync)]
+pub fn hark_version() -> String {
+    env!("CARGO_PKG_VERSION").into()
+}
