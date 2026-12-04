@@ -25,11 +25,13 @@ class FfiModelsRepository implements ModelsRepository {
     modelsDownload(id: id).listen(
       (e) {
         if (e.error != null) _errors[id] = e.error!;
-        _progress.add(DownloadProgress(id, e.fraction, done: e.done));
+        _progress.add(
+          DownloadProgress(id, e.fraction, done: e.done, error: e.error),
+        );
       },
       onError: (Object e) {
         _errors[id] = '$e';
-        _progress.add(DownloadProgress(id, 0, done: true));
+        _progress.add(DownloadProgress(id, 0, done: true, error: '$e'));
       },
       onDone: () => _active.remove(id),
     );
@@ -55,7 +57,7 @@ class FfiModelsRepository implements ModelsRepository {
     );
   }
 
-  /// Deletes an installed model.
+  @override
   Future<void> delete(String id) => modelsDelete(id: id);
 
   @override

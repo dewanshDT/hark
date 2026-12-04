@@ -39,6 +39,14 @@ pub enum ClientEvent {
     Navigate(AppPage),
     /// The history changed; lists should refresh.
     HistoryChanged,
+    /// An agent is running but speaks another protocol version than this app, usually after an
+    /// update. Sent once per pair of versions; the client keeps retrying.
+    VersionMismatch {
+        /// This app's protocol version.
+        app: u32,
+        /// The agent's protocol version.
+        agent: u32,
+    },
     /// How a [`AgentClient::record_shortcut`] request ended.
     ShortcutRecorded(RecordOutcome),
 }
@@ -187,9 +195,26 @@ fn emit(shared: &Shared, event: ClientEvent) {
 
 fn run(shared: &Shared) {
     let mut delay = FIRST_DELAY;
+    let mut reported = None;
     while !shared.stop.load(Ordering::SeqCst) {
         match session(shared) {
-            Ok(()) => delay = FIRST_DELAY,
+            Ok(()) => {
+                delay = FIRST_DELAY;
+                reported = None;
+            }
+            Err(hark_ipc::Error::VersionMismatch { ours, theirs }) => {
+                if reported != Some((ours, theirs)) {
+                    reported = Some((ours, theirs));
+                    tracing::warn!("agent speaks protocol {theirs}, this app {ours}");
+                    emit(
+                        shared,
+                        ClientEvent::VersionMismatch {
+                            app: ours,
+                            agent: theirs,
+                        },
+                    );
+                }
+            }
             Err(e) => tracing::debug!("agent connection: {e}"),
         }
         let mut waited = Duration::ZERO;

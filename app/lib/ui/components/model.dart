@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 import 'buttons.dart';
+import 'choice.dart';
+import 'feedback.dart';
 import 'pressable.dart';
 
 enum ModelTileState { notDownloaded, downloading, ready }
@@ -27,6 +29,9 @@ class ModelTile extends StatelessWidget {
     this.onDownload,
     this.onCancel,
     this.onMeasure,
+    this.onDelete,
+    this.error,
+    this.onRetry,
   });
 
   final String name;
@@ -45,6 +50,13 @@ class ModelTile extends StatelessWidget {
   final VoidCallback? onDownload;
   final VoidCallback? onCancel;
   final VoidCallback? onMeasure;
+
+  /// Frees the disk space of an installed model; asks first.
+  final VoidCallback? onDelete;
+
+  /// Why the last download or speed test failed.
+  final String? error;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +126,10 @@ class ModelTile extends StatelessWidget {
                         ),
                       ],
                     ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    InlineError(message: error!, onRetry: onRetry),
+                  ],
                 ],
               ),
             ),
@@ -128,10 +144,24 @@ class ModelTile extends StatelessWidget {
                 variant: HarkButtonVariant.ghost,
                 onPressed: onCancel,
               ),
-              ModelTileState.ready =>
-                speed == null && onMeasure != null
-                    ? HarkButton(label: 'Measure', onPressed: onMeasure)
-                    : const SizedBox.shrink(),
+              ModelTileState.ready => Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                spacing: 6,
+                children: [
+                  if (speed == null && onMeasure != null)
+                    HarkButton(label: 'Measure', onPressed: onMeasure),
+                  if (onDelete != null && !selected)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: InlineConfirm(
+                        label: 'Delete',
+                        question: 'Delete $name? You can download it again.',
+                        confirmLabel: 'Delete',
+                        onConfirm: onDelete!,
+                      ),
+                    ),
+                ],
+              ),
             },
           ],
         ),

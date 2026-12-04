@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1153884048;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1897327950;
 
 // Section: executor
 
@@ -562,6 +562,35 @@ fn wire__crate__api__agent__ffi_agent_event_default_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__setup__hark_version_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "hark_version",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::setup::hark_version())?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -1250,6 +1279,8 @@ impl SseDecode for crate::api::agent::FfiAgentEvent {
         let mut var_app = <Option<String>>::sse_decode(deserializer);
         let mut var_stableWords = <u32>::sse_decode(deserializer);
         let mut var_page = <Option<String>>::sse_decode(deserializer);
+        let mut var_appProtocol = <Option<u32>>::sse_decode(deserializer);
+        let mut var_agentProtocol = <Option<u32>>::sse_decode(deserializer);
         let mut var_outcome = <Option<String>>::sse_decode(deserializer);
         return crate::api::agent::FfiAgentEvent {
             kind: var_kind,
@@ -1259,6 +1290,8 @@ impl SseDecode for crate::api::agent::FfiAgentEvent {
             app: var_app,
             stable_words: var_stableWords,
             page: var_page,
+            app_protocol: var_appProtocol,
+            agent_protocol: var_agentProtocol,
             outcome: var_outcome,
         };
     }
@@ -1674,6 +1707,17 @@ impl SseDecode for Option<i64> {
     }
 }
 
+impl SseDecode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u64> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1758,30 +1802,30 @@ fn pde_ffi_dispatcher_primary_impl(
         15 => {
             wire__crate__api__agent__ffi_agent_event_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        16 => wire__crate__api__history__history_apply_retention_impl(
+        17 => wire__crate__api__history__history_apply_retention_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        17 => wire__crate__api__history__history_apps_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__history__history_clear_all_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__history__history_clear_day_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__history__history_count_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__history__history_day_groups_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__history__history_delete_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__history__history_page_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__setup__init_app_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__setup__init_paths_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__models__models_cancel_impl(port, ptr, rust_vec_len, data_len),
-        27 => {
+        18 => wire__crate__api__history__history_apps_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__history__history_clear_all_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__history__history_clear_day_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__history__history_count_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__history__history_day_groups_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__history__history_delete_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__history__history_page_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__setup__init_app_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__setup__init_paths_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__models__models_cancel_impl(port, ptr, rust_vec_len, data_len),
+        28 => {
             wire__crate__api__models__models_check_cleanup_impl(port, ptr, rust_vec_len, data_len)
         }
-        28 => wire__crate__api__models__models_delete_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__models__models_delete_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1794,6 +1838,7 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
+        16 => wire__crate__api__setup__hark_version_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1811,6 +1856,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::agent::FfiAgentEvent {
             self.app.into_into_dart().into_dart(),
             self.stable_words.into_into_dart().into_dart(),
             self.page.into_into_dart().into_dart(),
+            self.app_protocol.into_into_dart().into_dart(),
+            self.agent_protocol.into_into_dart().into_dart(),
             self.outcome.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -2216,6 +2263,8 @@ impl SseEncode for crate::api::agent::FfiAgentEvent {
         <Option<String>>::sse_encode(self.app, serializer);
         <u32>::sse_encode(self.stable_words, serializer);
         <Option<String>>::sse_encode(self.page, serializer);
+        <Option<u32>>::sse_encode(self.app_protocol, serializer);
+        <Option<u32>>::sse_encode(self.agent_protocol, serializer);
         <Option<String>>::sse_encode(self.outcome, serializer);
     }
 }
@@ -2497,6 +2546,16 @@ impl SseEncode for Option<i64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u32>::sse_encode(value, serializer);
         }
     }
 }

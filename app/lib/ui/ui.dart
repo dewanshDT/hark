@@ -1,6 +1,7 @@
 export 'components/buttons.dart';
 export 'components/caption.dart';
 export 'components/choice.dart';
+export 'components/feedback.dart';
 export 'components/history.dart';
 export 'components/inputs.dart';
 export 'components/keycap.dart';

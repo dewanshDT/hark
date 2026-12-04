@@ -43,10 +43,18 @@ echo "removed $APP_DIR/Hark.app"
 tccutil reset All dev.dewansh.hark >/dev/null 2>&1 || true
 tccutil reset All dev.dewansh.hark.settings >/dev/null 2>&1 || true
 
+rm -rf "$HOME/Library/Preferences/dev.dewansh.hark.settings.plist" \
+  "$HOME/Library/Saved Application State/dev.dewansh.hark.settings.savedState" \
+  "$HOME/Library/Caches/dev.dewansh.hark.settings"
+
 if [ "$purge" -eq 1 ] && ask "Delete Hark config, models, history and logs?"; then
   rm -rf "$HOME/Library/Application Support/Hark" "$HOME/Library/Application Support/dev.dewansh.hark" \
     "$HOME/Library/Logs/Hark" "$HOME/Library/Caches/Hark" "$HOME/Library/Preferences/dev.dewansh.hark.plist"
   echo "removed Hark data"
+fi
+
+if [ "$purge" -eq 0 ]; then
+  echo "kept your config, models, history and logs in ~/Library (run again with --purge to delete them)"
 fi
 
 if [ "$identity" -eq 1 ] || { [ "$yes" -eq 0 ] && ask "Also remove the \"$IDENTITY\" signing identity?"; }; then

@@ -10,6 +10,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 Future<void> initPaths({required FfiPaths paths}) =>
     HarkNative.instance.api.crateApiSetupInitPaths(paths: paths);
 
+/// The version of Hark this library was built from.
+String harkVersion() => HarkNative.instance.api.crateApiSetupHarkVersion();
+
 /// Where to find things. Every field left empty falls back to the platform default
 /// (`HARK_CONFIG`, `[storage] dir` and `HARK_MODELS_DIR` are honoured as usual).
 class FfiPaths {

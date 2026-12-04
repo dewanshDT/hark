@@ -140,3 +140,41 @@ fn subscribe_push_command_and_reconnect() {
     client.reload_config().unwrap();
     assert_eq!(next(&conn), Message::ReloadConfig);
 }
+
+#[test]
+fn a_protocol_mismatch_is_reported_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("agent.sock");
+    let listener = socket::listen_at(&path).unwrap();
+    let client = AgentClient::connect_at(&path);
+    let (tx, rx) = mpsc::channel();
+    client.subscribe(move |e| {
+        let _ = tx.send(e);
+    });
+    let theirs = hark_ipc::PROTOCOL_VERSION + 1;
+    let old_agent = |stream: &Stream| {
+        write_message(
+            &mut &*stream,
+            &Message::Hello {
+                protocol: theirs,
+                role: Role::Agent,
+                pid: 1,
+            },
+        )
+        .unwrap();
+    };
+
+    let first = Arc::new(socket::accept(&listener).unwrap());
+    old_agent(&first);
+    assert_eq!(
+        rx.recv_timeout(WAIT).unwrap(),
+        ClientEvent::VersionMismatch {
+            app: hark_ipc::PROTOCOL_VERSION,
+            agent: theirs
+        }
+    );
+    let second = Arc::new(socket::accept(&listener).unwrap());
+    old_agent(&second);
+    assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+    assert!(!client.is_connected());
+}

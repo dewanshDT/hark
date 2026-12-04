@@ -45,6 +45,8 @@ class FirstRunStep extends ConsumerWidget {
     final permissions = ref.watch(permissionsProvider).value;
     final mic = permissions?[HarkPermission.microphone];
     final ax = permissions?[HarkPermission.accessibility];
+    final im = permissions?[HarkPermission.inputMonitoring];
+    final imOk = im == PermissionStatus.granted;
     return switch (step) {
       WelcomeStep.welcome => WelcomeFrame(
         step: step,
@@ -57,8 +59,8 @@ class FirstRunStep extends ConsumerWidget {
       ),
       WelcomeStep.accessibility => WelcomeFrame(
         step: step,
-        canContinue: ax == PermissionStatus.granted,
-        skipLabel: "I'll paste myself",
+        canContinue: ax == PermissionStatus.granted && imOk,
+        skipLabel: imOk ? "I'll paste myself" : null,
         child: _AccessibilityBody(status: ax),
       ),
       WelcomeStep.startMode => WelcomeFrame(
@@ -116,7 +118,7 @@ class _WelcomeBody extends ConsumerWidget {
         ),
       ),
       const _Body(
-        "Setup takes about a minute. We'll ask for two permissions and say why for each.",
+        "Setup takes about a minute. We'll ask for three permissions (microphone, Accessibility and Input Monitoring) and say why for each.",
       ),
     ]);
   }
@@ -130,6 +132,7 @@ class _MicrophoneBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ctl = ref.read(permissionsProvider.notifier);
+    final reachable = ref.watch(agentReachableProvider);
     final state = _permissionState(status);
     final denied = state == PermissionState.denied;
     return _steps([
@@ -139,13 +142,16 @@ class _MicrophoneBody extends ConsumerWidget {
       PermissionRow(
         icon: HarkIcons.mic,
         title: 'Microphone',
-        description: switch (state) {
-          PermissionState.granted => 'Allowed.',
-          PermissionState.denied =>
-            'Microphone access is off. Turn it on in System Settings, and this screen will notice.',
-          PermissionState.needed =>
-            'macOS will show its own prompt. Choose Allow.',
-        },
+        disabled: !reachable,
+        description: !reachable
+            ? "Hark isn't running."
+            : switch (state) {
+                PermissionState.granted => 'Allowed.',
+                PermissionState.denied =>
+                  'Microphone access is off. Turn it on in System Settings, and this screen will notice.',
+                PermissionState.needed =>
+                  'macOS will show its own prompt. Choose Allow.',
+              },
         state: state,
         actionLabel: denied ? 'Open System Settings' : 'Allow microphone',
         onAction: () => denied
@@ -165,6 +171,7 @@ class _AccessibilityBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = HarkColors.of(context);
     final ctl = ref.read(permissionsProvider.notifier);
+    final reachable = ref.watch(agentReachableProvider);
     final state = _permissionState(status);
     Widget numbered(int n, String text) => Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +195,10 @@ class _AccessibilityBody extends ConsumerWidget {
       PermissionRow(
         icon: HarkIcons.keyboard,
         title: 'Accessibility',
-        description: state == PermissionState.granted
+        disabled: !reachable,
+        description: !reachable
+            ? "Hark isn't running."
+            : state == PermissionState.granted
             ? 'Allowed.'
             : 'Not allowed yet. You can skip this and paste the text yourself.',
         state: state,
@@ -203,7 +213,7 @@ class _AccessibilityBody extends ConsumerWidget {
         ),
       ],
       const _Body(
-        'macOS also asks before Hark can notice the shortcut key. Turn on Hark under Input Monitoring too.',
+        'Hark also needs Input Monitoring to notice the shortcut key, so this one is required. Turn on Hark under Input Monitoring too.',
       ),
       const HarkPermissionRow(HarkPermission.inputMonitoring),
     ]);
@@ -323,6 +333,14 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
     final listening = agent?.phase == AgentPhase.listening;
     final working = agent?.phase == AgentPhase.working;
     final done = _inserted != null;
+    final model = ref.watch(speechModelProvider);
+    final im = ref
+        .watch(permissionsProvider)
+        .value?[HarkPermission.inputMonitoring];
+    final reachable = ref.watch(agentReachableProvider);
+    final hotkeyBlind =
+        reachable &&
+        (agent?.hotkeyOk == false || im == PermissionStatus.denied);
     return _steps([
       Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -341,6 +359,20 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
           ),
         ],
       ),
+      if (hotkeyBlind)
+        HarkBanner(
+          message:
+              "Hark can't see your shortcut yet. Allow Input Monitoring, then try again.",
+          actions: [
+            HarkButton(
+              label: 'Open Input Monitoring',
+              variant: HarkButtonVariant.primary,
+              onPressed: () => ref
+                  .read(permissionsProvider.notifier)
+                  .openPane(HarkPermission.inputMonitoring),
+            ),
+          ],
+        ),
       Container(
         constraints: const BoxConstraints(minHeight: 150),
         padding: const EdgeInsets.all(20),
@@ -368,6 +400,19 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
                 kind: CaptionStatusKind.inserted,
                 app: _inserted!.app,
               )
+            : !model.ready
+            ? Text(
+                model.phase == SpeechModelPhase.failed
+                    ? "The speech model didn't download, so Hark can't hear you yet. Use Retry below."
+                    : 'Hark is still getting the speech model. You can try as soon as it is ready.',
+                style: HarkType.body.copyWith(color: c.muted),
+                textAlign: TextAlign.center,
+              )
+            : hotkeyBlind
+            ? Text(
+                "Hark can't see your shortcut yet.",
+                style: HarkType.body.copyWith(color: c.muted),
+              )
             : Text(
                 'Your captions appear here while you talk.',
                 style: HarkType.body.copyWith(color: c.muted),
@@ -390,6 +435,18 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
             ),
           ],
         ),
+      Row(
+        spacing: 14,
+        children: [
+          const MenuBarHint(),
+          Expanded(
+            child: Text(
+              'Hark lives in the menu bar. Closing this window keeps it running.',
+              style: HarkType.body.copyWith(color: c.muted),
+            ),
+          ),
+        ],
+      ),
     ]);
   }
 }

@@ -26,17 +26,47 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
   final Map<String, double> _progress = {};
   bool _measuring = false;
   final Set<String> _switchWhenReady = {};
+  final Map<String, String> _errors = {};
 
   ModelKind get kind => widget.kind;
 
   Future<void> _measureAll(List<ModelInfo> models) async {
-    final repo = ref.read(modelsRepositoryProvider);
     setState(() => _measuring = true);
     for (final m in models.where((m) => m.status == ModelStatus.ready)) {
-      await repo.measure(m.id);
-      ref.invalidate(modelsProvider(kind));
+      await _measure(m.id);
+      if (!mounted) return;
     }
-    if (mounted) setState(() => _measuring = false);
+    setState(() => _measuring = false);
+  }
+
+  Future<void> _measure(String id) async {
+    setState(() => _errors.remove(id));
+    try {
+      await ref.read(modelsRepositoryProvider).measure(id);
+    } catch (e) {
+      if (mounted) setState(() => _errors[id] = "Speed test failed: $e");
+    }
+    ref.invalidate(modelsProvider(kind));
+  }
+
+  Future<void> _download(String id) async {
+    setState(() => _errors.remove(id));
+    try {
+      await ref.read(modelsRepositoryProvider).download(id);
+    } catch (e) {
+      if (mounted) setState(() => _errors[id] = "Download failed: $e");
+    }
+    ref.invalidate(modelsProvider(kind));
+  }
+
+  Future<void> _delete(String id) async {
+    try {
+      await ref.read(modelsRepositoryProvider).delete(id);
+    } catch (e) {
+      if (mounted) setState(() => _errors[id] = "Couldn't delete it: $e");
+    }
+    ref.invalidate(modelsProvider(kind));
+    ref.invalidate(storageProvider);
   }
 
   Future<void> _select(String id) => ref
@@ -53,8 +83,7 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
         await _select(m.id);
       case ModelStatus.notDownloaded:
         _switchWhenReady.add(m.id);
-        await ref.read(modelsRepositoryProvider).download(m.id);
-        ref.invalidate(modelsProvider(kind));
+        await _download(m.id);
       case ModelStatus.downloading:
         _switchWhenReady.add(m.id);
     }
@@ -65,11 +94,17 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
     ref.listen(downloadProgressProvider, (_, next) {
       final p = next.value;
       if (p == null) return;
-      setState(
-        () => p.done
-            ? _progress.remove(p.modelId)
-            : _progress[p.modelId] = p.fraction,
-      );
+      setState(() {
+        if (!p.done) {
+          _progress[p.modelId] = p.fraction;
+          _errors.remove(p.modelId);
+        } else {
+          _progress.remove(p.modelId);
+          if (p.failed) {
+            _errors[p.modelId] = "Download failed: ${p.error}";
+          }
+        }
+      });
       ref.invalidate(modelsProvider(kind));
       if (p.done) {
         final wanted = _switchWhenReady.remove(p.modelId);
@@ -145,18 +180,17 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
                       ModelStatus.notDownloaded => ModelTileState.notDownloaded,
                     },
                     onSelect: () => _choose(m),
-                    onDownload: () async {
-                      await repo.download(m.id);
-                      ref.invalidate(modelsProvider(kind));
-                    },
+                    onDownload: () => _download(m.id),
+                    error: _errors[m.id],
+                    onRetry: () => m.status == ModelStatus.ready
+                        ? _measure(m.id)
+                        : _download(m.id),
+                    onDelete: () => _delete(m.id),
                     onCancel: () async {
                       await repo.cancelDownload(m.id);
                       ref.invalidate(modelsProvider(kind));
                     },
-                    onMeasure: () async {
-                      await repo.measure(m.id);
-                      ref.invalidate(modelsProvider(kind));
-                    },
+                    onMeasure: () => _measure(m.id),
                   ),
                 ),
             ],

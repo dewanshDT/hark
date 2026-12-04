@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/history_list.dart';
 import '../data/models.dart';
 import '../data/providers.dart';
+import '../data/toast.dart';
 import '../ui/ui.dart';
 import 'settings/history_settings.dart';
 
@@ -58,6 +59,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
   var _showSettings = false;
   int? _expanded;
   int _typing = 0;
+  bool _insertPending = false;
 
   @override
   void initState() {
@@ -117,6 +119,40 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     _setQuery(next);
   }
 
+  void _toast(String text, {String? actionLabel, VoidCallback? onAction}) => ref
+      .read(toastProvider.notifier)
+      .show(text, actionLabel: actionLabel, onAction: onAction);
+
+  Future<void> _copy(String text, String done) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) _toast(done);
+  }
+
+  Future<void> _insertAgain(int id) async {
+    final phase = ref.read(agentStateProvider).value?.phase;
+    if (phase == AgentPhase.listening || phase == AgentPhase.working) {
+      _toast('Finish dictating first, then insert again.');
+      return;
+    }
+    try {
+      await ref.read(historyRepositoryProvider).insertAgain(id);
+      _insertPending = true;
+    } on AgentUnavailable {
+      _toast("Hark isn't running, so nothing was inserted. Start it first.");
+    } catch (_) {
+      _toast("Couldn't insert that. Try again.");
+    }
+  }
+
+  void _delete(HistoryListController notifier, int id) {
+    notifier.delete(id);
+    _toast(
+      'Deleted',
+      actionLabel: 'Undo',
+      onAction: () => notifier.undoDelete(id),
+    );
+  }
+
   Future<void> _addReplacement(String heard, String meant) => ref
       .read(settingsProvider.notifier)
       .change(
@@ -125,6 +161,21 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(agentStateProvider, (_, next) {
+      final state = next.value;
+      if (!_insertPending || state == null) return;
+      if (state.inserted != null) {
+        _insertPending = false;
+        _toast(
+          state.inserted!.app.isEmpty
+              ? 'Inserted'
+              : 'Inserted into ${state.inserted!.app}',
+        );
+      } else if (state.phase == AgentPhase.needsYou) {
+        _insertPending = false;
+        _toast(state.message);
+      }
+    });
     final c = HarkColors.of(context);
     final query = ref.watch(historyQueryProvider);
     final total = ref.watch(historyCountProvider).value;
@@ -328,14 +379,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     onToggle: () => setState(
                       () => _expanded = _expanded == e.id ? null : e.id,
                     ),
-                    onCopy: () =>
-                        Clipboard.setData(ClipboardData(text: e.text)),
-                    onCopyRaw: () =>
-                        Clipboard.setData(ClipboardData(text: e.raw)),
-                    onInsertAgain: () =>
-                        ref.read(historyRepositoryProvider).insertAgain(e.id),
+                    onCopy: () => _copy(e.text, 'Copied'),
+                    onCopyRaw: () => _copy(e.raw, 'Copied what you said'),
+                    onInsertAgain: () => _insertAgain(e.id),
                     onAddReplacement: _addReplacement,
-                    onDelete: () => notifier.delete(e.id),
+                    onDelete: () => _delete(notifier, e.id),
                   );
                 },
               ),

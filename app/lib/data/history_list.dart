@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +7,9 @@ import 'models.dart';
 import 'providers.dart';
 
 const historyPageSize = 50;
+
+/// How long a deleted entry can still be brought back.
+const undoWindow = Duration(seconds: 5);
 
 /// The clock the history screen groups days by; tests override it.
 final historyNowProvider = Provider<DateTime Function()>((_) => DateTime.now);
@@ -41,9 +46,21 @@ class HistoryListState {
 /// Holds only the pages fetched so far; older ones load on demand.
 class HistoryListController extends Notifier<HistoryListState> {
   int _generation = 0;
+  final Map<int, Timer> _pending = {};
 
   @override
   HistoryListState build() {
+    final repo = ref.read(historyRepositoryProvider);
+    ref.onDispose(() {
+      final ids = _pending.keys.toList();
+      for (final t in _pending.values) {
+        t.cancel();
+      }
+      _pending.clear();
+      for (final id in ids) {
+        unawaited(repo.delete(id));
+      }
+    });
     final query = ref.watch(historyQueryProvider);
     ref.watch(historyRepositoryProvider);
     ref.listen(historyChangedProvider, (_, _) => _refresh());
@@ -58,7 +75,7 @@ class HistoryListController extends Notifier<HistoryListState> {
         .page(query, after: after, limit: historyPageSize);
     if (gen != _generation) return;
     state = HistoryListState(
-      entries: [...state.entries, ...page.entries],
+      entries: [...state.entries, ..._visible(page.entries)],
       next: page.next,
       loading: false,
       loaded: true,
@@ -77,7 +94,7 @@ class HistoryListController extends Notifier<HistoryListState> {
         .page(ref.read(historyQueryProvider), limit: limit);
     if (!ref.mounted || gen != _generation) return;
     state = HistoryListState(
-      entries: page.entries,
+      entries: _visible(page.entries).toList(),
       next: page.next,
       loading: false,
       loaded: true,
@@ -114,9 +131,29 @@ class HistoryListController extends Notifier<HistoryListState> {
     ref.invalidate(storageProvider);
   }
 
-  Future<void> delete(int id) async {
-    await ref.read(historyRepositoryProvider).delete(id);
+  Iterable<HistoryEntry> _visible(List<HistoryEntry> entries) =>
+      entries.where((e) => !_pending.containsKey(e.id));
+
+  /// Hides the entry now and deletes it for real once [undoWindow] passes, unless
+  /// [undoDelete] comes first.
+  void delete(int id) {
+    final repo = ref.read(historyRepositoryProvider);
+    _pending[id]?.cancel();
+    _pending[id] = Timer(undoWindow, () async {
+      _pending.remove(id);
+      await repo.delete(id);
+      if (ref.mounted) _refreshTotals();
+    });
     _removeLocally((e) => e.id == id);
+  }
+
+  Future<void> undoDelete(int id) async {
+    final timer = _pending.remove(id);
+    if (timer == null) return;
+    timer.cancel();
+    await _refresh();
+    _refreshTotals();
+    ref.invalidate(storageProvider);
   }
 
   Future<void> clearDay(DateTime day) async {

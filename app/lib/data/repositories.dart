@@ -34,6 +34,9 @@ abstract interface class ModelsRepository {
   /// Progress for every model currently downloading.
   Stream<DownloadProgress> downloads();
 
+  /// Frees the disk space of an installed model.
+  Future<void> delete(String id);
+
   /// Runs the speed benchmark on this device and returns the updated model.
   Future<ModelInfo> measure(String id);
 
@@ -72,4 +75,16 @@ abstract interface class AgentRepository {
 
   /// Fires when the agent stored a new dictation.
   Stream<void> historyChanged();
+
+  /// Whether the agent is reachable; yields the current value first.
+  Stream<AgentLink> watchLink();
+
+  /// Opens the Hark app that holds this one, which starts the agent.
+  Future<void> startHark();
+
+  /// Quits the agent and opens Hark again.
+  Future<void> restartHark();
+
+  /// Quits the agent.
+  Future<void> quitHark();
 }
