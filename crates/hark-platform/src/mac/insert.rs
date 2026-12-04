@@ -1,7 +1,9 @@
 use std::thread::sleep;
 use std::time::Duration;
 
-use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode, EventField};
+use core_graphics::event::{
+    CGEvent, CGEventFlags, CGEventTapLocation, CGEventType, CGKeyCode, EventField,
+};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool};
@@ -27,7 +29,7 @@ const RESTORE_DELAY: Duration = Duration::from_millis(700);
 const KEY_GAP: Duration = Duration::from_millis(12);
 const MODIFIER_WAIT: Duration = Duration::from_millis(1000);
 const MODIFIER_POLL: Duration = Duration::from_millis(10);
-const TYPE_CHUNK: usize = 20;
+const TYPE_CHUNK: usize = 200;
 const TYPE_GAP: Duration = Duration::from_millis(3);
 
 type Entry = (Retained<AnyObject>, Retained<AnyObject>);
@@ -138,9 +140,24 @@ unsafe extern "C" {
 
 const HID_SYSTEM_STATE: i32 = 1;
 
+// Device-dependent left-command bit; real key events carry it next to the generic mask.
+const DEVICE_LEFT_CMD: u64 = 0x08;
+
+fn command(down: bool) -> CGEventFlags {
+    if down {
+        CGEventFlags::from_bits_retain(CGEventFlags::CGEventFlagCommand.bits() | DEVICE_LEFT_CMD)
+    } else {
+        CGEventFlags::empty()
+    }
+}
+
 fn post(src: &CGEventSource, key: CGKeyCode, down: bool, flags: CGEventFlags) -> Result<()> {
     let ev = CGEvent::new_keyboard_event(src.clone(), key, down)
         .map_err(|()| sys("cannot create key event"))?;
+    if key == KEY_COMMAND {
+        // Apps such as Flutter track modifiers from flagsChanged events only.
+        ev.set_type(CGEventType::FlagsChanged);
+    }
     ev.set_flags(flags);
     ev.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, SYNTHETIC_MARK);
     ev.post(CGEventTapLocation::HID);
@@ -161,14 +178,14 @@ fn wait_for_modifiers_released() {
 fn key_chord(key: CGKeyCode) -> Result<()> {
     let src = source()?;
     wait_for_modifiers_released();
-    let cmd = CGEventFlags::CGEventFlagCommand;
+    let cmd = command(true);
     post(&src, KEY_COMMAND, true, cmd)?;
     sleep(KEY_GAP);
     post(&src, key, true, cmd)?;
     sleep(KEY_GAP);
     post(&src, key, false, cmd)?;
     sleep(KEY_GAP);
-    post(&src, KEY_COMMAND, false, CGEventFlags::empty())
+    post(&src, KEY_COMMAND, false, command(false))
 }
 
 struct Saved(Snapshot);
@@ -198,15 +215,19 @@ pub(crate) fn paste(text: &str) -> Result<()> {
     sent
 }
 
-pub(crate) fn type_text(text: &str) -> Result<()> {
+pub(crate) fn type_text(text: &str, pid: Option<i32>) -> Result<()> {
     let src = source()?;
+    wait_for_modifiers_released();
     for chunk in utf16_chunks(text, TYPE_CHUNK) {
         for down in [true, false] {
             let ev = CGEvent::new_keyboard_event(src.clone(), 0, down)
                 .map_err(|()| sys("cannot create key event"))?;
             ev.set_string_from_utf16_unchecked(&chunk);
             ev.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, SYNTHETIC_MARK);
-            ev.post(CGEventTapLocation::HID);
+            match pid {
+                Some(pid) => ev.post_to_pid(pid),
+                None => ev.post(CGEventTapLocation::HID),
+            }
         }
         sleep(TYPE_GAP);
     }

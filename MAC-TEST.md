@@ -33,7 +33,7 @@ sh scripts/install.sh --from-zip hark-app.zip
 Hark opens Hark Settings on the Welcome page by itself.
 
 1. Walk the six steps. Microphone's Continue stays disabled until you allow it. The speech model download shows in the footer.
-2. Allow Input Monitoring and Accessibility when asked. Every prompt should name **Hark**, not "Hark Settings".
+2. Allow Microphone and Accessibility when asked. Every prompt should name **Hark**, not "Hark Settings".
 3. On Start mode, use "Open Keyboard Settings" and set "Press Globe key to" → "Do Nothing".
 4. On Clean-up, note the measured seconds per sentence it shows.
 5. The last step's test dictation should type into the field on that page.
@@ -72,7 +72,7 @@ Optional (speech accuracy on the M1): in a Python clone, run `.venv/bin/python s
 
 ## 4. Update keeps permissions (M3)
 
-Run the install command a second time (`sh scripts/install.sh --from-zip hark-app.zip`). Hark should come back **without** asking for Microphone, Input Monitoring or Accessibility again. Then log out and back in: Hark should start on its own (login item).
+Run the install command a second time (`sh scripts/install.sh --from-zip hark-app.zip`). Hark should come back **without** asking for Microphone or Accessibility again. Then log out and back in: Hark should start on its own (login item).
 
 ## 5. A day of real use
 

@@ -147,7 +147,7 @@ struct Recording {
 }
 
 fn all_granted(p: &Permissions) -> bool {
-    [p.microphone, p.input_monitoring, p.accessibility]
+    [p.microphone, p.accessibility]
         .iter()
         .all(|x| *x == Permission::Granted)
 }
@@ -642,8 +642,7 @@ impl Controller {
                 client,
                 Message::ShortcutRecorded {
                     outcome: RecordOutcome::Unavailable {
-                        reason: "Hark can't see your keys yet. Allow Input Monitoring first."
-                            .into(),
+                        reason: "Hark can't see your keys yet. Allow Accessibility first.".into(),
                     },
                 },
             );
@@ -1100,6 +1099,12 @@ impl Controller {
         }
         match self.d.host.insert(text, pid) {
             Ok(InsertOutcome::Pasted | InsertOutcome::Typed) => {
+                if let Some(now) = self.d.host.frontmost_app()
+                    && let Some(s) = self.session.as_mut()
+                    && s.app.as_ref().map(|a| a.pid) != Some(now.pid)
+                {
+                    s.app = Some(now);
+                }
                 if self.session.as_ref().is_some_and(|s| s.note.is_some()) {
                     self.cleanup_noted = true;
                 }
@@ -1258,10 +1263,6 @@ impl Controller {
                     self.d.host.open_pane(Pane::Microphone);
                 }
             }
-            MenuAction::AllowInputMonitoring => {
-                self.d.host.request_input_monitoring();
-                self.d.host.open_pane(Pane::InputMonitoring);
-            }
             MenuAction::AllowAccessibility => {
                 self.d.host.request_accessibility();
                 self.d.host.open_pane(Pane::Accessibility);
@@ -1319,7 +1320,6 @@ impl Controller {
             Message::RequestPermission { kind } => {
                 match kind {
                     PermissionKind::Microphone => self.d.host.request_microphone(),
-                    PermissionKind::InputMonitoring => self.d.host.request_input_monitoring(),
                     PermissionKind::Accessibility => self.d.host.request_accessibility(),
                 }
                 self.refresh_permissions();
@@ -1332,7 +1332,6 @@ impl Controller {
             }
             Message::OpenSystemSettings { pane } => self.d.host.open_pane(match pane {
                 SettingsPane::Microphone => Pane::Microphone,
-                SettingsPane::InputMonitoring => Pane::InputMonitoring,
                 SettingsPane::Accessibility => Pane::Accessibility,
                 SettingsPane::Keyboard => Pane::Keyboard,
             }),
@@ -1411,7 +1410,6 @@ impl Controller {
             state: self.state_kind(),
             permissions: PermissionsInfo {
                 microphone: p(self.perms.microphone),
-                input_monitoring: p(self.perms.input_monitoring),
                 accessibility: p(self.perms.accessibility),
             },
             memory: MemoryInfo {

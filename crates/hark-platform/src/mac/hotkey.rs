@@ -25,7 +25,6 @@ pub(crate) struct HotkeyInner {
     stop: Arc<AtomicBool>,
     run_loop: CFRunLoop,
     thread: Option<JoinHandle<()>>,
-    active: bool,
     tracker: Arc<Mutex<Tracker>>,
     recording: Arc<AtomicBool>,
     recorder: Arc<Mutex<Recorder>>,
@@ -47,7 +46,7 @@ impl HotkeyInner {
         let recorder = Arc::new(Mutex::new(Recorder::default()));
         let thread_recorder = recorder.clone();
         let stop = Arc::new(AtomicBool::new(false));
-        let (ready_tx, ready_rx) = channel::<Result<(SendLoop, bool)>>();
+        let (ready_tx, ready_rx) = channel::<Result<SendLoop>>();
         let thread_stop = stop.clone();
         let thread = std::thread::Builder::new()
             .name("hark-hotkey".into())
@@ -64,11 +63,10 @@ impl HotkeyInner {
             })
             .map_err(|e| Error::System(e.to_string()))?;
         match ready_rx.recv() {
-            Ok(Ok((run_loop, active))) => Ok(Self {
+            Ok(Ok(run_loop)) => Ok(Self {
                 stop,
                 run_loop: run_loop.0,
                 thread: Some(thread),
-                active,
                 tracker,
                 recording,
                 recorder,
@@ -79,10 +77,6 @@ impl HotkeyInner {
             }
             Err(_) => Err(Error::System("hotkey thread died".into())),
         }
-    }
-
-    pub(crate) fn active(&self) -> bool {
-        self.active
     }
 
     pub(crate) fn set_recording(&self, on: bool) {
@@ -115,7 +109,7 @@ fn run(
     recording: Arc<AtomicBool>,
     recorder: Arc<Mutex<Recorder>>,
     stop: Arc<AtomicBool>,
-    ready: Sender<Result<(SendLoop, bool)>>,
+    ready: Sender<Result<SendLoop>>,
 ) {
     let port = Arc::new(AtomicPtr::<c_void>::new(std::ptr::null_mut()));
     let cb_port = port.clone();
@@ -217,30 +211,23 @@ fn run(
         CGEventType::KeyDown,
         CGEventType::KeyUp,
     ];
-    let make = |options| {
-        CGEventTap::new(
-            CGEventTapLocation::HID,
-            CGEventTapPlacement::HeadInsertEventTap,
-            options,
-            events.clone(),
-            callback.clone(),
-        )
-    };
-    let active_tap = if is_trusted() {
-        make(CGEventTapOptions::Default).ok()
-    } else {
-        None
-    };
-    let active = active_tap.is_some();
-    let tap = match active_tap {
-        Some(t) => t,
-        None => match make(CGEventTapOptions::ListenOnly) {
-            Ok(t) => t,
-            Err(()) => {
-                let _ = ready.send(Err(Error::TapDenied));
-                return;
-            }
-        },
+    // An active tap needs only Accessibility; a listen-only one would need Input Monitoring.
+    if !is_trusted() {
+        let _ = ready.send(Err(Error::TapDenied));
+        return;
+    }
+    let tap = match CGEventTap::new(
+        CGEventTapLocation::HID,
+        CGEventTapPlacement::HeadInsertEventTap,
+        CGEventTapOptions::Default,
+        events,
+        callback,
+    ) {
+        Ok(t) => t,
+        Err(()) => {
+            let _ = ready.send(Err(Error::TapDenied));
+            return;
+        }
     };
 
     let source = match tap.mach_port.create_runloop_source(0) {
@@ -257,7 +244,7 @@ fn run(
         Ordering::SeqCst,
     );
     tap.enable();
-    if ready.send(Ok((SendLoop(run_loop), active))).is_err() {
+    if ready.send(Ok(SendLoop(run_loop))).is_err() {
         return;
     }
     while !stop.load(Ordering::SeqCst) {

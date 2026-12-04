@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install
 ## Permissions to grant
 
 Hark asks on first run, in System Settings > Privacy & Security:
-Microphone, Input Monitoring (for the fn key) and Accessibility (to type into the focused app).
+Microphone and Accessibility (to hear the shortcut and type into the focused app).
 
 ## Update
 

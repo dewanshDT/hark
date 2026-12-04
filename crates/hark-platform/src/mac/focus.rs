@@ -11,6 +11,8 @@ type AxRef = *const c_void;
 unsafe extern "C" {
     fn AXUIElementCreateSystemWide() -> AxRef;
     fn AXUIElementCopyAttributeValue(el: AxRef, attr: CFStringRef, out: *mut CFTypeRef) -> i32;
+    fn AXUIElementSetAttributeValue(el: AxRef, attr: CFStringRef, value: CFTypeRef) -> i32;
+    fn AXUIElementGetPid(el: AxRef, pid: *mut i32) -> i32;
     fn AXUIElementIsAttributeSettable(el: AxRef, attr: CFStringRef, out: *mut bool) -> i32;
 }
 
@@ -25,6 +27,47 @@ fn attribute(el: AxRef, name: &'static str) -> Result<CFTypeRef, i32> {
         Ok(out)
     } else {
         Err(err)
+    }
+}
+
+/// The process that owns keyboard focus according to the accessibility system, which is
+/// current even when `NSWorkspace.frontmostApplication` is stale in a background agent.
+pub(crate) fn focused_app_pid() -> Option<i32> {
+    unsafe {
+        let system = AXUIElementCreateSystemWide();
+        if system.is_null() {
+            return None;
+        }
+        let app = attribute(system, "AXFocusedApplication");
+        CFRelease(system);
+        let app = app.ok()?;
+        let mut pid = 0;
+        let err = AXUIElementGetPid(app, &mut pid);
+        CFRelease(app);
+        (err == AX_OK && pid > 0).then_some(pid)
+    }
+}
+
+/// Replaces the selection of the focused element with `text` through accessibility. False when
+/// the element refuses, which many web and custom-drawn views do.
+pub(crate) fn insert_selected_text(text: &str) -> bool {
+    unsafe {
+        let system = AXUIElementCreateSystemWide();
+        if system.is_null() {
+            return false;
+        }
+        let focused = attribute(system, "AXFocusedUIElement");
+        CFRelease(system);
+        let Ok(focused) = focused else { return false };
+        let attr = CFString::from_static_string("AXSelectedText");
+        let value = CFString::new(text);
+        let err = AXUIElementSetAttributeValue(
+            focused,
+            attr.as_concrete_TypeRef(),
+            value.as_concrete_TypeRef() as CFTypeRef,
+        );
+        CFRelease(focused);
+        err == AX_OK
     }
 }
 

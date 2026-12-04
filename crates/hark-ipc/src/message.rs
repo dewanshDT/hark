@@ -6,7 +6,7 @@ use hark_core::vad::VadConfig;
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol. Bump on any incompatible change to frames or messages.
-pub const PROTOCOL_VERSION: u32 = 4;
+pub const PROTOCOL_VERSION: u32 = 5;
 
 /// Which process is speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -60,9 +60,7 @@ pub enum PermissionState {
 pub struct PermissionsInfo {
     /// Microphone capture.
     pub microphone: PermissionState,
-    /// Seeing the fn key.
-    pub input_monitoring: PermissionState,
-    /// Typing into other apps.
+    /// Seeing the shortcut and typing into other apps.
     pub accessibility: PermissionState,
 }
 
@@ -72,8 +70,6 @@ pub struct PermissionsInfo {
 pub enum PermissionKind {
     /// Microphone.
     Microphone,
-    /// Input Monitoring.
-    InputMonitoring,
     /// Accessibility.
     Accessibility,
 }
@@ -84,8 +80,6 @@ pub enum PermissionKind {
 pub enum SettingsPane {
     /// Privacy & Security > Microphone.
     Microphone,
-    /// Privacy & Security > Input Monitoring.
-    InputMonitoring,
     /// Privacy & Security > Accessibility.
     Accessibility,
     /// Keyboard (the fn key action).
@@ -157,7 +151,7 @@ pub enum RecordOutcome {
     Cancelled,
     /// Nothing was pressed in time.
     TimedOut,
-    /// The agent cannot watch keys right now (Input Monitoring is missing).
+    /// The agent cannot watch keys right now (Accessibility is missing).
     Unavailable {
         /// Why, in words for the user.
         reason: String,

@@ -59,15 +59,47 @@ pub(crate) fn plan(
     field: Field,
 ) -> Plan {
     let target_lost = matches!((target, frontmost), (Some(t), f) if f != Some(t));
-    if !trusted || target_lost {
+    if !trusted {
         return Plan::Copy;
     }
     if field == Field::NotEditable {
-        return Plan::NoField;
+        return if target_lost {
+            Plan::Copy
+        } else {
+            Plan::NoField
+        };
+    }
+    // The user moved on: the text goes where the cursor is now, but only if that is surely a
+    // text field, never blindly into whatever else took focus.
+    if target_lost && field != Field::Editable {
+        return Plan::Copy;
     }
     match method {
         InsertMethod::Paste => Plan::Paste,
         InsertMethod::Type => Plan::Type,
+    }
+}
+
+/// One way of getting text into the focused app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Strategy {
+    /// Unicode key events posted straight to the focused app's process.
+    Unicode,
+    /// Accessibility: replace the focused element's selection.
+    Accessibility,
+    /// Clipboard and ⌘V.
+    Clipboard,
+}
+
+/// The strategies to try, in order, until one works.
+pub(crate) fn strategies(method: InsertMethod) -> &'static [Strategy] {
+    match method {
+        InsertMethod::Paste => &[
+            Strategy::Unicode,
+            Strategy::Accessibility,
+            Strategy::Clipboard,
+        ],
+        InsertMethod::Type => &[Strategy::Unicode],
     }
 }
 
@@ -114,6 +146,27 @@ mod tests {
     }
 
     #[test]
+    fn chunks_of_200_never_exceed_the_limit() {
+        let text = "😀a".repeat(150);
+        let chunks = utf16_chunks(&text, 200);
+        assert!(chunks.iter().all(|c| c.len() <= 200));
+        assert_eq!(String::from_utf16(&chunks.concat()).unwrap(), text);
+    }
+
+    #[test]
+    fn insertion_order() {
+        assert_eq!(
+            strategies(InsertMethod::Paste),
+            [
+                Strategy::Unicode,
+                Strategy::Accessibility,
+                Strategy::Clipboard
+            ]
+        );
+        assert_eq!(strategies(InsertMethod::Type), [Strategy::Unicode]);
+    }
+
+    #[test]
     fn chunks_empty() {
         assert!(utf16_chunks("", 20).is_empty());
     }
@@ -127,11 +180,20 @@ mod tests {
         );
         assert_eq!(
             plan(true, Some(2), Some(1), Paste, Field::Editable),
+            Plan::Paste,
+            "the cursor moved to another text field"
+        );
+        assert_eq!(
+            plan(true, Some(2), Some(1), Paste, Field::Unknown),
+            Plan::Copy
+        );
+        assert_eq!(
+            plan(true, Some(2), Some(1), Paste, Field::NotEditable),
             Plan::Copy
         );
         assert_eq!(
             plan(true, Some(1), None, Paste, Field::Editable),
-            Plan::Copy
+            Plan::Paste
         );
         assert_eq!(
             plan(true, Some(1), Some(1), Paste, Field::Editable),

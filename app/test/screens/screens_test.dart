@@ -111,7 +111,6 @@ void main() {
             permissions: {
               HarkPermission.microphone: PermissionStatus.notDetermined,
               HarkPermission.accessibility: PermissionStatus.notDetermined,
-              HarkPermission.inputMonitoring: PermissionStatus.notDetermined,
             },
           ),
           WelcomeStep.tryIt => FakeAgentRepository(

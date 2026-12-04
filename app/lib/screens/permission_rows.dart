@@ -32,15 +32,10 @@ class HarkPermissionRow extends ConsumerWidget {
         'Microphone',
         'Hears you while you hold the shortcut.',
       ),
-      HarkPermission.inputMonitoring => (
-        HarkIcons.keyboard,
-        'Input Monitoring',
-        'Lets Hark notice the shortcut key in every app.',
-      ),
       HarkPermission.accessibility => (
         HarkIcons.keyboard,
         'Accessibility',
-        'Lets Hark type your words into the app you are using.',
+        'Lets Hark notice your shortcut in every app and type your words into the one you are using.',
       ),
     };
     return PermissionRow(

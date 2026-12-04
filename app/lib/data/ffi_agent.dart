@@ -166,7 +166,6 @@ class FfiAgentRepository implements AgentRepository {
   static const _noPermissions = {
     HarkPermission.microphone: PermissionStatus.notDetermined,
     HarkPermission.accessibility: PermissionStatus.notDetermined,
-    HarkPermission.inputMonitoring: PermissionStatus.notDetermined,
   };
 
   static PermissionStatus _status1(String s) => switch (s) {
@@ -180,13 +179,11 @@ class FfiAgentRepository implements AgentRepository {
   ) => {
     HarkPermission.microphone: _status1(s.microphone),
     HarkPermission.accessibility: _status1(s.accessibility),
-    HarkPermission.inputMonitoring: _status1(s.inputMonitoring),
   };
 
   static String _wire(HarkPermission p) => switch (p) {
     HarkPermission.microphone => 'microphone',
     HarkPermission.accessibility => 'accessibility',
-    HarkPermission.inputMonitoring => 'input_monitoring',
   };
 
   @override

@@ -7,7 +7,6 @@ import '../../data/providers.dart';
 import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
-import '../permission_rows.dart';
 import '../settings/models.dart';
 import '../welcome_frame.dart';
 
@@ -45,8 +44,6 @@ class FirstRunStep extends ConsumerWidget {
     final permissions = ref.watch(permissionsProvider).value;
     final mic = permissions?[HarkPermission.microphone];
     final ax = permissions?[HarkPermission.accessibility];
-    final im = permissions?[HarkPermission.inputMonitoring];
-    final imOk = im == PermissionStatus.granted;
     return switch (step) {
       WelcomeStep.welcome => WelcomeFrame(
         step: step,
@@ -59,8 +56,7 @@ class FirstRunStep extends ConsumerWidget {
       ),
       WelcomeStep.accessibility => WelcomeFrame(
         step: step,
-        canContinue: ax == PermissionStatus.granted && imOk,
-        skipLabel: imOk ? "I'll paste myself" : null,
+        canContinue: ax == PermissionStatus.granted,
         child: _AccessibilityBody(status: ax),
       ),
       WelcomeStep.startMode => WelcomeFrame(
@@ -118,7 +114,7 @@ class _WelcomeBody extends ConsumerWidget {
         ),
       ),
       const _Body(
-        "Setup takes about a minute. We'll ask for three permissions (microphone, Accessibility and Input Monitoring) and say why for each.",
+        "Setup takes about a minute. We'll ask for two permissions (microphone and Accessibility) and say why for each.",
       ),
     ]);
   }
@@ -190,7 +186,7 @@ class _AccessibilityBody extends ConsumerWidget {
     );
     return _steps([
       const _Body(
-        "To put your words into the app you're using, macOS needs to let Hark type. Hark doesn't read your screen or other windows.",
+        "Hark needs Accessibility to notice your shortcut in every app and to type your words into the one you're using. Hark doesn't read your screen or other windows.",
       ),
       PermissionRow(
         icon: HarkIcons.keyboard,
@@ -200,7 +196,7 @@ class _AccessibilityBody extends ConsumerWidget {
             ? "Hark isn't running."
             : state == PermissionState.granted
             ? 'Allowed.'
-            : 'Not allowed yet. You can skip this and paste the text yourself.',
+            : "Not allowed yet. Hark can't hear your shortcut until you allow it.",
         state: state,
         actionLabel: 'Open System Settings',
         onAction: () => ctl.openPane(HarkPermission.accessibility),
@@ -212,10 +208,6 @@ class _AccessibilityBody extends ConsumerWidget {
           "This screen notices by itself, so there's no need to come back and click.",
         ),
       ],
-      const _Body(
-        'Hark also needs Input Monitoring to notice the shortcut key, so this one is required. Turn on Hark under Input Monitoring too.',
-      ),
-      const HarkPermissionRow(HarkPermission.inputMonitoring),
     ]);
   }
 }
@@ -334,13 +326,13 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
     final working = agent?.phase == AgentPhase.working;
     final done = _inserted != null;
     final model = ref.watch(speechModelProvider);
-    final im = ref
+    final ax = ref
         .watch(permissionsProvider)
-        .value?[HarkPermission.inputMonitoring];
+        .value?[HarkPermission.accessibility];
     final reachable = ref.watch(agentReachableProvider);
     final hotkeyBlind =
         reachable &&
-        (agent?.hotkeyOk == false || im == PermissionStatus.denied);
+        (agent?.hotkeyOk == false || ax == PermissionStatus.denied);
     return _steps([
       Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -362,14 +354,14 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
       if (hotkeyBlind)
         HarkBanner(
           message:
-              "Hark can't see your shortcut yet. Allow Input Monitoring, then try again.",
+              "Hark can't see your shortcut yet. Allow Accessibility, then try again.",
           actions: [
             HarkButton(
-              label: 'Open Input Monitoring',
+              label: 'Open Accessibility',
               variant: HarkButtonVariant.primary,
               onPressed: () => ref
                   .read(permissionsProvider.notifier)
-                  .openPane(HarkPermission.inputMonitoring),
+                  .openPane(HarkPermission.accessibility),
             ),
           ],
         ),

@@ -11,7 +11,6 @@ import '../support.dart';
 const _granted = {
   HarkPermission.microphone: PermissionStatus.granted,
   HarkPermission.accessibility: PermissionStatus.granted,
-  HarkPermission.inputMonitoring: PermissionStatus.granted,
 };
 
 void main() {
@@ -109,23 +108,23 @@ void main() {
   });
 
   group('first run copy and gates', () {
-    testWidgets('says three permissions', (t) async {
+    testWidgets('says two permissions', (t) async {
       await Rig().pump(t, '/welcome/welcome');
-      expect(find.textContaining('three permissions'), findsOneWidget);
+      expect(find.textContaining('two permissions'), findsOneWidget);
     });
 
-    testWidgets('Input Monitoring cannot be skipped', (t) async {
+    testWidgets('Accessibility cannot be skipped', (t) async {
       final agent = FakeAgentRepository(
         permissions: {
           ..._granted,
-          HarkPermission.inputMonitoring: PermissionStatus.notDetermined,
+          HarkPermission.accessibility: PermissionStatus.notDetermined,
         },
       );
       await Rig(agent: agent).pump(t, '/welcome/accessibility');
       expect(enabled(t, 'Continue'), isFalse);
       expect(find.text("I'll paste myself"), findsNothing);
       agent.setPermission(
-        HarkPermission.inputMonitoring,
+        HarkPermission.accessibility,
         PermissionStatus.granted,
       );
       await t.pumpAndSettle();
@@ -154,9 +153,9 @@ void main() {
         find.text('Your captions appear here while you talk.'),
         findsNothing,
       );
-      await t.tap(find.text('Open Input Monitoring'));
+      await t.tap(find.text('Open Accessibility'));
       await t.pumpAndSettle();
-      expect(agent.openedPanes, [HarkPermission.inputMonitoring]);
+      expect(agent.openedPanes, [HarkPermission.accessibility]);
     });
   });
 

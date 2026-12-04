@@ -86,7 +86,12 @@ fn destroy_window(st: &mut State) {
     st.words.stop();
     st.visible = false;
     if let Some(ui) = st.window.take() {
-        let _ = ui.hide();
+        // Hiding and dropping a native window from inside the timer or event callback that asked
+        // for it re-enters AppKit mid-dispatch; do it on the next loop turn, outside any borrow.
+        Timer::single_shot(Duration::ZERO, move || {
+            let _ = ui.hide();
+            drop(ui);
+        });
     }
 }
 

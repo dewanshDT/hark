@@ -26,13 +26,32 @@ pub(super) fn to_rust(s: &AnyObject) -> String {
 }
 
 pub(crate) fn frontmost_app() -> Option<AppInfo> {
+    if let Some(pid) = super::focus::focused_app_pid()
+        && let Some(info) = app_info(pid)
+    {
+        return Some(info);
+    }
     unsafe {
         let ws: Retained<AnyObject> = msg_send![class!(NSWorkspace), sharedWorkspace];
         let app: Option<Retained<AnyObject>> = msg_send![&*ws, frontmostApplication];
         let app = app?;
-        let pid: i32 = msg_send![&*app, processIdentifier];
-        let name: Option<Retained<AnyObject>> = msg_send![&*app, localizedName];
-        let bundle: Option<Retained<AnyObject>> = msg_send![&*app, bundleIdentifier];
+        describe(&app)
+    }
+}
+
+fn app_info(pid: i32) -> Option<AppInfo> {
+    unsafe {
+        let app: Option<Retained<AnyObject>> =
+            msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
+        describe(&app?)
+    }
+}
+
+fn describe(app: &AnyObject) -> Option<AppInfo> {
+    unsafe {
+        let pid: i32 = msg_send![app, processIdentifier];
+        let name: Option<Retained<AnyObject>> = msg_send![app, localizedName];
+        let bundle: Option<Retained<AnyObject>> = msg_send![app, bundleIdentifier];
         Some(AppInfo {
             name: name.map(|n| to_rust(&n)).unwrap_or_default(),
             bundle_id: bundle.map(|b| to_rust(&b)),
