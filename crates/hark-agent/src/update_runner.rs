@@ -30,6 +30,7 @@ fn now_ms() -> i64 {
 impl UpdateRunner {
     /// Events go to `tx`.
     pub fn new(tx: Sender<Input>) -> Self {
+        remove_stale_scripts(&hark_update::updates_dir());
         Self {
             tx,
             cancel: Cancel::new(),
@@ -82,7 +83,8 @@ impl UpdateRunner {
     /// Starts `install.sh --from-zip <zip> --after-update` in its own session with its output
     /// in `update.log`, so it outlives the agent it is about to quit.
     pub fn install(&mut self, zip: &Path) -> Result<(), String> {
-        let script = bundled_script().ok_or("this copy of Hark has no installer")?;
+        let bundled = bundled_script().ok_or("this copy of Hark has no installer")?;
+        let script = copy_script(&bundled, &hark_update::updates_dir(), zip)?;
         let dir = crate::logging::log_dir();
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let log = OpenOptions::new()
@@ -115,6 +117,48 @@ impl UpdateRunner {
 fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
     if let Err(e) = thread::Builder::new().name(name.into()).spawn(f) {
         tracing::warn!("cannot start {name}: {e}");
+    }
+}
+
+/// Where the running copy of the installer lives: the installer replaces the app that holds the
+/// bundled one, so it runs from the cache instead.
+fn script_copy_path(dir: &Path, zip: &Path) -> PathBuf {
+    let version = zip
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.strip_prefix("Hark-")?.split("-macos").next())
+        .filter(|v| {
+            !v.is_empty()
+                && v.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c))
+        })
+        .unwrap_or("update");
+    dir.join(format!("install-{version}.sh"))
+}
+
+fn copy_script(bundled: &Path, dir: &Path, zip: &Path) -> Result<PathBuf, String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let dest = script_copy_path(dir, zip);
+    let _ = fs::remove_file(&dest);
+    fs::copy(bundled, &dest).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&dest, fs::Permissions::from_mode(0o700)).map_err(|e| e.to_string())?;
+    }
+    Ok(dest)
+}
+
+fn remove_stale_scripts(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("install-") && name.ends_with(".sh") {
+            let _ = fs::remove_file(entry.path());
+        }
     }
 }
 
@@ -160,6 +204,35 @@ pub fn identity_present() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_script_copy_is_named_for_the_version_and_is_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = Path::new("/c/updates/Hark-0.4.0-macos-arm64.zip");
+        assert_eq!(
+            script_copy_path(dir.path(), zip),
+            dir.path().join("install-0.4.0.sh")
+        );
+        assert_eq!(
+            script_copy_path(dir.path(), Path::new("/x/odd.zip")),
+            dir.path().join("install-update.sh")
+        );
+        let bundled = dir.path().join("bundled.sh");
+        fs::write(&bundled, "echo hi\n").unwrap();
+        let copy = copy_script(&bundled, dir.path(), zip).unwrap();
+        assert_eq!(fs::read_to_string(&copy).unwrap(), "echo hi\n");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&copy).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+        }
+        remove_stale_scripts(dir.path());
+        assert!(!copy.exists());
+        assert!(bundled.exists());
+    }
 
     #[test]
     fn finds_the_identity_in_security_output() {
