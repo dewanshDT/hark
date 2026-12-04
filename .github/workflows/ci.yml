@@ -2,7 +2,11 @@ name: ci
 
 on:
   push:
+    paths-ignore: &ignore
+      - "**.md"
+      - "LICENSE*"
   pull_request:
+    paths-ignore: *ignore
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,6 +17,22 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.f.outputs.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: f
+        with:
+          filters: |
+            python:
+              - "hark/**"
+              - "tests/**"
+              - "pyproject.toml"
+              - ".github/workflows/ci.yml"
+
   rust:
     runs-on: ubuntu-latest
     steps:
@@ -46,6 +66,8 @@ jobs:
       - run: shellcheck scripts/install.sh scripts/uninstall.sh scripts/install-test.sh scripts/make-icon.sh crates/hark-agent/bundle/build.sh
 
   python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
