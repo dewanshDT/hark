@@ -7,7 +7,7 @@ use hark_config::{Captions, Config};
 use hark_core::Segment;
 use hark_ipc::{AppPage, Message};
 use hark_overlay::{OverlayAction, View};
-use hark_platform::{AppInfo, InsertOutcome, KeyMsg, Pane, Permissions};
+use hark_platform::{AppInfo, InsertOutcome, KeyMsg, Pane, Permissions, Shortcut};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
 use crate::menu::{MenuAction, MenuModel};
@@ -167,6 +167,8 @@ pub trait Host {
     fn set_capture_esc(&mut self, on: bool);
     /// Brings the app `pid` to the front; false if it did not get focus.
     fn activate(&mut self, pid: i32) -> bool;
+    /// Watches this key from now on; applies to a running tap and to one started later.
+    fn set_shortcut(&mut self, _shortcut: Shortcut) {}
     /// Makes sure the key tap runs; false when it cannot (permission missing).
     fn ensure_hotkey(&mut self) -> bool;
     /// Whether `Hark Settings.app` is installed beside this app.

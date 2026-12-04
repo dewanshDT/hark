@@ -164,3 +164,17 @@ fn session_config_follows_behaviour() {
         (AfterMode::Review, ShortcutMode::Toggle, 8)
     );
 }
+
+#[test]
+fn shortcut_key_is_validated() {
+    use hark_core::shortcut::Shortcut;
+    let c = Config::parse("[shortcut]\nkey = \"ctrl+option+space\"\n").unwrap();
+    assert_eq!(c.shortcut.trigger().to_string(), "ctrl+option+space");
+    assert_eq!(Config::parse("").unwrap().shortcut.trigger(), Shortcut::Fn);
+    for bad in ["a", "esc", "banana", ""] {
+        assert_eq!(
+            invalid_key(&format!("[shortcut]\nkey = \"{bad}\"\n")),
+            "shortcut.key"
+        );
+    }
+}

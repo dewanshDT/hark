@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
-use hark_platform::{AppInfo, Hotkey, InsertMethod, InsertOutcome, KeyMsg, Pane, Permissions};
+use hark_platform::{
+    AppInfo, Hotkey, InsertMethod, InsertOutcome, KeyMsg, Pane, Permissions, Shortcut,
+};
 
 use crate::ports::Host;
 
@@ -15,6 +17,7 @@ pub struct RealHost {
     capture_esc: Arc<AtomicBool>,
     keys: Sender<KeyMsg>,
     hotkey: Option<Hotkey>,
+    shortcut: Shortcut,
     warned: bool,
 }
 
@@ -25,6 +28,7 @@ impl RealHost {
             capture_esc: Arc::new(AtomicBool::new(false)),
             keys,
             hotkey: None,
+            shortcut: Shortcut::default(),
             warned: false,
         }
     }
@@ -88,11 +92,22 @@ impl Host for RealHost {
         self.capture_esc.store(on, Ordering::SeqCst);
     }
 
+    fn set_shortcut(&mut self, shortcut: Shortcut) {
+        if let Some(h) = &self.hotkey {
+            h.set_shortcut(shortcut.clone());
+        }
+        self.shortcut = shortcut;
+    }
+
     fn ensure_hotkey(&mut self) -> bool {
         if self.hotkey.is_some() {
             return true;
         }
-        match Hotkey::start(self.keys.clone(), Arc::clone(&self.capture_esc)) {
+        match Hotkey::start(
+            self.keys.clone(),
+            Arc::clone(&self.capture_esc),
+            self.shortcut.clone(),
+        ) {
             Ok(h) => {
                 tracing::info!(esc_swallowed = h.can_swallow_esc(), "key tap running");
                 self.hotkey = Some(h);

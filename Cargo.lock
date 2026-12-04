@@ -2526,6 +2526,7 @@ dependencies = [
  "block2 0.6.2",
  "core-foundation 0.10.1",
  "core-graphics 0.24.0",
+ "hark-core",
  "objc2 0.6.5",
  "thiserror 2.0.21",
  "tracing",
