@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
 use hark_platform::{
-    AppInfo, Hotkey, InsertMethod, InsertOutcome, KeyMsg, Pane, Permission, Permissions, Shortcut,
+    AppInfo, Hotkey, InsertMethod, InsertOutcome, KeyMsg, Pane, Permission, Permissions,
+    SecureInput, Shortcut,
 };
 
 use crate::ports::Host;
@@ -59,7 +60,7 @@ impl RealHost {
 }
 
 /// `Contents/Helpers/Hark Settings.app` next to `Contents/MacOS/hark-agent`.
-fn settings_app() -> Option<PathBuf> {
+pub fn settings_app() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let app = exe
         .parent()?
@@ -67,6 +68,19 @@ fn settings_app() -> Option<PathBuf> {
         .join("Helpers")
         .join("Hark Settings.app");
     app.exists().then_some(app)
+}
+
+/// Opens (or focuses) Hark Settings, starting it on `page` when it is not running.
+pub fn open_settings(page: Option<&str>) {
+    let Some(app) = settings_app() else { return };
+    let mut cmd = Command::new("open");
+    cmd.arg("-a").arg(app);
+    if let Some(page) = page {
+        cmd.args(["--args", "--page", page]);
+    }
+    if let Err(e) = cmd.spawn() {
+        tracing::warn!("cannot open Hark Settings: {e}");
+    }
 }
 
 impl Host for RealHost {
@@ -170,15 +184,7 @@ impl Host for RealHost {
     }
 
     fn open_settings_app(&mut self, page: Option<&str>) {
-        let Some(app) = settings_app() else { return };
-        let mut cmd = Command::new("open");
-        cmd.arg("-a").arg(app);
-        if let Some(page) = page {
-            cmd.args(["--args", "--page", page]);
-        }
-        if let Err(e) = cmd.spawn() {
-            tracing::warn!("cannot open Hark Settings: {e}");
-        }
+        open_settings(page);
     }
 
     fn set_login_item(&mut self, enabled: bool) -> Result<(), String> {
@@ -195,6 +201,23 @@ impl Host for RealHost {
 
     fn rss_bytes(&self, pid: Option<u32>) -> Option<u64> {
         crate::mem::rss_bytes(pid)
+    }
+
+    fn secure_input(&self) -> Option<SecureInput> {
+        hark_platform::secure_input()
+    }
+
+    fn open_logs(&mut self) {
+        if let Err(e) = Command::new("open").arg(crate::logging::log_dir()).spawn() {
+            tracing::warn!("cannot open the log folder: {e}");
+        }
+    }
+
+    fn write_config_bool(&mut self, section: &str, key: &str, value: bool) -> Result<(), String> {
+        let path = hark_config::config_path().map_err(|e| e.to_string())?;
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        let text = hark_config::set_value(&text, section, key, value).map_err(|e| e.to_string())?;
+        std::fs::write(&path, text).map_err(|e| e.to_string())
     }
 }
 

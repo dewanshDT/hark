@@ -59,6 +59,9 @@ fn tray(_: &mpsc::Sender<Input>) -> Box<dyn crate::ports::Tray> {
 pub fn run() -> Result<()> {
     crate::logging::init();
     tracing::info!("hark-agent {} starting", env!("CARGO_PKG_VERSION"));
+    if crate::launch::hand_off_to_running_agent() {
+        return Ok(());
+    }
     hark_overlay::set_accessory_policy();
 
     let path = hark_config::config_path().context("cannot locate config.toml")?;
@@ -75,6 +78,7 @@ pub fn run() -> Result<()> {
     let actions = overlay.take_actions().context("overlay actions")?;
 
     let (tx, rx) = mpsc::channel::<Input>();
+    crate::launch::install(&tx);
     let (key_tx, key_rx) = mpsc::channel();
     {
         let action_tx = tx.clone();

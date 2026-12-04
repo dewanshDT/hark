@@ -9,12 +9,15 @@ use hark_config::Captions;
 use crate::diff::original_tokens;
 use crate::placement::Placement;
 use crate::text::{Measure, Weight, wrap};
-use crate::view::{Caption, Notice, OverlayAction, View};
+use crate::view::{Caption, Notice, NoticeAction, OverlayAction, View};
 
 /// How long the inserted toast stays.
 pub const TOAST_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long "Didn't catch that" stays.
 pub const NOTHING_HEARD_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// How long a [`View::Hint`] stays.
+pub const HINT_TIMEOUT: Duration = Duration::from_millis(2500);
 
 const MAX_LINES: u32 = 4;
 const BAND_PADDING_X: f32 = 12.0;
@@ -119,12 +122,14 @@ pub struct Pill {
 }
 
 /// The one-pill confirmation after inserting.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Toast {
     /// "Inserted into Notes".
     pub label: String,
     /// Undo and Show original.
     pub buttons: Vec<Pill>,
+    /// A band under the pill, such as why clean-up was skipped.
+    pub note: Vec<Line>,
 }
 
 /// Everything the renderer draws.
@@ -369,6 +374,10 @@ fn dismiss() -> Pill {
     )
 }
 
+fn sentence(title: &str, body: &str) -> String {
+    format!("{}. {body}", title.trim_end_matches('.'))
+}
+
 fn notice_parts(notice: &Notice) -> (String, Vec<Pill>) {
     use ButtonKind::{Normal, Primary};
     match notice {
@@ -388,23 +397,28 @@ fn notice_parts(notice: &Notice) -> (String, Vec<Pill>) {
                 dismiss(),
             ],
         ),
-        Notice::CleanupTooSlow => (
-            "Clean-up is too slow on this machine. Dictation still works without it.".into(),
-            vec![
-                emit(
-                    "Try the lighter model",
-                    Primary,
-                    OverlayAction::UseLighterModel,
-                    None,
-                ),
-                emit("Turn on anyway", Normal, OverlayAction::TurnOnCleanup, None),
-                dismiss(),
-            ],
-        ),
-        Notice::Message { title, body } => {
-            let title = title.trim_end_matches('.');
-            (format!("{title}. {body}"), vec![dismiss()])
+        Notice::Problem {
+            title,
+            body,
+            actions,
+        } => {
+            let mut pills: Vec<Pill> = actions
+                .iter()
+                .enumerate()
+                .map(|(i, a)| {
+                    let (label, action) = match a {
+                        NoticeAction::OpenHarkSettings => {
+                            ("Open Hark Settings", OverlayAction::OpenHarkSettings)
+                        }
+                        NoticeAction::ShowLog => ("Show log", OverlayAction::ShowLog),
+                    };
+                    emit(label, if i == 0 { Primary } else { Normal }, action, None)
+                })
+                .collect();
+            pills.push(dismiss());
+            (sentence(title, body), pills)
         }
+        Notice::Message { title, body } => (sentence(title, body), vec![dismiss()]),
     }
 }
 
@@ -457,7 +471,12 @@ pub fn build(
                 ..ViewModel::default()
             }
         }
-        View::Inserted { app, raw, cleaned } => {
+        View::Inserted {
+            app,
+            raw,
+            cleaned,
+            note,
+        } => {
             if showing_original {
                 let pills = vec![
                     emit("Undo", ButtonKind::Normal, OverlayAction::Undo, None),
@@ -487,6 +506,10 @@ pub fn build(
                             None,
                         ),
                     ],
+                    note: note
+                        .as_deref()
+                        .map(|n| plain_lines(n, cfg, placement, measure))
+                        .unwrap_or_default(),
                 }),
                 timeout: Some(TOAST_TIMEOUT),
                 ..ViewModel::default()
@@ -498,6 +521,7 @@ pub fn build(
             cleaned,
             fixes,
             shortcut,
+            copied,
         } => {
             let (first, lines, toggle) = if showing_original {
                 (
@@ -524,7 +548,12 @@ pub fn build(
                     OverlayAction::Insert,
                     Some(shortcut),
                 ),
-                emit("Copy", ButtonKind::Normal, OverlayAction::Copy, None),
+                emit(
+                    if *copied { "Copied" } else { "Copy" },
+                    ButtonKind::Normal,
+                    OverlayAction::Copy,
+                    None,
+                ),
                 pill(
                     toggle,
                     ButtonKind::Normal,
@@ -544,6 +573,11 @@ pub fn build(
                 ..ViewModel::default()
             }
         }
+        View::Hint(text) => ViewModel {
+            lines: plain_lines(text, cfg, placement, measure),
+            timeout: Some(HINT_TIMEOUT),
+            ..ViewModel::default()
+        },
         View::Notice(notice) => {
             let (text, pills) = notice_parts(notice);
             ViewModel {
@@ -604,6 +638,7 @@ mod tests {
             cleaned: cleaned.into(),
             fixes,
             shortcut: "fn".into(),
+            copied: false,
         }
     }
 
@@ -754,6 +789,7 @@ mod tests {
             app: "Notes".into(),
             raw: "um hi".into(),
             cleaned: "Hi".into(),
+            note: None,
         };
         let vm = build(&v, &cfg(2), false, &Fixed);
         let toast = vm.toast.as_ref().unwrap();
@@ -780,6 +816,53 @@ mod tests {
             .map(|w| w.text.as_str())
             .collect();
         assert_eq!(struck, ["um"]);
+    }
+
+    #[test]
+    fn a_toast_note_is_a_band_under_the_pill() {
+        let v = |note: Option<&str>| View::Inserted {
+            app: "Notes".into(),
+            raw: "a".into(),
+            cleaned: "a".into(),
+            note: note.map(str::to_owned),
+        };
+        assert!(
+            build(&v(None), &cfg(2), false, &Fixed)
+                .toast
+                .unwrap()
+                .note
+                .is_empty()
+        );
+        let toast = build(&v(Some("Clean-up isn't ready")), &cfg(2), false, &Fixed)
+            .toast
+            .unwrap();
+        assert_eq!(toast.note[0].words[0].text, "Clean-up");
+    }
+
+    #[test]
+    fn review_copy_button_confirms() {
+        let label = |copied| {
+            let v = View::Review {
+                app: None,
+                raw: "r".into(),
+                cleaned: "c".into(),
+                fixes: 0,
+                shortcut: "fn".into(),
+                copied,
+            };
+            labels(&build(&v, &cfg(2), false, &Fixed))[1].to_string()
+        };
+        assert_eq!(label(false), "Copy");
+        assert_eq!(label(true), "Copied");
+    }
+
+    #[test]
+    fn a_hint_is_one_band_that_fades_and_is_click_through() {
+        let vm = build(&View::Hint("Hark is paused".into()), &cfg(2), false, &Fixed);
+        assert_eq!(line_text(&vm), "Hark is paused");
+        assert!(vm.chips.is_empty());
+        assert_eq!(vm.timeout, Some(HINT_TIMEOUT));
+        assert!(!vm.interactive());
     }
 
     #[test]
@@ -858,9 +941,19 @@ mod tests {
             "Couldn't transcribe that. Hold fn and try again."
         );
         assert_eq!(labels(&msg), ["Dismiss"]);
-        let slow = build_n(Notice::CleanupTooSlow);
-        assert!(labels(&slow).contains(&"Try the lighter model"));
-        assert!(labels(&slow).contains(&"Turn on anyway"));
+        let problem = build_n(Notice::Problem {
+            title: "The speech model didn't load".into(),
+            body: "Hold fn to try again.".into(),
+            actions: vec![NoticeAction::OpenHarkSettings, NoticeAction::ShowLog],
+        });
+        assert_eq!(
+            labels(&problem),
+            ["Open Hark Settings", "Show log", "Dismiss"]
+        );
+        assert_eq!(
+            line_text(&problem),
+            "The speech model didn't load. Hold fn to try again."
+        );
         assert!(
             !build_n(Notice::CannotType {
                 app: "Notes".into()

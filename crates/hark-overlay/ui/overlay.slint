@@ -258,6 +258,7 @@ export component OverlayWindow inherits Window {
     in property <bool> has-toast;
     in property <string> toast-label;
     in property <[PillData]> toast-buttons;
+    in property <[LineData]> toast-note;
     in property <int> align: 1;
     in property <length> caption-size: 20px;
     in property <color> band-fill: #080808cc;
@@ -326,6 +327,17 @@ export component OverlayWindow inherits Window {
                                 root.button-clicked(b.index);
                             }
                         }
+                    }
+                }
+            }
+            if root.toast-note.length > 0: VerticalLayout {
+                for line in root.toast-note: HorizontalLayout {
+                    alignment: root.align == 0 ? LayoutAlignment.start
+                        : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
+                    Band {
+                        words: line.words;
+                        size: root.caption-size;
+                        fill: root.band-fill;
                     }
                 }
             }

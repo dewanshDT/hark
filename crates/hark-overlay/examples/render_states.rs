@@ -10,7 +10,7 @@ use std::time::Duration;
 use hark_config::{CaptionAlign, CaptionCorner, CaptionPosition, Captions};
 use hark_overlay::headless::{self, Frame};
 use hark_overlay::placement::{Rect, Screen, position};
-use hark_overlay::{Caption, Notice, View};
+use hark_overlay::{Caption, Notice, NoticeAction, View};
 
 const SCALE: f32 = 2.0;
 const SCREEN_W: f32 = 1440.0;
@@ -164,6 +164,7 @@ fn main() {
         app: "Notes".into(),
         raw: RAW.into(),
         cleaned: CLEANED.into(),
+        note: None,
     };
     let review = View::Review {
         app: Some("Notes".into()),
@@ -171,6 +172,7 @@ fn main() {
         cleaned: CLEANED.into(),
         fixes: 4,
         shortcut: "fn".into(),
+        copied: false,
     };
 
     let states: Vec<(&str, View, bool)> = vec![
@@ -222,8 +224,44 @@ fn main() {
             false,
         ),
         (
-            "notice-cleanup-slow",
-            View::Notice(Notice::CleanupTooSlow),
+            "notice-problem",
+            View::Notice(Notice::Problem {
+                title: "The speech model didn't load".into(),
+                body: "Hark couldn't open the model files.".into(),
+                actions: vec![NoticeAction::OpenHarkSettings, NoticeAction::ShowLog],
+            }),
+            false,
+        ),
+        (
+            "inserted-note",
+            View::Inserted {
+                app: "Notes".into(),
+                raw: RAW.into(),
+                cleaned: CLEANED.into(),
+                note: Some("Clean-up isn't ready \u{2014} inserted as heard.".into()),
+            },
+            false,
+        ),
+        (
+            "review-copied",
+            View::Review {
+                app: Some("Notes".into()),
+                raw: RAW.into(),
+                cleaned: CLEANED.into(),
+                fixes: 4,
+                shortcut: "fn".into(),
+                copied: true,
+            },
+            false,
+        ),
+        (
+            "hint-undo-failed",
+            View::Hint("Couldn't undo \u{2014} you switched apps".into()),
+            false,
+        ),
+        (
+            "hint",
+            View::Hint("Hark is paused \u{b7} Resume from the menu".into()),
             false,
         ),
     ];

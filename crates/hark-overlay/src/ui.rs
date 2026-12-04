@@ -97,6 +97,11 @@ pub fn apply(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions, alpha: &dyn Fn(
             })
             .collect();
         ui.set_toast_buttons(model_of(buttons));
+        ui.set_toast_note(model_of(
+            toast.note.iter().map(|l| line_data(l, alpha)).collect(),
+        ));
+    } else {
+        ui.set_toast_note(model_of(Vec::new()));
     }
     let rows: Vec<PillRowData> = vm
         .pills

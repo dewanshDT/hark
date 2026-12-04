@@ -194,3 +194,16 @@ pub fn login_item_enabled() -> bool {
 pub fn set_login_item(enabled: bool) -> Result<()> {
     sys::set_login_item(enabled)
 }
+
+/// An app that has turned on secure keyboard input (password fields, 1Password, `sudo`).
+/// While it is on, macOS hides every key press, fn included, from the key tap.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SecureInput {
+    /// Name of the app holding it, when macOS says which.
+    pub owner: Option<String>,
+}
+
+/// Whether secure keyboard input is on right now. Cheap enough to poll every second.
+pub fn secure_input() -> Option<SecureInput> {
+    sys::secure_input()
+}

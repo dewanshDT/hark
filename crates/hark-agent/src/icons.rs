@@ -1,4 +1,4 @@
-//! The four menu bar icons, drawn in code: a 44 px canvas (22 pt at 2x).
+//! The menu bar icons, drawn in code: a 44 px canvas (22 pt at 2x).
 
 use crate::menu::IconState;
 
@@ -22,19 +22,21 @@ pub struct Icon {
 
 struct Canvas {
     rgba: Vec<u8>,
+    strength: f32,
 }
 
 impl Canvas {
     fn new() -> Self {
         Self {
             rgba: vec![0; (SIZE * SIZE * 4) as usize],
+            strength: 1.0,
         }
     }
 
     fn paint(&mut self, colour: [u8; 3], coverage: impl Fn(f32, f32) -> f32) {
         for y in 0..SIZE {
             for x in 0..SIZE {
-                let c = coverage(x as f32 + 0.5, y as f32 + 0.5).clamp(0.0, 1.0);
+                let c = coverage(x as f32 + 0.5, y as f32 + 0.5).clamp(0.0, 1.0) * self.strength;
                 if c <= 0.0 {
                     continue;
                 }
@@ -82,6 +84,7 @@ impl Canvas {
     }
 }
 
+const PAUSED_STRENGTH: f32 = 0.4;
 const READY_END: f32 = 22.0;
 /// End x of the second caption line per working frame; the ready icon ends at 22.
 const WORDS: [f32; WORKING_FRAMES] = [14.0, 18.0, 23.0, 28.0];
@@ -91,6 +94,11 @@ pub fn render(state: IconState, frame: usize) -> Icon {
     let mut c = Canvas::new();
     let template = match state {
         IconState::Ready => {
+            c.band(READY_END);
+            true
+        }
+        IconState::Paused => {
+            c.strength = PAUSED_STRENGTH;
             c.band(READY_END);
             true
         }
@@ -152,6 +160,18 @@ mod tests {
         for (x, y) in [(0, 0), (43, 0), (0, 43), (43, 43)] {
             assert_eq!(alpha(&ready, x, y), 0);
         }
+    }
+
+    #[test]
+    fn paused_is_the_ready_band_dimmed() {
+        let ready = render(IconState::Ready, 0);
+        let paused = render(IconState::Paused, 0);
+        assert!(paused.template);
+        for (x, y) in [(22, 11), (4, 22), (22, 19), (16, 25)] {
+            let (r, p) = (alpha(&ready, x, y), alpha(&paused, x, y));
+            assert!(p > 0 && p < r, "({x},{y}): {p} vs {r}");
+        }
+        assert_eq!(alpha(&paused, 22, 22), 0);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use hark_config::{Captions, Config};
 use hark_core::Segment;
 use hark_ipc::{AppPage, Message};
 use hark_overlay::{OverlayAction, View};
-use hark_platform::{AppInfo, InsertOutcome, KeyMsg, Pane, Permissions, Shortcut};
+use hark_platform::{AppInfo, InsertOutcome, KeyMsg, Pane, Permissions, SecureInput, Shortcut};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
 use crate::menu::{MenuAction, MenuModel};
@@ -41,6 +41,9 @@ pub enum Input {
     /// A menu bar item.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Menu(MenuAction),
+    /// The user opened Hark.app again, or launched it by hand: show Hark Settings.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Reopen,
     /// The config file changed.
     Config(Result<Box<Config>, String>),
     /// Progress of a model download.
@@ -192,6 +195,21 @@ pub trait Host {
     fn play_start_sound(&mut self);
     /// Resident memory of a process (`None` means this one), in bytes.
     fn rss_bytes(&self, pid: Option<u32>) -> Option<u64>;
+    /// Whether secure keyboard input is on, which hides the shortcut from the key tap.
+    fn secure_input(&self) -> Option<SecureInput> {
+        None
+    }
+    /// Shows the log folder.
+    fn open_logs(&mut self) {}
+    /// Writes a boolean into config.toml so the file matches what really happened.
+    fn write_config_bool(
+        &mut self,
+        _section: &str,
+        _key: &str,
+        _value: bool,
+    ) -> Result<(), String> {
+        Err("not supported".into())
+    }
 }
 
 /// The connections to Hark Settings. Writes never block the controller.
@@ -247,4 +265,8 @@ pub trait Models {
     fn cleanup_model(&self, model: &str) -> Option<PathBuf>;
     /// Starts downloading the speech model; progress arrives as [`Input::Download`].
     fn start_download(&mut self, engine: &str);
+    /// Percent done while another process (Hark Settings) downloads the speech model.
+    fn downloading(&self, _engine: &str) -> Option<u8> {
+        None
+    }
 }

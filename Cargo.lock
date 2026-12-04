@@ -2362,6 +2362,7 @@ dependencies = [
  "hark-store",
  "hark-worker-client",
  "libc",
+ "objc2 0.6.5",
  "tempfile",
  "tracing",
  "tracing-subscriber",

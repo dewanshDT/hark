@@ -21,8 +21,15 @@ pub enum Notice {
         /// The app the text was meant for.
         app: String,
     },
-    /// Clean-up is too slow on this machine.
-    CleanupTooSlow,
+    /// A problem with a plain-words cause and actions that exist in Hark.
+    Problem {
+        /// What went wrong, short.
+        title: String,
+        /// The cause and what to do about it.
+        body: String,
+        /// Buttons offered besides Dismiss.
+        actions: Vec<NoticeAction>,
+    },
     /// Any other problem: a title, one sentence and a Dismiss button.
     Message {
         /// What went wrong, short.
@@ -30,6 +37,15 @@ pub enum Notice {
         /// What to do about it.
         body: String,
     },
+}
+
+/// A fix a [`Notice::Problem`] can offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoticeAction {
+    /// Open Hark Settings.
+    OpenHarkSettings,
+    /// Show the log folder.
+    ShowLog,
 }
 
 /// One screen of the overlay.
@@ -65,6 +81,8 @@ pub enum View {
         raw: String,
         /// The cleaned text.
         cleaned: String,
+        /// A line under the toast, such as why clean-up was skipped.
+        note: Option<String>,
     },
     /// Cleaned text waiting for the user (review mode).
     Review {
@@ -78,6 +96,8 @@ pub enum View {
         fixes: usize,
         /// Display label of the configured shortcut.
         shortcut: String,
+        /// The text was just copied; the Copy button confirms it.
+        copied: bool,
     },
     /// Nothing was recognised; fades on its own.
     NothingHeard {
@@ -88,6 +108,8 @@ pub enum View {
     },
     /// A problem needing action.
     Notice(Notice),
+    /// A short line that fades on its own, with no buttons.
+    Hint(String),
 }
 
 /// A button the user pressed, or a timer that ended.
@@ -97,18 +119,16 @@ pub enum OverlayAction {
     Insert,
     /// Copy the cleaned text.
     Copy,
-    /// Run clean-up again.
-    Redo,
     /// Discard the result.
     Dismiss,
     /// Undo the insertion.
     Undo,
     /// Open the relevant System Settings pane.
     OpenSettings,
-    /// Turn clean-up on despite it being slow.
-    TurnOnCleanup,
-    /// Switch to the lighter clean-up model.
-    UseLighterModel,
+    /// Open Hark Settings.
+    OpenHarkSettings,
+    /// Show the log folder.
+    ShowLog,
     /// The view timed out and the overlay hid itself.
     Expired,
 }

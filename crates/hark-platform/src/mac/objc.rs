@@ -75,3 +75,12 @@ pub(crate) fn activate_app(pid: i32) {
         }
     }
 }
+
+pub(crate) fn app_name(pid: i32) -> Option<String> {
+    unsafe {
+        let app: Option<Retained<AnyObject>> =
+            msg_send![class!(NSRunningApplication), runningApplicationWithProcessIdentifier: pid];
+        let name: Option<Retained<AnyObject>> = msg_send![&*app?, localizedName];
+        name.map(|n| to_rust(&n))
+    }
+}

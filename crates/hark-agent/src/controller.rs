@@ -18,8 +18,10 @@ use hark_ipc::{
     AppEvent, AppPage, CleanupSpec, MemoryInfo, Message, PermissionKind, PermissionState,
     PermissionsInfo, RecordOutcome, SettingsPane, Status, TestAction, WorkerErrorKind,
 };
-use hark_overlay::{Caption, Notice, OverlayAction, View};
-use hark_platform::{AppInfo, InsertOutcome, KeyEvent, KeyMsg, Pane, Permission, Permissions};
+use hark_overlay::{Caption, Notice, NoticeAction, OverlayAction, View};
+use hark_platform::{
+    AppInfo, InsertOutcome, KeyEvent, KeyMsg, Pane, Permission, Permissions, SecureInput,
+};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
 use crate::menu::{self, Facts, MenuAction, ModelFact};
@@ -39,6 +41,10 @@ const RECORD_TIMEOUT: Duration = Duration::from_secs(15);
 const HARK_BUNDLE_PREFIX: &str = "dev.dewansh.hark";
 const RSS_LOG_EVERY: Duration = Duration::from_secs(60);
 const HINT: Duration = Duration::from_secs(2);
+/// A hint outlives the overlay's own fade, which is what normally removes it.
+const HINT_HOLD: Duration = Duration::from_secs(3);
+/// How long Quit waits for a dictation in progress to finish transcribing.
+const QUIT_GRACE: Duration = Duration::from_secs(3);
 const KEEP_AUDIO_MAX_SAMPLES: usize = 16_000 * 600;
 const FOREVER_SECS: u64 = 31_536_000;
 
@@ -90,6 +96,8 @@ struct Session {
     final_text: String,
     cleaned_joined: String,
     hist_id: Option<u64>,
+    copied: bool,
+    note: Option<String>,
 }
 
 impl Session {
@@ -116,21 +124,6 @@ fn message(title: &str, body: &str) -> Notice {
     Notice::Message {
         title: title.into(),
         body: body.into(),
-    }
-}
-
-fn default_notice(kind: ErrorKind) -> Notice {
-    match kind {
-        ErrorKind::MicDenied | ErrorKind::MicUnavailable => Notice::MicDenied,
-        ErrorKind::ModelLoad => message(
-            "The speech model didn't load",
-            "Hold fn to try again. If it keeps happening, download the model again from the Hark menu.",
-        ),
-        ErrorKind::Transcription => message("Couldn't transcribe that", "Hold fn and try again."),
-        ErrorKind::Insert => message(
-            "Couldn't type that",
-            "The text is on the clipboard. Paste with \u{2318}V.",
-        ),
     }
 }
 
@@ -176,6 +169,11 @@ pub struct Controller {
     talking_mb: Option<u64>,
     last_status: Option<Status>,
     last_state_pub: Option<StateKind>,
+    hint: Option<(String, Instant)>,
+    secure: Option<SecureInput>,
+    own_download: bool,
+    cleanup_noted: bool,
+    quit_by: Option<Instant>,
     next_front: Instant,
     next_poll: Instant,
     next_rss_log: Instant,
@@ -223,6 +221,11 @@ impl Controller {
             talking_mb: None,
             last_status: None,
             last_state_pub: None,
+            hint: None,
+            secure: None,
+            own_download: false,
+            cleanup_noted: false,
+            quit_by: None,
             next_front: t0 + FRONT_EVERY,
             next_poll: t0 + POLL_EVERY,
             next_rss_log: t0 + RSS_LOG_EVERY,
@@ -252,13 +255,16 @@ impl Controller {
     }
 
     fn refresh_models(&mut self) {
-        if !matches!(self.model, ModelFact::Downloading(_)) {
-            self.model = if self.d.models.speech_dir(&self.cfg.engine.name).is_some() {
-                ModelFact::Ready
-            } else {
-                ModelFact::Missing
-            };
-        }
+        let engine = &self.cfg.engine.name;
+        self.model = if self.d.models.speech_dir(engine).is_some() {
+            ModelFact::Ready
+        } else if self.own_download && matches!(self.model, ModelFact::Downloading(_)) {
+            self.model
+        } else if let Some(pct) = self.d.models.downloading(engine) {
+            ModelFact::Downloading(pct)
+        } else {
+            ModelFact::Missing
+        };
         self.cleanup_ready = self.cleanup_spec().is_some();
     }
 
@@ -298,6 +304,9 @@ impl Controller {
             Input::Worker { worker, event } => self.on_worker(worker, event),
             Input::Overlay(action) => self.on_overlay(action),
             Input::Menu(action) => self.on_menu(action),
+            Input::Reopen => self.open_page(crate::launch::settings_page(
+                self.cfg.behaviour.first_run_done,
+            )),
             Input::Config(result) => self.on_config(result),
             Input::Download(d) => self.on_download(d),
             Input::App { client, msg } => self.on_app(client, msg),
@@ -329,9 +338,16 @@ impl Controller {
         if stuck {
             self.fail(ErrorKind::Transcription, None);
         }
+        if self.hint.as_ref().is_some_and(|(_, until)| now >= *until) {
+            self.hint = None;
+        }
+        if self.quit_by.is_some_and(|t| now >= t) {
+            self.finish_quit();
+        }
         if now >= self.next_front {
             self.next_front = now + FRONT_EVERY;
             self.track_frontmost();
+            self.poll_secure_input();
         }
         if now >= self.next_poll {
             self.next_poll = now + POLL_EVERY;
@@ -371,6 +387,12 @@ impl Controller {
         }
         if self.state_kind() == StateKind::Idle {
             next = next.min(self.next_rss_log);
+        }
+        if let Some((_, until)) = &self.hint {
+            next = next.min(*until);
+        }
+        if let Some(t) = self.quit_by {
+            next = next.min(t);
         }
         if let Some(s) = &self.session {
             if !s.sent_start
@@ -448,6 +470,14 @@ impl Controller {
         while let Some(event) = self.queue.pop_front() {
             self.step(event);
         }
+        if self.quit_by.is_some()
+            && !matches!(
+                self.state_kind(),
+                StateKind::Listening | StateKind::Finishing | StateKind::Cleaning
+            )
+        {
+            self.finish_quit();
+        }
         self.cue_listening();
         self.render();
         self.publish_menu();
@@ -469,7 +499,18 @@ impl Controller {
         }
         match self.d.host.set_login_item(want) {
             Ok(()) => tracing::info!(enabled = want, "login item updated"),
-            Err(e) => tracing::warn!("cannot change the login item: {e}"),
+            Err(e) => {
+                tracing::warn!("cannot change the login item: {e}");
+                let actual = self.d.host.login_item_enabled();
+                self.cfg.app.open_at_login = actual;
+                if let Err(e) = self
+                    .d
+                    .host
+                    .write_config_bool("app", "open_at_login", actual)
+                {
+                    tracing::warn!("cannot write the login item back to config.toml: {e}");
+                }
+            }
         }
     }
 
@@ -508,7 +549,8 @@ impl Controller {
             kind,
             message: kind.to_string(),
         }));
-        self.sticky = Some(notice.unwrap_or_else(|| default_notice(kind)));
+        let notice = notice.unwrap_or_else(|| self.default_notice(kind));
+        self.sticky = Some(notice);
         self.queue.push_back(Event::Failed(kind));
     }
 
@@ -577,9 +619,11 @@ impl Controller {
 
     fn fn_down(&mut self, at: Instant) {
         if self.paused {
+            self.show_hint("Hark is paused \u{b7} Resume from the menu");
             return;
         }
         self.sticky = None;
+        self.hint = None;
         if !self.d.worker.is_alive() {
             self.step(Event::ModelUnloaded);
         }
@@ -594,12 +638,20 @@ impl Controller {
         if starting {
             self.refresh_models();
             if self.model != ModelFact::Ready {
-                let body = if matches!(self.model, ModelFact::Downloading(_)) {
-                    "The speech model is still downloading. Try again when the menu says Ready."
+                self.sticky = Some(if matches!(self.model, ModelFact::Downloading(_)) {
+                    message(
+                        "The speech model is still downloading",
+                        "Try again when the menu says Ready.",
+                    )
                 } else {
-                    "Choose Download speech model in the Hark menu, then hold fn again."
-                };
-                self.sticky = Some(message("Hark has no speech model yet", body));
+                    message(
+                        "Hark has no speech model yet",
+                        &format!(
+                            "Choose Download speech model in the Hark menu, then {} again.",
+                            self.press_lower()
+                        ),
+                    )
+                });
                 return;
             }
             self.apply_machine_config();
@@ -631,7 +683,10 @@ impl Controller {
                 final_text: String::new(),
                 cleaned_joined: String::new(),
                 hist_id: None,
+                copied: false,
+                note: None,
             });
+            self.note_missing_cleanup_model();
         }
         let now = self.elapsed();
         let effects = self.machine.step(Event::KeyDown, now);
@@ -662,6 +717,9 @@ impl Controller {
                     if let Some(app) = self.session.as_ref().and_then(|s| s.app.as_ref()) {
                         let sent = self.d.host.undo(app.pid);
                         tracing::info!(sent, "undo");
+                        if !sent {
+                            self.show_hint("Couldn't undo \u{2014} you switched apps");
+                        }
                     }
                 }
                 Effect::ShowToast(hark_core::session::Toast::Review) => self.record(false),
@@ -678,7 +736,8 @@ impl Controller {
             Permission::Granted => {}
             Permission::NotDetermined => {
                 self.d.host.request_microphone();
-                self.fail(ErrorKind::MicDenied, Some(Notice::MicDenied));
+                self.show_hint("Allow the microphone in the macOS prompt");
+                self.queue.push_back(Event::Esc);
                 return;
             }
             Permission::Denied => {
@@ -694,7 +753,10 @@ impl Controller {
                         ErrorKind::MicUnavailable,
                         Some(message(
                             "Hark can't find a microphone",
-                            "Plug one in or choose another input in System Settings, then hold fn again.",
+                            &format!(
+                                "Plug one in or choose another input in System Settings, then {} again.",
+                                self.press_lower()
+                            ),
                         )),
                     );
                 }
@@ -928,7 +990,9 @@ impl Controller {
     fn on_worker_error(&mut self, kind: WorkerErrorKind, text: &str) {
         tracing::warn!(?kind, "worker error: {text}");
         match kind {
-            WorkerErrorKind::Cleanup => {}
+            WorkerErrorKind::Cleanup => {
+                self.note_cleanup("Clean-up hit an error on this dictation.");
+            }
             WorkerErrorKind::Transcription => {
                 if let Some(s) = self.session.as_mut() {
                     s.transcription_error = true;
@@ -941,6 +1005,8 @@ impl Controller {
                         || text.starts_with("unknown engine"))
                 {
                     self.fail(ErrorKind::ModelLoad, None);
+                } else {
+                    self.note_cleanup("The clean-up model didn't load.");
                 }
             }
             WorkerErrorKind::Protocol => self.fail(ErrorKind::Transcription, None),
@@ -980,8 +1046,15 @@ impl Controller {
         let pid = s.app.as_ref().map(|a| a.pid);
         let app = s.app_name();
         let key_up = s.finish_requested;
+        if self.quit_by.is_some() {
+            self.record(false);
+            return;
+        }
         match self.d.host.insert(text, pid) {
             Ok(InsertOutcome::Pasted | InsertOutcome::Typed) => {
+                if self.session.as_ref().is_some_and(|s| s.note.is_some()) {
+                    self.cleanup_noted = true;
+                }
                 if let Some(t) = key_up {
                     let ms = self.now().saturating_duration_since(t).as_millis();
                     tracing::info!(target: "budget", "metric=insert ms={ms}");
@@ -1073,14 +1146,7 @@ impl Controller {
                     self.step(Event::KeyDown);
                 }
             }
-            OverlayAction::Copy => {
-                if let Some(s) = &self.session
-                    && let Err(e) = self.d.host.copy(&s.final_text)
-                {
-                    tracing::warn!("copy failed: {e}");
-                }
-            }
-            OverlayAction::Redo => tracing::info!("redo is not available yet"),
+            OverlayAction::Copy => self.copy_result(),
             OverlayAction::Dismiss => {
                 if self.sticky.take().is_none() && self.state_kind() == StateKind::Ready {
                     self.step(Event::Esc);
@@ -1098,8 +1164,16 @@ impl Controller {
                 };
                 self.d.host.open_pane(pane);
             }
-            OverlayAction::TurnOnCleanup | OverlayAction::UseLighterModel => {}
+            OverlayAction::OpenHarkSettings => {
+                self.sticky = None;
+                self.open_page(AppPage::Settings);
+            }
+            OverlayAction::ShowLog => self.d.host.open_logs(),
             OverlayAction::Expired => {
+                if self.hint.take().is_some() {
+                    self.last_view = None;
+                    return;
+                }
                 self.suppressed = self.last_view.take();
                 self.expire_machine();
             }
@@ -1119,6 +1193,7 @@ impl Controller {
             MenuAction::Quit => self.queue_quit(),
             MenuAction::DownloadModel => {
                 if !matches!(self.model, ModelFact::Downloading(_)) {
+                    self.own_download = true;
                     self.model = ModelFact::Downloading(0);
                     self.d.models.start_download(&self.cfg.engine.name);
                 }
@@ -1309,6 +1384,32 @@ impl Controller {
     }
 
     fn queue_quit(&mut self) {
+        let dictating = self.session.is_some()
+            && matches!(
+                self.state_kind(),
+                StateKind::Listening | StateKind::Finishing | StateKind::Cleaning
+            );
+        if dictating && self.quit_by.is_none() {
+            self.quit_by = Some(self.now() + QUIT_GRACE);
+            if self.state_kind() == StateKind::Listening {
+                let toggle = self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle;
+                self.step(if toggle { Event::KeyDown } else { Event::KeyUp });
+            }
+            return;
+        }
+        self.finish_quit();
+    }
+
+    /// Saves what was heard so far to History (never inserts it), then stops everything.
+    fn finish_quit(&mut self) {
+        if self
+            .session
+            .as_ref()
+            .is_some_and(|s| !s.segments.is_empty())
+        {
+            self.record(false);
+        }
+        self.quit_by = None;
         self.shutdown();
         self.quit_requested = true;
     }
@@ -1351,11 +1452,13 @@ impl Controller {
         match d {
             Download::Progress(p) => self.model = ModelFact::Downloading(p),
             Download::Done => {
+                self.own_download = false;
                 self.model = ModelFact::Missing;
                 self.refresh_models();
             }
             Download::Failed(why) => {
                 tracing::warn!("model download failed: {why}");
+                self.own_download = false;
                 self.model = ModelFact::Missing;
                 self.sticky = Some(message(
                     "The speech model didn't download",
@@ -1372,14 +1475,12 @@ impl Controller {
         self.d.host.set_capture_esc(false);
     }
 
-    fn shortcut_label(&self) -> String {
-        hark_core::shortcut::Shortcut::parse(&self.cfg.shortcut.key)
-            .map_or_else(|_| self.cfg.shortcut.key.clone(), |k| k.to_string())
-    }
-
     fn compute_view(&self) -> Option<View> {
         if let Some(n) = &self.sticky {
             return Some(View::Notice(n.clone()));
+        }
+        if let Some((text, _)) = &self.hint {
+            return Some(View::Hint(text.clone()));
         }
         let s = self.session.as_ref();
         Some(match self.machine.state() {
@@ -1392,7 +1493,7 @@ impl Controller {
                     ),
                     warming: *warming,
                     toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
-                    shortcut: self.shortcut_label(),
+                    shortcut: self.key_label(),
                     app: s.target(),
                     caption: s.caption.clone(),
                 }
@@ -1407,6 +1508,7 @@ impl Controller {
                     app: s.app_name(),
                     raw: s.raw.clone(),
                     cleaned: s.final_text.clone(),
+                    note: s.note.clone(),
                 }
             }
             State::Ready { .. } => {
@@ -1416,11 +1518,12 @@ impl Controller {
                     fixes: hark_overlay::diff::fix_count(&s.raw, &s.final_text),
                     raw: s.raw.clone(),
                     cleaned: s.final_text.clone(),
-                    shortcut: self.shortcut_label(),
+                    shortcut: self.key_label(),
+                    copied: s.copied,
                 }
             }
             State::NothingHeard { .. } => View::NothingHeard {
-                shortcut: self.shortcut_label(),
+                shortcut: self.key_label(),
                 toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
             },
             State::Error { .. } => return None,
@@ -1480,6 +1583,115 @@ impl Controller {
             worker_mb: self.worker_mb,
             settings_available: self.settings_available,
             config_error: self.config_error,
+            shortcut: self.key_label(),
+            secure_input: self.secure.clone(),
+        }
+    }
+
+    fn key_label(&self) -> String {
+        self.cfg.shortcut.trigger().label()
+    }
+
+    fn press_lower(&self) -> String {
+        let verb = if self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle {
+            "tap"
+        } else {
+            "hold"
+        };
+        format!("{verb} {}", self.key_label())
+    }
+
+    fn press_upper(&self) -> String {
+        let s = self.press_lower();
+        let mut chars = s.chars();
+        chars
+            .next()
+            .map_or(s.clone(), |c| c.to_uppercase().chain(chars).collect())
+    }
+
+    fn show_hint(&mut self, text: &str) {
+        self.hint = Some((text.to_owned(), self.now() + HINT_HOLD));
+    }
+
+    fn default_notice(&self, kind: ErrorKind) -> Notice {
+        match kind {
+            ErrorKind::MicDenied | ErrorKind::MicUnavailable => Notice::MicDenied,
+            ErrorKind::ModelLoad => Notice::Problem {
+                title: "The speech model didn't load".into(),
+                body: format!(
+                    "Its files may be damaged or incomplete. Download the model again in Hark Settings, or show the log to see why. {} to try again.",
+                    self.press_upper()
+                ),
+                actions: vec![NoticeAction::OpenHarkSettings, NoticeAction::ShowLog],
+            },
+            ErrorKind::Transcription => message(
+                "Couldn't transcribe that",
+                &format!("{} and try again.", self.press_upper()),
+            ),
+            ErrorKind::Insert => message(
+                "Couldn't type that",
+                "The text is on the clipboard. Paste with \u{2318}V.",
+            ),
+        }
+    }
+
+    fn copy_result(&mut self) {
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
+        match self.d.host.copy(&s.final_text) {
+            Ok(()) => {
+                if let Some(s) = self.session.as_mut() {
+                    s.copied = true;
+                }
+            }
+            Err(e) => {
+                tracing::warn!("copy failed: {e}");
+                self.show_hint("Couldn't copy");
+            }
+        }
+    }
+
+    fn note_cleanup(&mut self, cause: &str) {
+        if self.cleanup_noted {
+            return;
+        }
+        if let Some(s) = self
+            .session
+            .as_mut()
+            .filter(|s| s.cleanup && s.note.is_none())
+        {
+            s.note = Some(format!(
+                "Clean-up isn't ready \u{2014} inserted as heard. {cause}"
+            ));
+        }
+    }
+
+    fn note_missing_cleanup_model(&mut self) {
+        let missing =
+            self.cfg.cleanup.backend == hark_config::CleanupBackend::Llama && !self.cleanup_ready;
+        if let Some(s) = self
+            .session
+            .as_mut()
+            .filter(|_| missing && !self.cleanup_noted)
+        {
+            s.note = Some(
+                "Clean-up isn't ready \u{2014} inserted as heard. The clean-up model isn't downloaded; add it in Hark Settings."
+                    .into(),
+            );
+        }
+    }
+
+    fn poll_secure_input(&mut self) {
+        let now = self.d.host.secure_input();
+        if now == self.secure {
+            return;
+        }
+        let was_off = self.secure.is_none();
+        self.secure = now;
+        if self.secure.is_some() && was_off && self.state_kind() == StateKind::Listening {
+            self.show_hint("Secure input turned on \u{2014} Hark stopped listening");
+            self.step(Event::Esc);
         }
     }
 

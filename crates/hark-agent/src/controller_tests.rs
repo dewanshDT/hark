@@ -5,7 +5,7 @@ use std::rc::Rc;
 use hark_config::Captions;
 use hark_core::Segment;
 use hark_ipc::{AppEvent, AppPage, Message};
-use hark_overlay::OverlayAction;
+use hark_overlay::{NoticeAction, OverlayAction};
 use hark_platform::{KeyEvent, Permissions};
 
 use super::*;
@@ -22,6 +22,11 @@ struct Knobs {
     worker_id: u64,
     app_connected: bool,
     login: bool,
+    secure: Option<hark_platform::SecureInput>,
+    downloading: Option<u8>,
+    undo_fails: bool,
+    copy_fails: bool,
+    login_fails: bool,
     no_tap: bool,
 }
 
@@ -141,11 +146,14 @@ impl Host for FakeHost {
     }
     fn copy(&mut self, text: &str) -> Result<(), String> {
         self.0.call(format!("copy({text:?})"));
+        if self.0.knobs.borrow().copy_fails {
+            return Err("no pasteboard".into());
+        }
         Ok(())
     }
     fn undo(&mut self, pid: i32) -> bool {
         self.0.call(format!("undo({pid})"));
-        true
+        !self.0.knobs.borrow().undo_fails
     }
     fn permissions(&self) -> Permissions {
         self.0.knobs.borrow().perms.unwrap()
@@ -184,7 +192,21 @@ impl Host for FakeHost {
     }
     fn set_login_item(&mut self, enabled: bool) -> Result<(), String> {
         self.0.call(format!("login({enabled})"));
+        if self.0.knobs.borrow().login_fails {
+            return Err("not in a bundle".into());
+        }
         self.0.knobs.borrow_mut().login = enabled;
+        Ok(())
+    }
+    fn secure_input(&self) -> Option<hark_platform::SecureInput> {
+        self.0.knobs.borrow().secure.clone()
+    }
+    fn open_logs(&mut self) {
+        self.0.call("open_logs".into());
+    }
+    fn write_config_bool(&mut self, section: &str, key: &str, value: bool) -> Result<(), String> {
+        self.0
+            .call(format!("write_config({section}.{key}={value})"));
         Ok(())
     }
     fn login_item_enabled(&self) -> bool {
@@ -266,6 +288,9 @@ impl Models for FakeModels {
     }
     fn start_download(&mut self, _: &str) {
         self.0.log.borrow_mut().downloads += 1;
+    }
+    fn downloading(&self, _: &str) -> Option<u8> {
+        self.0.knobs.borrow().downloading
     }
 }
 
@@ -451,7 +476,8 @@ fn a_dictation_is_inserted_into_the_app_that_was_in_front() {
         Some(View::Inserted {
             app: "Notes".into(),
             raw: "um hello world".into(),
-            cleaned: "hello world".into()
+            cleaned: "hello world".into(),
+            note: None,
         })
     );
     let log = env.log.borrow();
@@ -686,7 +712,7 @@ fn a_denied_microphone_offers_the_settings_pane() {
 }
 
 #[test]
-fn an_undetermined_microphone_asks_and_explains() {
+fn an_undetermined_microphone_asks_and_shows_no_failure() {
     let (mut c, env) = setup("");
     env.knobs.borrow_mut().perms = Some(Permissions {
         microphone: Permission::NotDetermined,
@@ -694,7 +720,15 @@ fn an_undetermined_microphone_asks_and_explains() {
     });
     key(&mut c, &env, KeyEvent::FnDown);
     assert_eq!(env.count("request_microphone"), 1);
-    assert_eq!(env.last_view(), Some(View::Notice(Notice::MicDenied)));
+    assert_eq!(
+        env.last_view(),
+        Some(View::Hint(
+            "Allow the microphone in the macOS prompt".into()
+        ))
+    );
+    assert!(c.sticky.is_none());
+    assert_eq!(env.count("mic.start"), 0);
+    assert_ne!(c.state_kind(), StateKind::Listening);
 }
 
 #[test]
@@ -756,6 +790,10 @@ fn review_mode_waits_for_fn_or_esc() {
 
     c.handle(Input::Overlay(OverlayAction::Copy));
     assert!(env.calls().contains(&"copy(\"hello world\")".to_string()));
+    assert!(matches!(
+        env.last_view(),
+        Some(View::Review { copied: true, .. })
+    ));
 
     key(&mut c, &env, KeyEvent::FnDown);
     assert!(
@@ -958,7 +996,11 @@ fn quitting_stops_the_mic_and_the_worker() {
     key(&mut c, &env, KeyEvent::FnDown);
     env.advance(250);
     c.tick();
-    assert!(!c.handle(Input::Menu(MenuAction::Quit)));
+    assert!(c.handle(Input::Menu(MenuAction::Quit)), "finishing first");
+    assert!(
+        !c.handle(Input::Menu(MenuAction::Quit)),
+        "a second quit is immediate"
+    );
     assert!(env.calls().contains(&"worker.cancel".to_string()));
     assert!(env.calls().contains(&"mic.stop".to_string()));
 }
@@ -1244,12 +1286,259 @@ fn configured_vad_goes_to_the_worker() {
     assert_eq!(env.log.borrow().params[0].vad.threshold_db, 20.0);
 }
 
+fn hint(env: &Env) -> Option<String> {
+    match env.last_view() {
+        Some(View::Hint(t)) => Some(t),
+        _ => None,
+    }
+}
+
+#[test]
+fn reopening_the_app_shows_settings_or_the_first_run() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Reopen);
+    assert_eq!(env.count("settings_app(Some(\"welcome\"))"), 1);
+    let (mut c, env) = setup("[behaviour]\nfirst_run_done = true\n");
+    c.handle(Input::Reopen);
+    assert_eq!(env.count("settings_app(Some(\"settings\"))"), 1);
+}
+
 fn only_perms(mic: Permission, im: Permission, ax: Permission) -> Permissions {
     Permissions {
         microphone: mic,
         input_monitoring: im,
         accessibility: ax,
     }
+}
+
+#[test]
+fn pressing_the_shortcut_while_paused_shows_a_hint_and_a_dimmed_icon() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::TogglePause));
+    assert_eq!(env.last_menu().icon, crate::menu::IconState::Paused);
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(
+        hint(&env).as_deref(),
+        Some("Hark is paused \u{b7} Resume from the menu")
+    );
+    assert_eq!(env.count("mic.start"), 0);
+    c.handle(Input::Overlay(OverlayAction::Expired));
+    assert_eq!(c.last_view, None);
+    assert!(c.hint.is_none());
+}
+
+#[test]
+fn a_hint_clears_itself_without_the_overlay() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::TogglePause));
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert!(c.wait() <= HINT_HOLD);
+    env.advance(3_100);
+    c.tick();
+    assert!(c.hint.is_none());
+    assert!(env.log.borrow().hidden > 0);
+}
+
+#[test]
+fn secure_input_shows_in_the_menu_and_stops_a_dictation_in_progress() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().secure = Some(hark_platform::SecureInput {
+        owner: Some("1Password".into()),
+    });
+    env.advance(1_100);
+    c.tick();
+    let menu = env.last_menu();
+    assert_eq!(menu.icon, crate::menu::IconState::NeedsYou);
+    let Entry::Item { label, .. } = &menu.entries[0] else {
+        panic!()
+    };
+    assert!(
+        label.starts_with("Secure input is on (1Password)"),
+        "{label}"
+    );
+    env.knobs.borrow_mut().secure = None;
+    env.advance(1_100);
+    c.tick();
+    assert_eq!(env.last_menu().icon, crate::menu::IconState::Ready);
+
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(c.state_kind(), StateKind::Listening);
+    env.knobs.borrow_mut().secure = Some(hark_platform::SecureInput { owner: None });
+    env.advance(1_100);
+    c.tick();
+    assert_ne!(c.state_kind(), StateKind::Listening);
+    assert!(hint(&env).unwrap().starts_with("Secure input turned on"));
+}
+
+#[test]
+fn an_external_download_shows_as_downloading_without_a_second_one() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().speech = false;
+    env.knobs.borrow_mut().downloading = Some(30);
+    env.advance(2_100);
+    c.tick();
+    let menu = env.last_menu();
+    let Entry::Item { label, .. } = &menu.entries[0] else {
+        panic!()
+    };
+    assert!(
+        label.contains("Downloading") && label.contains("30%"),
+        "{label}"
+    );
+    c.handle(Input::Menu(MenuAction::DownloadModel));
+    assert_eq!(env.log.borrow().downloads, 0);
+    key(&mut c, &env, KeyEvent::FnDown);
+    let Some(View::Notice(Notice::Message { title, .. })) = env.last_view() else {
+        panic!()
+    };
+    assert_eq!(title, "The speech model is still downloading");
+
+    env.knobs.borrow_mut().downloading = None;
+    env.advance(2_100);
+    c.tick();
+    assert_eq!(env.last_menu().icon, crate::menu::IconState::NeedsYou);
+    env.knobs.borrow_mut().speech = true;
+    env.advance(2_100);
+    c.tick();
+    assert_eq!(env.last_menu().icon, crate::menu::IconState::Ready);
+}
+
+#[test]
+fn a_model_that_fails_to_load_offers_settings_and_the_log() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Error {
+            kind: WorkerErrorKind::ModelLoad,
+            message: "could not load engine `moonshine-base`: bad".into(),
+        },
+    );
+    let Some(View::Notice(Notice::Problem { body, actions, .. })) = env.last_view() else {
+        panic!("{:?}", env.last_view())
+    };
+    assert!(body.contains("Hold fn to try again"), "{body}");
+    assert_eq!(
+        actions,
+        [NoticeAction::OpenHarkSettings, NoticeAction::ShowLog]
+    );
+    c.handle(Input::Overlay(OverlayAction::ShowLog));
+    assert_eq!(env.count("open_logs"), 1);
+    c.handle(Input::Overlay(OverlayAction::OpenHarkSettings));
+    assert!(env.calls().iter().any(|c| c.starts_with("settings_app")));
+    assert!(c.sticky.is_none());
+}
+
+#[test]
+fn notices_name_the_configured_shortcut_and_mode() {
+    let (mut c, env) = setup("[shortcut]\nkey = \"right_option\"\nmode = \"toggle\"\n");
+    env.knobs.borrow_mut().speech = false;
+    env.advance(2_100);
+    c.tick();
+    key(&mut c, &env, KeyEvent::FnDown);
+    let Some(View::Notice(Notice::Message { body, .. })) = env.last_view() else {
+        panic!()
+    };
+    assert!(body.contains("tap right \u{2325} again"), "{body}");
+    let Entry::Item { label, .. } = &env.last_menu().entries[0] else {
+        panic!()
+    };
+    assert_eq!(label, "Hark needs a speech model");
+}
+
+#[test]
+fn copy_failure_and_undo_failure_are_reported() {
+    let (mut c, env) = setup("[behaviour]\nafter = \"review\"\n");
+    dictate(&mut c, &env, 1);
+    env.knobs.borrow_mut().copy_fails = true;
+    c.handle(Input::Overlay(OverlayAction::Copy));
+    assert_eq!(hint(&env).as_deref(), Some("Couldn't copy"));
+
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    env.knobs.borrow_mut().undo_fails = true;
+    c.handle(Input::Overlay(OverlayAction::Undo));
+    assert_eq!(
+        hint(&env).as_deref(),
+        Some("Couldn't undo \u{2014} you switched apps")
+    );
+}
+
+fn inserted_note(env: &Env) -> Option<String> {
+    match env.last_view() {
+        Some(View::Inserted { note, .. }) => note,
+        other => panic!("not inserted: {other:?}"),
+    }
+}
+
+#[test]
+fn skipped_cleanup_is_explained_once_per_run() {
+    let (mut c, env) = setup("[cleanup]\nbackend = \"llama\"\n");
+    dictate(&mut c, &env, 1);
+    let note = inserted_note(&env).unwrap();
+    assert!(
+        note.starts_with("Clean-up isn't ready \u{2014} inserted as heard."),
+        "{note}"
+    );
+    assert!(note.contains("isn't downloaded"));
+
+    env.advance(6_000);
+    c.tick();
+    c.handle(Input::Overlay(OverlayAction::Expired));
+    dictate(&mut c, &env, 2);
+    assert_eq!(
+        inserted_note(&env),
+        None,
+        "only the first dictation says so"
+    );
+}
+
+#[test]
+fn a_cleanup_worker_error_is_explained() {
+    let (mut c, env) = setup("[cleanup]\nbackend = \"llama\"\n");
+    env.knobs.borrow_mut().cleanup = true;
+    c.poll();
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 1 });
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Error {
+            kind: WorkerErrorKind::Cleanup,
+            message: "decode failed".into(),
+        },
+    );
+    key(&mut c, &env, KeyEvent::FnUp);
+    c.handle(Input::MicClosed { session: 1 });
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Segment(segment("um hello", "hello")),
+    );
+    worker(&mut c, &env, WorkerEvent::SessionDone);
+    assert!(inserted_note(&env).unwrap().contains("hit an error"));
+}
+
+#[test]
+fn a_failed_login_item_change_is_written_back() {
+    let (mut c, env) = setup("[app]\nopen_at_login = false\n");
+    env.knobs.borrow_mut().login = false;
+    env.knobs.borrow_mut().login_fails = true;
+    reload(&mut c, "[app]\nopen_at_login = true\n");
+    assert_eq!(env.count("write_config(app.open_at_login=false)"), 1);
+    assert!(!c.cfg.app.open_at_login);
+    let before = env.count("login(");
+    reload(&mut c, "[app]\nopen_at_login = false\n");
+    assert_eq!(
+        env.count("login("),
+        before,
+        "no retry once the file is back in sync"
+    );
 }
 
 #[test]
@@ -1475,6 +1764,46 @@ fn a_denied_accessibility_notice_names_the_app_and_refreshes_the_cache() {
         statuses(&env).last().unwrap().permissions.accessibility,
         hark_ipc::PermissionState::Denied
     );
+}
+
+#[test]
+fn quitting_mid_dictation_saves_it_to_history_without_inserting() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    frames(&mut c, 1, 2);
+    env.advance(250);
+    c.tick();
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 1 });
+    assert!(c.handle(Input::Quit), "waits for the transcription");
+    c.handle(Input::MicClosed { session: 1 });
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Segment(segment("um hello", "hello")),
+    );
+    let alive = c.handle(Input::Worker {
+        worker: env.knobs.borrow().worker_id,
+        event: WorkerEvent::SessionDone,
+    });
+    assert!(!alive);
+    assert_eq!(env.count("insert"), 0);
+    let log = env.log.borrow();
+    assert_eq!(log.records.len(), 1);
+    assert!(!log.records[0].inserted);
+}
+
+#[test]
+fn quit_gives_up_waiting_after_a_few_seconds() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 1 });
+    assert!(c.handle(Input::Quit));
+    env.advance(3_100);
+    c.tick();
+    assert!(c.quit_requested);
+    assert!(env.calls().contains(&"worker.cancel".to_string()));
 }
 
 #[test]
