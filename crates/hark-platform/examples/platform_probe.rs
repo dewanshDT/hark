@@ -94,7 +94,7 @@ fn main() {
                     println!("             undo sent: {}", undo_last(pid));
                 }
             }
-            KeyEvent::Esc | KeyEvent::FnChord => {}
+            KeyEvent::Esc | KeyEvent::FnChord | KeyEvent::Captured(_) => {}
         }
     }
     hotkey.stop();

@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
 use hark_platform::{
-    AppInfo, Hotkey, InsertMethod, InsertOutcome, KeyMsg, Pane, Permissions, SecureInput, Shortcut,
+    AppInfo, Hotkey, InsertMethod, InsertOutcome, KeyMsg, Pane, Permission, Permissions,
+    SecureInput, Shortcut,
 };
 
 use crate::ports::Host;
@@ -16,9 +17,33 @@ use crate::ports::Host;
 pub struct RealHost {
     capture_esc: Arc<AtomicBool>,
     keys: Sender<KeyMsg>,
-    hotkey: Option<Hotkey>,
+    hotkey: Option<(Hotkey, TapBorn)>,
     shortcut: Shortcut,
     warned: bool,
+}
+
+/// Which grants were in place when the key tap was created.
+#[derive(Debug, Clone, Copy)]
+struct TapBorn {
+    input_monitoring: bool,
+    accessibility: bool,
+}
+
+impl TapBorn {
+    fn of(p: &Permissions) -> Self {
+        Self {
+            input_monitoring: p.input_monitoring == Permission::Granted,
+            accessibility: p.accessibility == Permission::Granted,
+        }
+    }
+
+    /// A grant arrived after the tap was made: a listen-only tap cannot swallow esc, and a tap
+    /// made before Input Monitoring may never see events, so it is rebuilt.
+    fn stale(self, now: &Permissions) -> bool {
+        let now = Self::of(now);
+        (now.accessibility && !self.accessibility)
+            || (now.input_monitoring && !self.input_monitoring)
+    }
 }
 
 impl RealHost {
@@ -93,15 +118,32 @@ impl Host for RealHost {
     }
 
     fn set_shortcut(&mut self, shortcut: Shortcut) {
-        if let Some(h) = &self.hotkey {
+        if let Some((h, _)) = &self.hotkey {
             h.set_shortcut(shortcut.clone());
         }
         self.shortcut = shortcut;
     }
 
+    fn set_recording(&mut self, on: bool) -> bool {
+        match &self.hotkey {
+            Some((h, _)) => {
+                h.set_recording(on);
+                true
+            }
+            None => false,
+        }
+    }
+
     fn ensure_hotkey(&mut self) -> bool {
-        if self.hotkey.is_some() {
-            return true;
+        let perms = hark_platform::permissions();
+        if let Some((_, born)) = &self.hotkey {
+            if !born.stale(&perms) {
+                return true;
+            }
+            tracing::info!("permission granted after the key tap started, restarting it");
+            if let Some((h, _)) = self.hotkey.take() {
+                h.stop();
+            }
         }
         match Hotkey::start(
             self.keys.clone(),
@@ -110,7 +152,7 @@ impl Host for RealHost {
         ) {
             Ok(h) => {
                 tracing::info!(esc_swallowed = h.can_swallow_esc(), "key tap running");
-                self.hotkey = Some(h);
+                self.hotkey = Some((h, TapBorn::of(&perms)));
                 self.warned = false;
                 true
             }
@@ -171,5 +213,30 @@ impl Host for RealHost {
         let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         let text = hark_config::set_value(&text, section, key, value).map_err(|e| e.to_string())?;
         std::fs::write(&path, text).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn perms(im: Permission, ax: Permission) -> Permissions {
+        Permissions {
+            microphone: Permission::Granted,
+            input_monitoring: im,
+            accessibility: ax,
+        }
+    }
+
+    #[test]
+    fn a_later_grant_rebuilds_the_tap() {
+        use Permission::{Denied, Granted, NotDetermined};
+        let born = TapBorn::of(&perms(Granted, Denied));
+        assert!(!born.stale(&perms(Granted, Denied)));
+        assert!(born.stale(&perms(Granted, Granted)));
+        let born = TapBorn::of(&perms(NotDetermined, Denied));
+        assert!(born.stale(&perms(Granted, Denied)));
+        let born = TapBorn::of(&perms(Granted, Granted));
+        assert!(!born.stale(&perms(Denied, Denied)));
     }
 }

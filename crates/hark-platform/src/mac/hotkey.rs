@@ -13,7 +13,7 @@ use core_graphics::event::{
 };
 
 use super::perms::is_trusted;
-use crate::keys::Tracker;
+use crate::keys::{KeyEvent, Recorder, Tracker};
 use crate::{Error, KeyMsg, Result, Shortcut};
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -27,6 +27,8 @@ pub(crate) struct HotkeyInner {
     thread: Option<JoinHandle<()>>,
     active: bool,
     tracker: Arc<Mutex<Tracker>>,
+    recording: Arc<AtomicBool>,
+    recorder: Arc<Mutex<Recorder>>,
 }
 
 // CFRunLoopStop is documented as thread safe.
@@ -40,12 +42,26 @@ impl HotkeyInner {
     ) -> Result<Self> {
         let tracker = Arc::new(Mutex::new(Tracker::new(shortcut)));
         let thread_tracker = tracker.clone();
+        let recording = Arc::new(AtomicBool::new(false));
+        let thread_recording = recording.clone();
+        let recorder = Arc::new(Mutex::new(Recorder::default()));
+        let thread_recorder = recorder.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = channel::<Result<(SendLoop, bool)>>();
         let thread_stop = stop.clone();
         let thread = std::thread::Builder::new()
             .name("hark-hotkey".into())
-            .spawn(move || run(sender, capture_esc, thread_tracker, thread_stop, ready_tx))
+            .spawn(move || {
+                run(
+                    sender,
+                    capture_esc,
+                    thread_tracker,
+                    thread_recording,
+                    thread_recorder,
+                    thread_stop,
+                    ready_tx,
+                )
+            })
             .map_err(|e| Error::System(e.to_string()))?;
         match ready_rx.recv() {
             Ok(Ok((run_loop, active))) => Ok(Self {
@@ -54,6 +70,8 @@ impl HotkeyInner {
                 thread: Some(thread),
                 active,
                 tracker,
+                recording,
+                recorder,
             }),
             Ok(Err(e)) => {
                 let _ = thread.join();
@@ -65,6 +83,11 @@ impl HotkeyInner {
 
     pub(crate) fn active(&self) -> bool {
         self.active
+    }
+
+    pub(crate) fn set_recording(&self, on: bool) {
+        *self.recorder.lock().unwrap_or_else(|e| e.into_inner()) = Recorder::default();
+        self.recording.store(on, Ordering::SeqCst);
     }
 
     pub(crate) fn set_shortcut(&self, shortcut: Shortcut) {
@@ -89,73 +112,102 @@ fn run(
     sender: Sender<KeyMsg>,
     capture_esc: Arc<AtomicBool>,
     tracker: Arc<Mutex<Tracker>>,
+    recording: Arc<AtomicBool>,
+    recorder: Arc<Mutex<Recorder>>,
     stop: Arc<AtomicBool>,
     ready: Sender<Result<(SendLoop, bool)>>,
 ) {
     let port = Arc::new(AtomicPtr::<c_void>::new(std::ptr::null_mut()));
     let cb_port = port.clone();
 
-    let callback =
-        move |_proxy: *const c_void, kind: CGEventType, event: &CGEvent| -> Option<CGEvent> {
-            let at = Instant::now();
-            let send = |event| {
-                let _ = sender.send(KeyMsg { event, at });
-            };
-            let keycode =
-                || event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE) as u16;
-            let mut swallow = false;
-            match kind {
-                CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput => {
-                    tracing::warn!("event tap disabled by the system, re-enabling");
-                    let p = cb_port.load(Ordering::SeqCst);
-                    if !p.is_null() {
-                        unsafe { CGEventTapEnable(p, true) };
-                    }
-                }
-                CGEventType::FlagsChanged => {
-                    let flags = event.get_flags().bits();
-                    if let Some(e) = tracker
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .on_flags_changed(flags)
-                    {
-                        send(e);
-                    }
-                }
+    let callback = move |_proxy: *const c_void,
+                         kind: CGEventType,
+                         event: &CGEvent|
+          -> Option<CGEvent> {
+        let at = Instant::now();
+        let send = |event| {
+            let _ = sender.send(KeyMsg { event, at });
+        };
+        let keycode = || event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE) as u16;
+        let mut swallow = false;
+        if recording.load(Ordering::SeqCst) {
+            let mut recorder = recorder.lock().unwrap_or_else(|e| e.into_inner());
+            let captured = match kind {
+                CGEventType::FlagsChanged => recorder.on_flags_changed(event.get_flags().bits()),
                 CGEventType::KeyDown => {
-                    let auto =
-                        event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0;
-                    let (e, s) = tracker
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .on_key_down(
-                            keycode(),
-                            auto,
-                            capture_esc.load(Ordering::SeqCst),
-                            event.get_flags().bits(),
-                        );
-                    swallow = s;
-                    if let Some(e) = e {
-                        send(e);
-                    }
+                    swallow = true;
+                    recorder.on_key_down(
+                        keycode(),
+                        event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0,
+                        event.get_flags().bits(),
+                    )
                 }
                 CGEventType::KeyUp => {
-                    let (e, s) = tracker
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .on_key_up(keycode());
-                    swallow = s;
-                    if let Some(e) = e {
-                        send(e);
-                    }
+                    swallow = true;
+                    None
                 }
-                _ => {}
+                _ => None,
+            };
+            if let Some(c) = captured {
+                send(KeyEvent::Captured(c));
             }
             if swallow {
                 event.set_type(CGEventType::Null);
             }
-            None
-        };
+            return None;
+        }
+        match kind {
+            CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput => {
+                tracing::warn!("event tap disabled by the system, re-enabling");
+                let p = cb_port.load(Ordering::SeqCst);
+                if !p.is_null() {
+                    unsafe { CGEventTapEnable(p, true) };
+                }
+            }
+            CGEventType::FlagsChanged => {
+                let flags = event.get_flags().bits();
+                if let Some(e) = tracker
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .on_flags_changed(flags)
+                {
+                    send(e);
+                }
+            }
+            CGEventType::KeyDown => {
+                let auto =
+                    event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0;
+                let (e, s) = tracker
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .on_key_down(
+                        keycode(),
+                        auto,
+                        capture_esc.load(Ordering::SeqCst),
+                        event.get_flags().bits(),
+                    );
+                swallow = s;
+                if let Some(e) = e {
+                    send(e);
+                }
+            }
+            CGEventType::KeyUp => {
+                let (e, s) = tracker
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .on_key_up(keycode());
+                swallow = s;
+                if let Some(e) = e {
+                    send(e);
+                }
+            }
+            _ => {}
+        }
+        if swallow {
+            event.set_type(CGEventType::Null);
+        }
+        None
+    };
 
     let events = vec![
         CGEventType::FlagsChanged,

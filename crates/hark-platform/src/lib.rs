@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::Sender;
 
-pub use hark_core::shortcut::Shortcut;
+pub use hark_core::shortcut::{Capture, Shortcut};
 pub use keys::{KeyEvent, KeyMsg};
 pub use perm::{Pane, Permission, Permissions};
 pub use text::{InsertMethod, InsertOutcome};
@@ -77,6 +77,12 @@ impl Hotkey {
         self.inner.set_shortcut(shortcut);
     }
 
+    /// While on, the tap reports what the user presses as [`KeyEvent::Captured`] (and swallows
+    /// it, with Accessibility) instead of watching for the shortcut.
+    pub fn set_recording(&self, on: bool) {
+        self.inner.set_recording(on);
+    }
+
     /// False when only a listen-only tap could be installed (Input Monitoring without
     /// Accessibility): esc is reported but reaches the app underneath too.
     pub fn can_swallow_esc(&self) -> bool {
@@ -131,11 +137,21 @@ pub fn activate_app(pid: i32) -> bool {
 }
 
 /// Puts `text` into the focused app. Without Accessibility, or when `target` is no longer
-/// frontmost, the text goes to the clipboard and [`InsertOutcome::Copied`] is returned.
+/// frontmost, the text goes to the clipboard and [`InsertOutcome::Copied`] is returned; when
+/// no text field has focus it goes there too, as [`InsertOutcome::NoField`].
 pub fn insert_text(text: &str, target: Option<i32>, method: InsertMethod) -> Result<InsertOutcome> {
     let trusted = perm::is_granted(sys::permissions().accessibility);
     let frontmost = sys::frontmost_app().map(|a| a.pid);
-    match text::plan(trusted, target, frontmost, method) {
+    let field = if trusted {
+        sys::focused_field()
+    } else {
+        text::Field::Unknown
+    };
+    match text::plan(trusted, target, frontmost, method, field) {
+        text::Plan::NoField => {
+            sys::copy_to_clipboard(text)?;
+            Ok(InsertOutcome::NoField)
+        }
         text::Plan::Copy => {
             sys::copy_to_clipboard(text)?;
             Ok(InsertOutcome::Copied)

@@ -21,6 +21,7 @@ class FfiAgentRepository implements AgentRepository {
   final _navigation = StreamController<AppPage>.broadcast();
   final _historyChanged = StreamController<void>.broadcast();
   final _firstStatus = Completer<void>();
+  Completer<ShortcutRecording>? _recording;
   FfiAgentStatus? _status;
   AgentState _state = const AgentState(
     AgentPhase.needsYou,
@@ -31,7 +32,19 @@ class FfiAgentRepository implements AgentRepository {
     _sub.cancel();
   }
 
+  void _endRecording(ShortcutRecording result) {
+    final pending = _recording;
+    _recording = null;
+    if (pending != null && !pending.isCompleted) pending.complete(result);
+  }
+
   void _disconnect() {
+    _endRecording(
+      const ShortcutRecording(
+        ShortcutRecordingKind.unavailable,
+        'Hark is not running.',
+      ),
+    );
     _status = null;
     _emit(const AgentState(AgentPhase.needsYou, 'Hark is not running'));
     _permissions.add(_noPermissions);
@@ -65,6 +78,16 @@ class FfiAgentRepository implements AgentRepository {
         );
       case 'history_changed':
         _historyChanged.add(null);
+      case 'shortcut_recorded':
+        _endRecording(
+          ShortcutRecording(switch (e.outcome) {
+            'recorded' => ShortcutRecordingKind.recorded,
+            'rejected' => ShortcutRecordingKind.rejected,
+            'timed_out' => ShortcutRecordingKind.timedOut,
+            'unavailable' => ShortcutRecordingKind.unavailable,
+            _ => ShortcutRecordingKind.cancelled,
+          }, e.text),
+        );
       case 'navigate':
         final page = AppPage.values.where((p) => p.name == e.page);
         if (page.isNotEmpty) _navigation.add(page.first);
@@ -183,6 +206,34 @@ class FfiAgentRepository implements AgentRepository {
 
   @override
   Stream<void> historyChanged() => _historyChanged.stream;
+
+  @override
+  Future<ShortcutRecording> recordShortcut() async {
+    _endRecording(const ShortcutRecording(ShortcutRecordingKind.cancelled));
+    final pending = _recording = Completer<ShortcutRecording>();
+    try {
+      await agentRecordShortcut();
+    } catch (_) {
+      _endRecording(
+        const ShortcutRecording(
+          ShortcutRecordingKind.unavailable,
+          'Hark is not running.',
+        ),
+      );
+    }
+    return pending.future.timeout(
+      const Duration(seconds: 20),
+      onTimeout: () => const ShortcutRecording(ShortcutRecordingKind.timedOut),
+    );
+  }
+
+  @override
+  Future<void> cancelRecordShortcut() async {
+    _endRecording(const ShortcutRecording(ShortcutRecordingKind.cancelled));
+    try {
+      await agentCancelRecordShortcut();
+    } catch (_) {}
+  }
 
   @override
   Future<void> refresh() async {

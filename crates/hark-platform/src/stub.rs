@@ -13,6 +13,8 @@ impl HotkeyInner {
 
     pub(crate) fn set_shortcut(&self, _: Shortcut) {}
 
+    pub(crate) fn set_recording(&self, _: bool) {}
+
     pub(crate) fn active(&self) -> bool {
         false
     }
@@ -74,4 +76,8 @@ pub(crate) fn activate_app(_: i32) {}
 
 pub(crate) fn secure_input() -> Option<SecureInput> {
     None
+}
+
+pub(crate) fn focused_field() -> crate::text::Field {
+    crate::text::Field::Unknown
 }
