@@ -87,4 +87,30 @@ abstract interface class AgentRepository {
 
   /// Quits the agent.
   Future<void> quitHark();
+
+  /// The agent's update status, current value first; idle while no agent is connected.
+  Stream<UpdateStatus> watchUpdate();
+
+  /// Asks the agent to look for a newer release; the answer arrives on [watchUpdate].
+  Future<void> checkForUpdates();
+
+  /// Asks the agent to download the available update.
+  Future<void> downloadUpdate();
+
+  /// Asks the agent to install the downloaded update; Hark quits and reopens by itself.
+  Future<void> installUpdate();
+
+  /// Stops an update download.
+  Future<void> cancelUpdate();
+}
+
+/// Things the About page reaches outside the app for.
+abstract interface class SystemRepository {
+  Future<AboutPaths> aboutPaths();
+
+  /// Shows a folder in Finder.
+  Future<void> reveal(String path);
+
+  /// Opens a web page in the default browser.
+  Future<void> openUrl(String url);
 }

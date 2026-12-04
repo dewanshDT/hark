@@ -522,6 +522,33 @@ class FakeAgentRepository implements AgentRepository {
     keyboardSettingsOpened++;
   }
 
+  UpdateStatus _update = const UpdateStatus(current: '0.2.1');
+  final _updates = StreamController<UpdateStatus>.broadcast();
+  final List<String> updateCalls = [];
+
+  @override
+  Stream<UpdateStatus> watchUpdate() async* {
+    yield _update;
+    yield* _updates.stream;
+  }
+
+  void emitUpdate(UpdateStatus next) {
+    _update = next;
+    _updates.add(next);
+  }
+
+  @override
+  Future<void> checkForUpdates() async => updateCalls.add('check');
+
+  @override
+  Future<void> downloadUpdate() async => updateCalls.add('download');
+
+  @override
+  Future<void> installUpdate() async => updateCalls.add('install');
+
+  @override
+  Future<void> cancelUpdate() async => updateCalls.add('cancel');
+
   int refreshes = 0;
 
   @override
@@ -596,4 +623,26 @@ class FakeAgentRepository implements AgentRepository {
     recordingsMb: 412,
     recordingCount: 1287,
   );
+}
+
+class FakeSystemRepository implements SystemRepository {
+  FakeSystemRepository({
+    this.paths = const AboutPaths(
+      dataDir: '/Users/me/Library/Application Support/Hark',
+      logDir: '/Users/me/Library/Logs/Hark',
+    ),
+  });
+
+  final AboutPaths paths;
+  final List<String> revealed = [];
+  final List<String> opened = [];
+
+  @override
+  Future<AboutPaths> aboutPaths() async => paths;
+
+  @override
+  Future<void> reveal(String path) async => revealed.add(path);
+
+  @override
+  Future<void> openUrl(String url) async => opened.add(url);
 }

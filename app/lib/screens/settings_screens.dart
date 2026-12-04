@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app/sections.dart';
 import '../data/models.dart';
+import 'settings/about.dart';
 import 'settings/captions.dart';
 import 'settings/general.dart';
 import 'settings/history_settings.dart';
@@ -17,4 +18,5 @@ Widget settingsBody(SettingsSection section) => switch (section) {
   SettingsSection.vocabulary => const VocabularySection(),
   SettingsSection.memory => const MemorySection(),
   SettingsSection.history => const HistorySettingsSection(),
+  SettingsSection.about => const AboutSection(),
 };

@@ -9,4 +9,4 @@ Layout:
 - `crates/` Rust workspace (v1 app core). `prototypes/` throwaway M1 overlay prototypes, outside the workspace.
 - `hark/`, `tests/`, `scripts/` the Python TUI: the reference implementation and benchmark harness (D36). Keep it working until the Rust core matches it.
 
-Hard rules: recording only starts on an explicit action and is always visibly shown. No cloud transcription, no uploads, no telemetry (D39). Network is allowed only in `hark-models` (user-started model downloads). Raw engine text is always kept (D10).
+Hard rules: recording only starts on an explicit action and is always visibly shown. No cloud transcription, no uploads, no telemetry (D39). Network is allowed only in `hark-models` (user-started model downloads) and `hark-update` (a release check against github.com, switchable off, and a download the user starts; nothing identifying is sent). Raw engine text is always kept (D10).

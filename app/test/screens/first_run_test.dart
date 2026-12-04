@@ -25,7 +25,7 @@ void main() {
 
     testWidgets('goes straight to settings once first run is done', (t) async {
       await Rig(settings: const HarkSettings(firstRunDone: true)).pump(t, '/');
-      expect(find.byType(NavItem), findsNWidgets(7));
+      expect(find.byType(NavItem), findsNWidgets(8));
     });
 
     testWidgets('moving between steps is saved', (t) async {
@@ -44,7 +44,7 @@ void main() {
       await rig.pump(t, '/welcome/welcome');
       await t.tap(find.text('Set up later'));
       await t.pumpAndSettle();
-      expect(find.byType(NavItem), findsNWidgets(7));
+      expect(find.byType(NavItem), findsNWidgets(8));
       expect((await rig.settings).firstRunDone, isFalse);
     });
   });
@@ -353,7 +353,7 @@ void main() {
       final s = await rig.settings;
       expect(s.firstRunDone, isTrue);
       expect(s.firstRunStep, 0);
-      expect(find.byType(NavItem), findsNWidgets(7));
+      expect(find.byType(NavItem), findsNWidgets(8));
     });
   });
 }

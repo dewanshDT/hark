@@ -36,15 +36,18 @@ class Rig {
     FakeAgentRepository? agent,
     FakeModelsRepository? models,
     FakeHistoryRepository? history,
+    FakeSystemRepository? system,
   }) : config = FakeConfigRepository(settings ?? const HarkSettings()),
        agent = agent ?? FakeAgentRepository(),
        models = models ?? FakeModelsRepository(),
-       history = history ?? FakeHistoryRepository();
+       history = history ?? FakeHistoryRepository(),
+       system = system ?? FakeSystemRepository();
 
   final FakeConfigRepository config;
   final FakeAgentRepository agent;
   final FakeModelsRepository models;
   final FakeHistoryRepository history;
+  final FakeSystemRepository system;
 
   Future<HarkSettings> get settings => config.get();
 
@@ -71,6 +74,8 @@ class Rig {
           agentRepositoryProvider.overrideWithValue(agent),
           modelsRepositoryProvider.overrideWithValue(models),
           historyRepositoryProvider.overrideWithValue(history),
+          systemRepositoryProvider.overrideWithValue(system),
+          nowProvider.overrideWithValue(() => DateTime(2026, 12, 5, 12)),
           memoryRefreshProvider.overrideWithValue(null),
           if (version != null) appVersionProvider.overrideWithValue(version),
         ],

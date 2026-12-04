@@ -9,7 +9,8 @@ enum SettingsSection {
   cleanup('Clean-up', HarkIcons.cleanup, '/settings/clean-up'),
   vocabulary('Vocabulary', HarkIcons.vocabulary, '/settings/vocabulary'),
   history('History', HarkIcons.history, '/history'),
-  memory('Memory and storage', HarkIcons.memory, '/settings/memory');
+  memory('Memory and storage', HarkIcons.memory, '/settings/memory'),
+  about('About', HarkIcons.info, '/settings/about');
 
   const SettingsSection(this.label, this.icon, this.path);
   final String label;

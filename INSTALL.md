@@ -28,7 +28,18 @@ Microphone, Input Monitoring (for the fn key) and Accessibility (to type into th
 
 ## Update
 
-Run the install command again.
+From inside Hark: open Hark Settings > About. Hark checks GitHub for a new release when it starts and
+once a day (turn that off with **Check automatically**, or `[updates] auto_check = false` in
+`config.toml`), and shows "Hark X is available" there and in the menu bar. Press **Update** to download it,
+then **Restart and update**. Hark verifies the download's sha256, replaces itself with the same install
+script, re-signs it with "Hark Local Signing" so your permissions are kept, and reopens on the About page.
+It never downloads or installs without you pressing the button, and only talks to github.com. The log is
+`~/Library/Logs/Hark/update.log`.
+
+In-app updating needs the "Hark Local Signing" certificate, which the install command above creates the
+first time. If you have not run it yet (or removed the certificate), Hark asks you to run it once.
+
+The install command still works at any time: run it again to update or to repair an install.
 
 
 ## Uninstall

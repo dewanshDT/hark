@@ -9,6 +9,7 @@ import 'ffi_agent.dart';
 import 'ffi_config.dart';
 import 'ffi_history.dart';
 import 'ffi_models.dart';
+import 'ffi_system.dart';
 import 'models.dart';
 import 'repositories.dart';
 
@@ -37,6 +38,24 @@ final agentRepositoryProvider = Provider<AgentRepository>((ref) {
   ref.onDispose(repo.dispose);
   return repo;
 });
+
+final systemRepositoryProvider = Provider<SystemRepository>(
+  (ref) => ref.watch(nativeReadyProvider)
+      ? const FfiSystemRepository()
+      : FakeSystemRepository(),
+);
+
+final aboutPathsProvider = FutureProvider<AboutPaths>(
+  (ref) => ref.watch(systemRepositoryProvider).aboutPaths(),
+);
+
+/// The agent's update status; idle until the agent says otherwise.
+final updateStatusProvider = StreamProvider<UpdateStatus>(
+  (ref) => ref.watch(agentRepositoryProvider).watchUpdate(),
+);
+
+/// The current time; tests replace it.
+final nowProvider = Provider<DateTime Function()>((_) => DateTime.now);
 
 /// The version of Hark Settings, from the native library.
 final appVersionProvider = Provider<String?>(

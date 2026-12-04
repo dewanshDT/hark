@@ -69,6 +69,7 @@ HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
   keepRecordings: s.keepRecordings,
   firstRunDone: s.firstRunDone,
   firstRunStep: s.firstRunStep,
+  autoCheckUpdates: s.autoCheckUpdates,
 );
 
 FfiSettings _toFfi(HarkSettings s) => FfiSettings(
@@ -98,4 +99,5 @@ FfiSettings _toFfi(HarkSettings s) => FfiSettings(
   keepRecordings: s.keepRecordings,
   firstRunDone: s.firstRunDone,
   firstRunStep: s.firstRunStep,
+  autoCheckUpdates: s.autoCheckUpdates,
 );

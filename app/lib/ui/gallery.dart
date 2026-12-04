@@ -448,6 +448,36 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'Hark mark',
+    'HarkMark',
+    'The Subtitle caption band. Takes the text colour; used on About.',
+    (_) => const Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 16,
+      children: [HarkMark(size: 28), HarkMark(), HarkMark(size: 64)],
+    ),
+  ),
+  GalleryEntry(
+    'Spinner',
+    'HarkSpinner',
+    'For work with no progress to show, such as the installer replacing Hark.',
+    (_) => const Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 10,
+      children: [HarkSpinner(), Text('Updating… Hark will reopen')],
+    ),
+  ),
+  GalleryEntry(
+    'Release notes',
+    'ReleaseNotes',
+    'Headings, bullets, paragraphs, bold, code and links from a release\'s Markdown.',
+    (_) => ReleaseNotes(
+      markdown:
+          "## What's new\n- **Faster start**: the first words land sooner\n- Fixes the `fn` key after sleep. [Details](https://github.com/dewanshDT/hark)\n\nThanks for using Hark.",
+      onLink: (_) {},
+    ),
+  ),
+  GalleryEntry(
     'Menu bar hint',
     'MenuBarHint',
     'Shows where Hark lives once its window is closed.',

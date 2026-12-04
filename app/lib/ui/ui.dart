@@ -5,6 +5,7 @@ export 'components/feedback.dart';
 export 'components/history.dart';
 export 'components/inputs.dart';
 export 'components/keycap.dart';
+export 'components/markdown.dart';
 export 'components/model.dart';
 export 'components/pressable.dart';
 export 'components/preview.dart';

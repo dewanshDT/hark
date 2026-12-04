@@ -56,6 +56,7 @@ class HarkSettings {
     this.keepRecordings = true,
     this.firstRunDone = false,
     this.firstRunStep = 0,
+    this.autoCheckUpdates = true,
   });
 
   final List<String> shortcut;
@@ -86,6 +87,9 @@ class HarkSettings {
   /// Index of the first-run step to resume at.
   final int firstRunStep;
 
+  /// Look for a new Hark release at startup and daily; never downloads by itself.
+  final bool autoCheckUpdates;
+
   HarkSettings copyWith({
     List<String>? shortcut,
     StartMode? startMode,
@@ -110,6 +114,7 @@ class HarkSettings {
     bool? keepRecordings,
     bool? firstRunDone,
     int? firstRunStep,
+    bool? autoCheckUpdates,
   }) => HarkSettings(
     shortcut: shortcut ?? this.shortcut,
     startMode: startMode ?? this.startMode,
@@ -134,6 +139,7 @@ class HarkSettings {
     keepRecordings: keepRecordings ?? this.keepRecordings,
     firstRunDone: firstRunDone ?? this.firstRunDone,
     firstRunStep: firstRunStep ?? this.firstRunStep,
+    autoCheckUpdates: autoCheckUpdates ?? this.autoCheckUpdates,
   );
 }
 
@@ -324,7 +330,7 @@ class StorageFigures {
 }
 
 /// A page the agent can ask the app to show.
-enum AppPage { settings, history, welcome }
+enum AppPage { settings, history, welcome, about }
 
 enum AgentPhase { ready, listening, working, needsYou }
 
@@ -432,4 +438,78 @@ class MemoryFigures {
   final double agentMb;
   final double speechMb;
   final double cleanupMb;
+}
+
+enum UpdatePhase {
+  idle,
+  checking,
+  upToDate,
+  available,
+  downloading,
+  ready,
+  installing,
+  failed,
+}
+
+/// Where updating Hark stands, as the agent reports it.
+@immutable
+class UpdateStatus {
+  const UpdateStatus({
+    this.phase = UpdatePhase.idle,
+    this.current = '',
+    this.version,
+    this.notes,
+    this.url,
+    this.percent = 0,
+    this.reason,
+    this.lastChecked,
+  });
+
+  final UpdatePhase phase;
+
+  /// The running Hark's version.
+  final String current;
+
+  /// The new version, once one is available.
+  final String? version;
+
+  /// Release notes as Markdown.
+  final String? notes;
+
+  /// The release page.
+  final String? url;
+  final int percent;
+
+  /// Why the last check, download or install failed.
+  final String? reason;
+  final DateTime? lastChecked;
+
+  UpdateStatus copyWith({
+    UpdatePhase? phase,
+    String? current,
+    String? version,
+    String? notes,
+    String? url,
+    int? percent,
+    String? reason,
+    DateTime? lastChecked,
+  }) => UpdateStatus(
+    phase: phase ?? this.phase,
+    current: current ?? this.current,
+    version: version ?? this.version,
+    notes: notes ?? this.notes,
+    url: url ?? this.url,
+    percent: percent ?? this.percent,
+    reason: reason ?? this.reason,
+    lastChecked: lastChecked ?? this.lastChecked,
+  );
+}
+
+/// Folders the About page can show in Finder.
+@immutable
+class AboutPaths {
+  const AboutPaths({required this.dataDir, required this.logDir});
+
+  final String dataDir;
+  final String logDir;
 }
