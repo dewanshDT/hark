@@ -381,6 +381,24 @@ enum HarkPermission { microphone, accessibility, inputMonitoring }
 
 enum PermissionStatus { granted, notDetermined, denied }
 
+enum ShortcutRecordingKind {
+  recorded,
+  rejected,
+  cancelled,
+  timedOut,
+  unavailable,
+}
+
+/// How the agent's shortcut recording ended. [text] is the config key for
+/// [ShortcutRecordingKind.recorded] and the reason for rejected and unavailable.
+@immutable
+class ShortcutRecording {
+  const ShortcutRecording(this.kind, [this.text]);
+
+  final ShortcutRecordingKind kind;
+  final String? text;
+}
+
 @immutable
 class MemoryFigures {
   const MemoryFigures({

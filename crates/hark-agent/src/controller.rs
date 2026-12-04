@@ -13,9 +13,10 @@ use std::time::{Duration, Instant};
 use hark_config::{Config, MemoryLoad};
 use hark_core::Segment;
 use hark_core::session::{Effect, ErrorKind, Event, Machine, SessionConfig, State, StateKind};
+use hark_core::shortcut::{Shortcut, ShortcutError};
 use hark_ipc::{
     AppEvent, AppPage, CleanupSpec, MemoryInfo, Message, PermissionKind, PermissionState,
-    PermissionsInfo, SettingsPane, Status, TestAction, WorkerErrorKind,
+    PermissionsInfo, RecordOutcome, SettingsPane, Status, TestAction, WorkerErrorKind,
 };
 use hark_overlay::{Caption, Notice, OverlayAction, View};
 use hark_platform::{AppInfo, InsertOutcome, KeyEvent, KeyMsg, Pane, Permission, Permissions};
@@ -33,6 +34,8 @@ const CHORD_HOLD: Duration = Duration::from_millis(200);
 const FINISH_TIMEOUT: Duration = Duration::from_secs(60);
 const POLL_EVERY: Duration = Duration::from_secs(2);
 const FRONT_EVERY: Duration = Duration::from_secs(1);
+const PERMS_EVERY: Duration = Duration::from_secs(1);
+const RECORD_TIMEOUT: Duration = Duration::from_secs(15);
 const HARK_BUNDLE_PREFIX: &str = "dev.dewansh.hark";
 const RSS_LOG_EVERY: Duration = Duration::from_secs(60);
 const HINT: Duration = Duration::from_secs(2);
@@ -127,6 +130,17 @@ fn default_notice(kind: ErrorKind) -> Notice {
     }
 }
 
+struct Recording {
+    client: u64,
+    until: Instant,
+}
+
+fn all_granted(p: &Permissions) -> bool {
+    [p.microphone, p.input_monitoring, p.accessibility]
+        .iter()
+        .all(|x| *x == Permission::Granted)
+}
+
 /// The controller.
 pub struct Controller {
     d: Deps,
@@ -143,6 +157,8 @@ pub struct Controller {
     paused: bool,
     hotkey_ok: bool,
     perms: Permissions,
+    recording: Option<Recording>,
+    next_perms: Instant,
     model: ModelFact,
     cleanup_ready: bool,
     config_error: bool,
@@ -188,6 +204,8 @@ impl Controller {
             paused: false,
             hotkey_ok,
             perms,
+            recording: None,
+            next_perms: t0 + PERMS_EVERY,
             model: ModelFact::Ready,
             cleanup_ready: false,
             config_error: false,
@@ -314,6 +332,15 @@ impl Controller {
         if now >= self.next_poll {
             self.next_poll = now + POLL_EVERY;
             self.poll();
+            self.next_perms = now + PERMS_EVERY;
+        } else if now >= self.next_perms {
+            self.next_perms = now + PERMS_EVERY;
+            if !self.perms_settled() {
+                self.refresh_permissions();
+            }
+        }
+        if self.recording.as_ref().is_some_and(|r| now >= r.until) {
+            self.finish_recording(RecordOutcome::TimedOut);
         }
         if self.state_kind() == StateKind::Idle && now >= self.next_rss_log {
             self.next_rss_log = now + RSS_LOG_EVERY;
@@ -329,6 +356,12 @@ impl Controller {
     pub fn wait(&self) -> Duration {
         let now = self.now();
         let mut next = self.next_poll.min(self.next_front);
+        if !self.perms_settled() {
+            next = next.min(self.next_perms);
+        }
+        if let Some(r) = &self.recording {
+            next = next.min(r.until);
+        }
         if let Some(d) = self.machine.next_deadline() {
             next = next.min(self.t0 + d);
         }
@@ -365,9 +398,21 @@ impl Controller {
         }
     }
 
-    fn poll(&mut self) {
-        self.perms = self.d.host.permissions();
+    fn perms_settled(&self) -> bool {
+        all_granted(&self.perms) && self.hotkey_ok
+    }
+
+    fn refresh_permissions(&mut self) {
+        let perms = self.d.host.permissions();
+        if perms != self.perms {
+            tracing::info!(?perms, "permissions changed");
+        }
+        self.perms = perms;
         self.hotkey_ok = self.d.host.ensure_hotkey();
+    }
+
+    fn poll(&mut self) {
+        self.refresh_permissions();
         self.refresh_models();
         self.settings_available = self.d.host.settings_app_available();
         if self.state_kind() == StateKind::Idle {
@@ -464,7 +509,20 @@ impl Controller {
     }
 
     fn on_key(&mut self, msg: KeyMsg) {
+        if self.recording.is_some() {
+            if let KeyEvent::Captured(c) = msg.event {
+                self.finish_recording(match Shortcut::from_capture(c) {
+                    Ok(s) => RecordOutcome::Recorded { key: s.to_string() },
+                    Err(ShortcutError::Esc) => RecordOutcome::Cancelled,
+                    Err(e) => RecordOutcome::Rejected {
+                        reason: e.to_string(),
+                    },
+                });
+            }
+            return;
+        }
         match msg.event {
+            KeyEvent::Captured(_) => {}
             KeyEvent::FnDown => self.fn_down(msg.at),
             KeyEvent::FnUp => self.step(Event::KeyUp),
             KeyEvent::Esc => {
@@ -478,6 +536,39 @@ impl Controller {
                 }
             }
         }
+    }
+
+    fn start_recording(&mut self, client: u64) {
+        if self.recording.is_some() {
+            self.finish_recording(RecordOutcome::Cancelled);
+        }
+        self.hotkey_ok = self.d.host.ensure_hotkey();
+        if !self.hotkey_ok || !self.d.host.set_recording(true) {
+            self.d.app.send_to(
+                client,
+                Message::ShortcutRecorded {
+                    outcome: RecordOutcome::Unavailable {
+                        reason: "Hark can't see your keys yet. Allow Input Monitoring first."
+                            .into(),
+                    },
+                },
+            );
+            return;
+        }
+        self.recording = Some(Recording {
+            client,
+            until: self.now() + RECORD_TIMEOUT,
+        });
+    }
+
+    fn finish_recording(&mut self, outcome: RecordOutcome) {
+        let Some(r) = self.recording.take() else {
+            return;
+        };
+        self.d.host.set_recording(false);
+        self.d
+            .app
+            .send_to(r.client, Message::ShortcutRecorded { outcome });
     }
 
     fn fn_down(&mut self, at: Instant) {
@@ -902,7 +993,8 @@ impl Controller {
                 self.record(true);
             }
             Ok(InsertOutcome::Copied) => {
-                let notice = if self.d.host.permissions().accessibility == Permission::Granted {
+                self.perms = self.d.host.permissions();
+                let notice = if self.perms.accessibility == Permission::Granted {
                     message(
                         "Copied to clipboard",
                         &format!(
@@ -912,6 +1004,14 @@ impl Controller {
                 } else {
                     Notice::CannotType { app }
                 };
+                self.record(false);
+                self.fail(ErrorKind::Insert, Some(notice));
+            }
+            Ok(InsertOutcome::NoField) => {
+                let notice = message(
+                    "Copied to clipboard",
+                    &format!("No text field was selected in {app}. Paste with \u{2318}V."),
+                );
                 self.record(false);
                 self.fail(ErrorKind::Insert, Some(notice));
             }
@@ -1067,10 +1167,12 @@ impl Controller {
         match msg {
             Message::Subscribe => {
                 self.d.app.subscribe(client);
+                self.refresh_permissions();
                 let status = self.status();
                 self.d.app.send_to(client, Message::Status(status));
             }
             Message::GetStatus => {
+                self.refresh_permissions();
                 let status = self.status();
                 self.d.app.send_to(client, Message::Status(status));
             }
@@ -1080,8 +1182,13 @@ impl Controller {
                     PermissionKind::InputMonitoring => self.d.host.request_input_monitoring(),
                     PermissionKind::Accessibility => self.d.host.request_accessibility(),
                 }
-                self.perms = self.d.host.permissions();
-                self.hotkey_ok = self.d.host.ensure_hotkey();
+                self.refresh_permissions();
+            }
+            Message::RecordShortcut => self.start_recording(client),
+            Message::CancelRecordShortcut => {
+                if self.recording.as_ref().is_some_and(|r| r.client == client) {
+                    self.finish_recording(RecordOutcome::Cancelled);
+                }
             }
             Message::OpenSystemSettings { pane } => self.d.host.open_pane(match pane {
                 SettingsPane::Microphone => Pane::Microphone,
@@ -1139,6 +1246,12 @@ impl Controller {
             }
             Ok(InsertOutcome::Copied) => {
                 error(self, "Couldn't type that. The text is on the clipboard.");
+            }
+            Ok(InsertOutcome::NoField) => {
+                error(
+                    self,
+                    "No text field was selected. The text is on the clipboard.",
+                );
             }
             Err(e) => {
                 tracing::warn!("insert for app failed: {e}");

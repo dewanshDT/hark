@@ -35,6 +35,15 @@ Future<void> agentRequestPermission({required String kind}) =>
 Future<void> agentOpenSettings({required String pane}) =>
     HarkNative.instance.api.crateApiAgentAgentOpenSettings(pane: pane);
 
+/// Asks the agent to capture the next shortcut pressed; the answer is a `shortcut_recorded`
+/// event. Errors when no agent is connected.
+Future<void> agentRecordShortcut() =>
+    HarkNative.instance.api.crateApiAgentAgentRecordShortcut();
+
+/// Stops a pending [`agent_record_shortcut`].
+Future<void> agentCancelRecordShortcut() =>
+    HarkNative.instance.api.crateApiAgentAgentCancelRecordShortcut();
+
 /// Starts or stops a dictation as if fn were pressed.
 Future<void> agentTestDictation({required bool start}) =>
     HarkNative.instance.api.crateApiAgentAgentTestDictation(start: start);
@@ -49,7 +58,7 @@ Future<void> agentInsertAgain({required PlatformInt64 id}) =>
 
 /// Something the agent connection reports. `kind` says which of the other fields is set:
 /// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate`,
-/// `history_changed` or `version_mismatch`.
+/// `history_changed`, `shortcut_recorded` or `version_mismatch`.
 class FfiAgentEvent {
   /// What happened.
   final String kind;
@@ -78,6 +87,10 @@ class FfiAgentEvent {
   /// `version_mismatch`: the running agent's protocol version.
   final int? agentProtocol;
 
+  /// `shortcut_recorded`: `recorded`, `rejected`, `cancelled`, `timed_out` or `unavailable`;
+  /// `text` holds the key (`recorded`) or the reason (`rejected`, `unavailable`).
+  final String? outcome;
+
   const FfiAgentEvent({
     required this.kind,
     this.status,
@@ -88,6 +101,7 @@ class FfiAgentEvent {
     this.page,
     this.appProtocol,
     this.agentProtocol,
+    this.outcome,
   });
 
   static Future<FfiAgentEvent> default_() =>
@@ -103,7 +117,8 @@ class FfiAgentEvent {
       stableWords.hashCode ^
       page.hashCode ^
       appProtocol.hashCode ^
-      agentProtocol.hashCode;
+      agentProtocol.hashCode ^
+      outcome.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -118,7 +133,8 @@ class FfiAgentEvent {
           stableWords == other.stableWords &&
           page == other.page &&
           appProtocol == other.appProtocol &&
-          agentProtocol == other.agentProtocol;
+          agentProtocol == other.agentProtocol &&
+          outcome == other.outcome;
 }
 
 /// What the agent reports about itself.

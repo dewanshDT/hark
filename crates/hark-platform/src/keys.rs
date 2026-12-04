@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use hark_core::shortcut::{Modifier, RightModifier, Shortcut};
+use hark_core::shortcut::{Capture, Modifier, Mods, RightModifier, Shortcut};
 
 /// `kCGEventFlagMaskSecondaryFn`.
 pub(crate) const FN_FLAG: u64 = 0x0080_0000;
@@ -17,6 +17,8 @@ pub enum KeyEvent {
     Esc,
     /// Another key was pressed while a modifier shortcut (fn, right ⌥...) was held (fn+arrow, fn+F-key...); sent once per hold.
     FnChord,
+    /// The user pressed a shortcut while [`Hotkey::set_recording`](crate::Hotkey::set_recording) was on.
+    Captured(Capture),
 }
 
 /// A key event with the instant the tap callback saw it.
@@ -54,6 +56,101 @@ fn chord_flags(mods: &[Modifier]) -> u64 {
             Modifier::Shift => FLAG_SHIFT,
         }
     })
+}
+
+/// Watches the raw tap events while the user records a new shortcut and reports the first
+/// complete press: a lone modifier (on release), or a key with the modifiers held.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Recorder {
+    lone: Option<Capture>,
+    spoiled: bool,
+}
+
+fn held_modifiers(flags: u64) -> usize {
+    [FN_FLAG, FLAG_CTRL, FLAG_OPTION, FLAG_CMD, FLAG_SHIFT]
+        .iter()
+        .filter(|f| flags & **f != 0)
+        .count()
+}
+
+fn lone_modifier(flags: u64) -> Capture {
+    if flags & FN_FLAG != 0 {
+        Capture::Fn
+    } else if flags & FLAG_CTRL != 0 {
+        side(
+            flags,
+            DEVICE_RIGHT_CTRL,
+            RightModifier::Ctrl,
+            Modifier::Ctrl,
+        )
+    } else if flags & FLAG_OPTION != 0 {
+        side(
+            flags,
+            DEVICE_RIGHT_OPTION,
+            RightModifier::Option,
+            Modifier::Option,
+        )
+    } else if flags & FLAG_CMD != 0 {
+        side(flags, DEVICE_RIGHT_CMD, RightModifier::Cmd, Modifier::Cmd)
+    } else {
+        Capture::Left(Modifier::Shift)
+    }
+}
+
+fn side(flags: u64, right_bit: u64, right: RightModifier, left: Modifier) -> Capture {
+    if flags & right_bit != 0 {
+        Capture::Right(right)
+    } else {
+        Capture::Left(left)
+    }
+}
+
+impl Recorder {
+    pub(crate) fn on_flags_changed(&mut self, flags: u64) -> Option<Capture> {
+        match held_modifiers(flags) {
+            0 => {
+                let done = self.lone.take().filter(|_| !self.spoiled);
+                self.spoiled = false;
+                done
+            }
+            1 if self.lone.is_none() && !self.spoiled => {
+                self.lone = Some(lone_modifier(flags));
+                None
+            }
+            1 => None,
+            _ => {
+                self.spoiled = true;
+                self.lone = None;
+                None
+            }
+        }
+    }
+
+    /// Returns the capture, if this key completes one; every key is swallowed while recording.
+    pub(crate) fn on_key_down(
+        &mut self,
+        keycode: u16,
+        autorepeat: bool,
+        flags: u64,
+    ) -> Option<Capture> {
+        self.spoiled = true;
+        self.lone = None;
+        if autorepeat {
+            return None;
+        }
+        if keycode == KEYCODE_ESCAPE {
+            return Some(Capture::Escape);
+        }
+        Some(Capture::Chord {
+            mods: Mods {
+                ctrl: flags & FLAG_CTRL != 0,
+                option: flags & FLAG_OPTION != 0,
+                cmd: flags & FLAG_CMD != 0,
+                shift: flags & FLAG_SHIFT != 0,
+            },
+            code: keycode,
+        })
+    }
 }
 
 /// Turns raw tap callbacks into [`KeyEvent`]s for the configured shortcut and decides what to swallow.
@@ -281,6 +378,88 @@ mod tests {
         assert_eq!(
             t.on_key_down(KEYCODE_ESCAPE, false, true, 0),
             (Some(KeyEvent::Esc), true)
+        );
+    }
+
+    fn lone(flags: &[u64]) -> Option<Capture> {
+        let mut r = Recorder::default();
+        flags.iter().fold(None, |_, f| r.on_flags_changed(*f))
+    }
+
+    #[test]
+    fn recorder_reports_a_lone_modifier_on_release() {
+        assert_eq!(lone(&[FN_FLAG]), None);
+        assert_eq!(lone(&[FN_FLAG, 0]), Some(Capture::Fn));
+        assert_eq!(
+            lone(&[FLAG_CTRL | DEVICE_RIGHT_CTRL, 0]),
+            Some(Capture::Right(RightModifier::Ctrl))
+        );
+        assert_eq!(
+            lone(&[FLAG_OPTION | DEVICE_RIGHT_OPTION, 0]),
+            Some(Capture::Right(RightModifier::Option))
+        );
+        assert_eq!(
+            lone(&[FLAG_CMD | DEVICE_RIGHT_CMD, 0]),
+            Some(Capture::Right(RightModifier::Cmd))
+        );
+        assert_eq!(
+            lone(&[FLAG_CTRL | 0x1, 0]),
+            Some(Capture::Left(Modifier::Ctrl))
+        );
+        assert_eq!(
+            lone(&[FLAG_SHIFT | 0x2, 0]),
+            Some(Capture::Left(Modifier::Shift))
+        );
+    }
+
+    #[test]
+    fn recorder_ignores_a_modifier_that_became_a_combination() {
+        assert_eq!(
+            lone(&[FLAG_CTRL | DEVICE_RIGHT_CTRL, FLAG_CTRL | FLAG_CMD, 0]),
+            None
+        );
+        let mut r = Recorder::default();
+        r.on_flags_changed(FLAG_CTRL | DEVICE_RIGHT_CTRL);
+        r.on_flags_changed(FLAG_CTRL | FLAG_CMD | DEVICE_RIGHT_CTRL);
+        r.on_flags_changed(FLAG_CTRL | DEVICE_RIGHT_CTRL);
+        assert_eq!(r.on_flags_changed(0), None);
+        assert_eq!(r.on_flags_changed(FN_FLAG), None);
+        assert_eq!(r.on_flags_changed(0), Some(Capture::Fn));
+    }
+
+    #[test]
+    fn recorder_reports_keys_with_the_modifiers_held() {
+        let mut r = Recorder::default();
+        r.on_flags_changed(FLAG_CTRL);
+        r.on_flags_changed(FLAG_CTRL | FLAG_OPTION);
+        assert_eq!(
+            r.on_key_down(49, false, FLAG_CTRL | FLAG_OPTION),
+            Some(Capture::Chord {
+                mods: Mods {
+                    ctrl: true,
+                    option: true,
+                    ..Mods::default()
+                },
+                code: 49
+            })
+        );
+        assert_eq!(r.on_key_down(49, true, FLAG_CTRL | FLAG_OPTION), None);
+        assert_eq!(r.on_flags_changed(0), None);
+    }
+
+    #[test]
+    fn recorder_reports_esc_and_ignores_fn_flag_on_arrows() {
+        let mut r = Recorder::default();
+        assert_eq!(
+            r.on_key_down(KEYCODE_ESCAPE, false, 0),
+            Some(Capture::Escape)
+        );
+        assert_eq!(
+            r.on_key_down(123, false, FN_FLAG),
+            Some(Capture::Chord {
+                mods: Mods::default(),
+                code: 123
+            })
         );
     }
 }

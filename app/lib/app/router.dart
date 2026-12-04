@@ -96,7 +96,7 @@ class HarkApp extends ConsumerStatefulWidget {
   ConsumerState<HarkApp> createState() => _HarkAppState();
 }
 
-class _HarkAppState extends ConsumerState<HarkApp> {
+class _HarkAppState extends ConsumerState<HarkApp> with WidgetsBindingObserver {
   late final GoRouter _router = buildRouter(
     initialLocation: widget.initialLocation,
     config: ref.read(configRepositoryProvider),
@@ -112,11 +112,20 @@ class _HarkAppState extends ConsumerState<HarkApp> {
         _router.go(SettingsSection.general.path);
       }
     });
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(agentRepositoryProvider).refresh();
+    }
   }
 
   @override
   void dispose() {
     _menu.setMethodCallHandler(null);
+    WidgetsBinding.instance.removeObserver(this);
     _router.dispose();
     super.dispose();
   }
