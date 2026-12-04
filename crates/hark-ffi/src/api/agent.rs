@@ -36,7 +36,7 @@ pub struct FfiAgentStatus {
 }
 
 /// Something the agent connection reports. `kind` says which of the other fields is set:
-/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error` or `navigate`.
+/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate` or `history_changed`.
 #[derive(Default)]
 pub struct FfiAgentEvent {
     /// What happened.
@@ -120,6 +120,7 @@ fn event(e: ClientEvent) -> FfiAgentEvent {
             status: Some(status(s)),
             ..of("status")
         },
+        ClientEvent::HistoryChanged => of("history_changed"),
         ClientEvent::Navigate(p) => FfiAgentEvent {
             page: Some(AppPage::as_arg(p).into()),
             ..of("navigate")

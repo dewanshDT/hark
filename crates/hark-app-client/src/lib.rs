@@ -37,6 +37,8 @@ pub enum ClientEvent {
     Event(AppEvent),
     /// The agent asks the app to show a page.
     Navigate(AppPage),
+    /// The history changed; lists should refresh.
+    HistoryChanged,
 }
 
 /// Why a command could not be sent.
@@ -201,6 +203,9 @@ fn session(shared: &Shared) -> Result<(), hark_ipc::Error> {
             Ok(Frame::Control(Message::Event(e))) => emit(shared, ClientEvent::Event(e)),
             Ok(Frame::Control(Message::Navigate { page })) => {
                 emit(shared, ClientEvent::Navigate(page));
+            }
+            Ok(Frame::Control(Message::HistoryChanged)) => {
+                emit(shared, ClientEvent::HistoryChanged);
             }
             Ok(_) => {}
             Err(e) => break Err(e),
