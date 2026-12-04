@@ -41,6 +41,9 @@ pub enum Input {
     /// A menu bar item.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Menu(MenuAction),
+    /// The user opened Hark.app again, or launched it by hand: show Hark Settings.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Reopen,
     /// The config file changed.
     Config(Result<Box<Config>, String>),
     /// Progress of a model download.
