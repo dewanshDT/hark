@@ -8,6 +8,6 @@ publish = false
 description = "The agent's side of the speech worker: starts a hark-worker process and drives it over hark-ipc. Links no engines."
 
 [dependencies]
-hark-core = { version = "0.2.1", path = "../hark-core" }
-hark-ipc = { version = "0.2.1", path = "../hark-ipc" }
+hark-core = { version = "0.3.0", path = "../hark-core" }
+hark-ipc = { version = "0.3.0", path = "../hark-ipc" }
 thiserror = "2"
