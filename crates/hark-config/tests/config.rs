@@ -166,6 +166,16 @@ fn session_config_follows_behaviour() {
 }
 
 #[test]
+fn app_section_defaults_and_overrides() {
+    let c = Config::parse("").unwrap();
+    assert_eq!((c.app.open_at_login, c.app.start_sound), (true, false));
+    let c = Config::parse("[app]\nopen_at_login = false\nstart_sound = true\nfirst_run_step = 3\n")
+        .unwrap();
+    assert_eq!((c.app.open_at_login, c.app.start_sound), (false, true));
+    assert_eq!(invalid_key("[app]\nstart_sound = 1\n"), "app.start_sound");
+}
+
+#[test]
 fn shortcut_key_is_validated() {
     use hark_core::shortcut::Shortcut;
     let c = Config::parse("[shortcut]\nkey = \"ctrl+option+space\"\n").unwrap();

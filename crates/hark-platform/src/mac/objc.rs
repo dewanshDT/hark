@@ -41,6 +41,16 @@ pub(crate) fn frontmost_app() -> Option<AppInfo> {
     }
 }
 
+pub(crate) fn play_sound(name: &str) {
+    unsafe {
+        let name = nsstring(name);
+        let sound: Option<Retained<AnyObject>> = msg_send![class!(NSSound), soundNamed: &*name];
+        if let Some(sound) = sound {
+            let _: Bool = msg_send![&*sound, play];
+        }
+    }
+}
+
 pub(crate) fn open_url(url: &str) -> Result<()> {
     unsafe {
         let s = nsstring(url);

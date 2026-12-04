@@ -140,6 +140,18 @@ impl Host for RealHost {
         }
     }
 
+    fn set_login_item(&mut self, enabled: bool) -> Result<(), String> {
+        hark_platform::set_login_item(enabled).map_err(|e| e.to_string())
+    }
+
+    fn login_item_enabled(&self) -> bool {
+        hark_platform::login_item_enabled()
+    }
+
+    fn play_start_sound(&mut self) {
+        hark_platform::play_sound("Tink");
+    }
+
     fn rss_bytes(&self, pid: Option<u32>) -> Option<u64> {
         crate::mem::rss_bytes(pid)
     }

@@ -159,6 +159,7 @@ pub struct Controller {
     next_front: Instant,
     next_poll: Instant,
     next_rss_log: Instant,
+    was_listening: bool,
 }
 
 fn mb(bytes: u64) -> u64 {
@@ -203,12 +204,15 @@ impl Controller {
             next_front: t0 + FRONT_EVERY,
             next_poll: t0 + POLL_EVERY,
             next_rss_log: t0 + RSS_LOG_EVERY,
+            was_listening: false,
         };
         c.refresh_models();
         c.apply_machine_config();
         c.d.history.apply_retention(c.cfg.history.keep_days);
         c.settings_available = c.d.host.settings_app_available();
         c.refresh_rss();
+        c.sync_login_item(true);
+        c.apply_memory(true);
         c.publish_menu();
         c
     }
@@ -395,9 +399,59 @@ impl Controller {
         while let Some(event) = self.queue.pop_front() {
             self.step(event);
         }
+        self.cue_listening();
         self.render();
         self.publish_menu();
         self.publish_app();
+    }
+
+    fn cue_listening(&mut self) {
+        let listening = self.state_kind() == StateKind::Listening;
+        if listening && !self.was_listening && self.cfg.app.start_sound {
+            self.d.host.play_start_sound();
+        }
+        self.was_listening = listening;
+    }
+
+    fn sync_login_item(&mut self, startup: bool) {
+        let want = self.cfg.app.open_at_login;
+        if startup && self.d.host.login_item_enabled() == want {
+            return;
+        }
+        match self.d.host.set_login_item(want) {
+            Ok(()) => tracing::info!(enabled = want, "login item updated"),
+            Err(e) => tracing::warn!("cannot change the login item: {e}"),
+        }
+    }
+
+    fn apply_memory(&mut self, startup: bool) {
+        if self.cfg.memory.load == MemoryLoad::Always {
+            self.preload();
+        } else if !startup {
+            let secs = self.idle_exit_secs();
+            self.d.worker.set_idle_exit(secs);
+        }
+    }
+
+    fn preload(&mut self) {
+        let Some(params) = self.params(0) else { return };
+        let secs = self.idle_exit_secs();
+        let spawn = match self.d.worker.ensure_running(secs) {
+            Ok(spawn) => spawn,
+            Err(e) => {
+                tracing::warn!("worker did not preload: {e}");
+                return;
+            }
+        };
+        self.worker_id = spawn.id;
+        if !spawn.cold {
+            self.d.worker.set_idle_exit(secs);
+        }
+        if self.session.is_none()
+            && let Err(e) = self.d.worker.preload(params)
+        {
+            tracing::warn!("preload failed: {e}");
+        }
     }
 
     fn fail(&mut self, kind: ErrorKind, notice: Option<Notice>) {
@@ -587,6 +641,7 @@ impl Controller {
             replacements: self.cfg.vocabulary.replace.clone(),
             cleanup: self.cleanup_spec(),
             threads: self.cfg.engine.threads,
+            vad: self.cfg.vad,
         })
     }
 
@@ -786,7 +841,10 @@ impl Controller {
             }
             WorkerErrorKind::ModelLoad => {
                 // A clean-up model that fails to load is followed by Ready and the session goes on.
-                if text.starts_with("could not load engine") || text.starts_with("unknown engine") {
+                if self.session.is_some()
+                    && (text.starts_with("could not load engine")
+                        || text.starts_with("unknown engine"))
+                {
                     self.fail(ErrorKind::ModelLoad, None);
                 }
             }
@@ -1145,15 +1203,24 @@ impl Controller {
                 if cfg.captions != self.cfg.captions {
                     self.d.overlay.set_config(cfg.captions.clone());
                 }
+                let login_changed = cfg.app.open_at_login != self.cfg.app.open_at_login;
+                let memory_changed = cfg.memory != self.cfg.memory
+                    || (cfg.engine != self.cfg.engine && cfg.memory.load == MemoryLoad::Always);
                 if cfg.shortcut.key != self.cfg.shortcut.key {
                     self.d.host.set_shortcut(cfg.shortcut.trigger());
                 }
                 self.cfg = *cfg;
+                if login_changed {
+                    self.sync_login_item(false);
+                }
                 self.refresh_models();
                 if self.state_kind() == StateKind::Idle {
                     self.apply_machine_config();
                 }
                 self.d.history.apply_retention(self.cfg.history.keep_days);
+                if memory_changed {
+                    self.apply_memory(false);
+                }
                 tracing::info!("config reloaded");
             }
             Err(e) => {

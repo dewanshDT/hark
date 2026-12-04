@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use hark_core::vad::VadConfig;
 use hark_ipc::{CleanupSpec, Message};
 
 /// Everything the worker needs to run one dictation session.
@@ -19,6 +20,8 @@ pub struct SessionParams {
     pub cleanup: Option<CleanupSpec>,
     /// CPU threads for the engine; 0 means automatic.
     pub threads: u32,
+    /// Speech detection settings.
+    pub vad: VadConfig,
 }
 
 impl SessionParams {
@@ -31,6 +34,7 @@ impl SessionParams {
             replacements: self.replacements,
             cleanup: self.cleanup,
             threads: self.threads,
+            vad: self.vad,
         }
     }
 }

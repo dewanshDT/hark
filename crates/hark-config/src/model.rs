@@ -189,6 +189,15 @@ pub struct History {
     pub keep_audio: bool,
 }
 
+/// `[app]`
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppConfig {
+    /// Open Hark when the user logs in.
+    pub open_at_login: bool,
+    /// Play a short sound when listening starts.
+    pub start_sound: bool,
+}
+
 /// The whole config with defaults filled in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -214,6 +223,8 @@ pub struct Config {
     pub memory: MemoryConfig,
     /// `[history]`
     pub history: History,
+    /// `[app]`
+    pub app: AppConfig,
 }
 
 impl Default for Config {
@@ -241,6 +252,7 @@ impl Config {
         let captions = Section::new(root, "captions")?;
         let memory = Section::new(root, "memory")?;
         let history = Section::new(root, "history")?;
+        let app = Section::new(root, "app")?;
 
         let defaults = hark_core::vad::VadConfig::default();
         let name = engine.string("name", DEFAULT_ENGINE)?;
@@ -331,6 +343,10 @@ impl Config {
             history: History {
                 keep_days: history.int_in("keep_days", 30, -1, 36_500)? as i32,
                 keep_audio: history.boolean("keep_audio", true)?,
+            },
+            app: AppConfig {
+                open_at_login: app.boolean("open_at_login", true)?,
+                start_sound: app.boolean("start_sound", false)?,
             },
         })
     }

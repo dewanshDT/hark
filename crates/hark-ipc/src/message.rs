@@ -2,10 +2,11 @@ use std::path::PathBuf;
 
 use hark_core::Segment;
 use hark_core::session::{ErrorKind, StateKind};
+use hark_core::vad::VadConfig;
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol. Bump on any incompatible change to frames or messages.
-pub const PROTOCOL_VERSION: u32 = 2;
+pub const PROTOCOL_VERSION: u32 = 3;
 
 /// Which process is speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -216,6 +217,13 @@ pub enum Message {
         cleanup: Option<CleanupSpec>,
         /// CPU threads for the engine; 0 means automatic.
         threads: u32,
+        /// Speech detection settings for this session.
+        vad: VadConfig,
+    },
+    /// Agent → worker: change how long the worker may sit idle before it exits.
+    SetIdleExit {
+        /// Seconds of idleness before exit.
+        secs: u64,
     },
     /// Agent → worker: no more audio for this session; finish and report.
     EndAudio,

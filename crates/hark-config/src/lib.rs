@@ -21,8 +21,8 @@ pub use edit::{set_string_table, set_value};
 pub use error::ConfigError;
 pub use migrate::{Migration, migrate};
 pub use model::{
-    AudioConfig, Behaviour, CaptionAlign, CaptionCorner, CaptionPosition, Captions, CleanupBackend,
-    CleanupConfig, Config, EngineConfig, History, MemoryConfig, MemoryLoad, ShortcutConfig,
-    StorageConfig, Vocabulary,
+    AppConfig, AudioConfig, Behaviour, CaptionAlign, CaptionCorner, CaptionPosition, Captions,
+    CleanupBackend, CleanupConfig, Config, EngineConfig, History, MemoryConfig, MemoryLoad,
+    ShortcutConfig, StorageConfig, Vocabulary,
 };
 pub use paths::{config_path, data_dir, default_config_path, resolve_config_path};

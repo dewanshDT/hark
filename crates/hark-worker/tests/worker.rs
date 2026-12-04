@@ -47,6 +47,7 @@ fn params(id: u64, dir: &Path) -> SessionParams {
         replacements: Vec::new(),
         cleanup: None,
         threads: 2,
+        vad: VadConfig::default(),
     }
 }
 
@@ -299,4 +300,30 @@ fn cleanup_runs_per_segment() {
     assert!(segments > 0);
     assert_eq!(cleaned.len(), segments);
     assert!(cleaned.iter().all(|c| c.1.is_some() || c.2.is_some()));
+}
+
+#[test]
+fn idle_timeout_can_be_changed_while_running() {
+    let (client, _tmp) = spawn(600);
+    client.set_idle_exit(1).unwrap();
+    assert!(client.wait_exit(Duration::from_secs(8)).unwrap().success());
+}
+
+#[test]
+fn session_uses_the_vad_it_was_given() {
+    let Some(dir) = model(ENGINE) else { return };
+    let Some(samples) = jfk() else { return };
+    let (client, _tmp) = spawn(30);
+    let mut p = params(1, &dir);
+    p.vad = VadConfig {
+        floor_db: 0.0,
+        ..VadConfig::default()
+    };
+    client.start_session(p).unwrap();
+    wait_ready(&client);
+    let (events, _) = run(&client, &samples, Duration::ZERO);
+    assert!(
+        !events.iter().any(|e| matches!(e, WorkerEvent::Segment(_))),
+        "nothing counts as speech above a 0 dB floor"
+    );
 }

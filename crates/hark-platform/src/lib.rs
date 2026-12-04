@@ -164,6 +164,11 @@ pub fn undo_last(pid: i32) -> bool {
     sys::send_undo().is_ok()
 }
 
+/// Plays the system sound `name` (e.g. "Tink") in the background; does nothing if it is missing.
+pub fn play_sound(name: &str) {
+    sys::play_sound(name);
+}
+
 /// Whether Hark is registered to open at login.
 pub fn login_item_enabled() -> bool {
     sys::login_item_enabled()

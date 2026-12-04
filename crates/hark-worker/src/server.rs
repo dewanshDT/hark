@@ -6,7 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use hark_core::Segment;
-use hark_core::vad::{Chunk, Segmenter, VadConfig};
+use hark_core::vad::{Chunk, Segmenter};
 use hark_core::vocab::Replacer;
 use hark_ipc::socket::Stream;
 use hark_ipc::{Frame, Message, Role, WorkerErrorKind, read_frame, socket, write_message};
@@ -48,6 +48,7 @@ enum Cmd {
     Audio(Vec<f32>),
     End,
     Cancel,
+    IdleExit(Duration),
     Shutdown,
     Closed,
 }
@@ -86,6 +87,7 @@ fn read_loop(stream: &Stream, tx: &Sender<Cmd>) {
                     replacements,
                     cleanup,
                     threads,
+                    vad,
                 } => Cmd::Start(SessionParams {
                     session_id,
                     engine,
@@ -94,7 +96,9 @@ fn read_loop(stream: &Stream, tx: &Sender<Cmd>) {
                     replacements,
                     cleanup,
                     threads,
+                    vad,
                 }),
+                Message::SetIdleExit { secs } => Cmd::IdleExit(Duration::from_secs(secs)),
                 Message::EndAudio => Cmd::End,
                 Message::Cancel => Cmd::Cancel,
                 Message::Shutdown => Cmd::Shutdown,
@@ -210,6 +214,10 @@ impl Worker {
                 }
                 self.idle_since = Instant::now();
             }
+            Cmd::IdleExit(d) => {
+                self.idle_exit = d;
+                tracing::info!(secs = d.as_secs(), "idle timeout changed");
+            }
             Cmd::Shutdown | Cmd::Closed => return Ok(false),
         }
         Ok(true)
@@ -240,7 +248,7 @@ impl Worker {
                     .iter()
                     .map(|(h, m)| (h.as_str(), m.as_str())),
             ),
-            segmenter: Segmenter::new(&VadConfig::default()),
+            segmenter: Segmenter::new(&params.vad),
             closed: Vec::new(),
             segments_sent: 0,
             last_partial: String::new(),

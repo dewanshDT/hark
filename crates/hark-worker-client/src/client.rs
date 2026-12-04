@@ -239,6 +239,11 @@ impl WorkerClient {
         self.write(&Message::Cancel)
     }
 
+    /// Changes how long the worker may idle before it exits. Counted from its last activity.
+    pub fn set_idle_exit(&self, secs: u64) -> Result<(), ClientError> {
+        self.write(&Message::SetIdleExit { secs })
+    }
+
     /// Asks the worker to exit.
     pub fn shutdown(&self) -> Result<(), ClientError> {
         self.write(&Message::Shutdown)

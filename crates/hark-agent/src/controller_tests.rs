@@ -21,6 +21,7 @@ struct Knobs {
     insert: Option<Result<InsertOutcome, String>>,
     worker_id: u64,
     app_connected: bool,
+    login: bool,
 }
 
 #[derive(Default)]
@@ -106,6 +107,16 @@ impl WorkerPort for FakeWorker {
     fn cancel(&mut self) {
         self.0.call("worker.cancel".into());
     }
+    fn preload(&mut self, params: SessionParams) -> Result<(), String> {
+        self.0.call("worker.preload".into());
+        self.0.log.borrow_mut().params.push(params);
+        Ok(())
+    }
+    fn set_idle_exit(&mut self, secs: u64) {
+        if self.0.knobs.borrow().alive {
+            self.0.call(format!("worker.idle_exit({secs})"));
+        }
+    }
 }
 
 struct FakeHost(Env);
@@ -163,6 +174,17 @@ impl Host for FakeHost {
     }
     fn open_settings_app(&mut self, page: Option<&str>) {
         self.0.call(format!("settings_app({page:?})"));
+    }
+    fn set_login_item(&mut self, enabled: bool) -> Result<(), String> {
+        self.0.call(format!("login({enabled})"));
+        self.0.knobs.borrow_mut().login = enabled;
+        Ok(())
+    }
+    fn login_item_enabled(&self) -> bool {
+        self.0.knobs.borrow().login
+    }
+    fn play_start_sound(&mut self) {
+        self.0.call("sound".into());
     }
     fn rss_bytes(&self, pid: Option<u32>) -> Option<u64> {
         Some(if pid.is_some() { 480 } else { 14 } * 1024 * 1024)
@@ -278,6 +300,7 @@ fn setup(toml: &str) -> (Controller, Env) {
         knobs: Rc::new(RefCell::new(Knobs {
             perms: Some(granted()),
             speech: true,
+            login: true,
             ..Knobs::default()
         })),
         now: Rc::default(),
@@ -1128,4 +1151,80 @@ fn first_run_opens_welcome_until_done() {
     let (mut c, env) = setup("[behaviour]\nfirst_run_done = true\n");
     c.open_first_run();
     assert_eq!(env.count("settings_app"), 0);
+}
+
+fn reload(c: &mut Controller, toml: &str) {
+    c.handle(Input::Config(Ok(Box::new(Config::parse(toml).unwrap()))));
+}
+
+#[test]
+fn login_item_follows_the_config() {
+    let (mut c, env) = setup("");
+    assert_eq!(env.count("login("), 0);
+    reload(&mut c, "[app]\nopen_at_login = false\n");
+    assert_eq!(env.calls().last().map(String::as_str), Some("login(false)"));
+    reload(&mut c, "[app]\nopen_at_login = false\nstart_sound = true\n");
+    assert_eq!(env.count("login("), 1);
+    reload(&mut c, "");
+    assert_eq!(env.calls().last().map(String::as_str), Some("login(true)"));
+}
+
+#[test]
+fn startup_reconciles_the_login_item() {
+    let (_c, env) = setup("[app]\nopen_at_login = false\n");
+    assert_eq!(env.count("login(false)"), 1);
+}
+
+#[test]
+fn start_sound_plays_once_per_listening_when_on() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(env.count("sound"), 0);
+    key(&mut c, &env, KeyEvent::FnUp);
+    reload(&mut c, "[app]\nstart_sound = true\n");
+    let (mut c2, env2) = setup("[app]\nstart_sound = true\n");
+    key(&mut c2, &env2, KeyEvent::FnDown);
+    frames(&mut c2, 1, 3);
+    assert_eq!(env2.count("sound"), 1);
+}
+
+#[test]
+fn keep_it_ready_preloads_at_startup_and_on_change() {
+    let (mut c, env) = setup("[memory]\nload = \"always\"\n");
+    assert_eq!(env.count("worker.ensure"), 1);
+    assert_eq!(env.count("worker.preload"), 1);
+
+    let (mut c2, env2) = setup("");
+    assert_eq!(env2.count("worker.preload"), 0);
+    reload(&mut c2, "[memory]\nload = \"always\"\n");
+    assert_eq!(env2.count("worker.preload"), 1);
+    reload(
+        &mut c2,
+        "[memory]\nload = \"on_talk\"\nunload_after_s = 30\n",
+    );
+    assert_eq!(
+        env2.calls().last().map(String::as_str),
+        Some("worker.idle_exit(30)")
+    );
+    c.tick();
+}
+
+#[test]
+fn unload_after_reaches_a_running_worker() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    reload(&mut c, "[memory]\nunload_after_s = 600\n");
+    assert_eq!(
+        env.calls().last().map(String::as_str),
+        Some("worker.idle_exit(600)")
+    );
+}
+
+#[test]
+fn configured_vad_goes_to_the_worker() {
+    let (mut c, env) = setup("[vad]\nthreshold_db = 20\n");
+    key(&mut c, &env, KeyEvent::FnDown);
+    env.advance(250);
+    c.tick();
+    assert_eq!(env.log.borrow().params[0].vad.threshold_db, 20.0);
 }
