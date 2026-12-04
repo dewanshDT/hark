@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use hark_platform::{
     InsertMethod, KeyEvent, Pane, Permission, frontmost_app, insert_text, open_settings,
-    permissions, request_accessibility, request_input_monitoring, request_microphone, undo_last,
+    permissions, request_accessibility, request_microphone, undo_last,
 };
 
 fn show(label: &str, p: Permission) {
@@ -21,7 +21,6 @@ fn main() {
     let mut p = permissions();
     println!("permissions:");
     show("microphone", p.microphone);
-    show("input monitoring", p.input_monitoring);
     show("accessibility", p.accessibility);
 
     if p.microphone != Permission::Granted {
@@ -37,16 +36,13 @@ fn main() {
             }
         }
     }
-    if p.input_monitoring != Permission::Granted {
-        request_input_monitoring();
-    }
     if p.accessibility != Permission::Granted {
         request_accessibility();
     }
     p = permissions();
     println!(
-        "after requests: mic={:?} input={:?} ax={:?}",
-        p.microphone, p.input_monitoring, p.accessibility
+        "after requests: mic={:?} ax={:?}",
+        p.microphone, p.accessibility
     );
 
     let (tx, rx) = channel();
@@ -56,18 +52,11 @@ fn main() {
             Ok(h) => h,
             Err(e) => {
                 eprintln!("cannot start the hotkey tap: {e}");
-                let _ = open_settings(Pane::InputMonitoring);
+                let _ = open_settings(Pane::Accessibility);
                 std::process::exit(1);
             }
         };
-    println!(
-        "tap running; esc swallowing: {}",
-        if hotkey.can_swallow_esc() {
-            "yes"
-        } else {
-            "no (needs Accessibility)"
-        }
-    );
+    println!("tap running");
     println!("hold fn, release it to insert a test string into the frontmost app; ctrl-c to quit");
 
     let t0 = Instant::now();

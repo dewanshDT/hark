@@ -1486,7 +1486,6 @@ impl SseDecode for crate::api::agent::FfiAgentStatus {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_state = <String>::sse_decode(deserializer);
         let mut var_microphone = <String>::sse_decode(deserializer);
-        let mut var_inputMonitoring = <String>::sse_decode(deserializer);
         let mut var_accessibility = <String>::sse_decode(deserializer);
         let mut var_agentMb = <Option<u64>>::sse_decode(deserializer);
         let mut var_workerMb = <Option<u64>>::sse_decode(deserializer);
@@ -1498,7 +1497,6 @@ impl SseDecode for crate::api::agent::FfiAgentStatus {
         return crate::api::agent::FfiAgentStatus {
             state: var_state,
             microphone: var_microphone,
-            input_monitoring: var_inputMonitoring,
             accessibility: var_accessibility,
             agent_mb: var_agentMb,
             worker_mb: var_workerMb,
@@ -2134,7 +2132,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::agent::FfiAgentStatus {
         [
             self.state.into_into_dart().into_dart(),
             self.microphone.into_into_dart().into_dart(),
-            self.input_monitoring.into_into_dart().into_dart(),
             self.accessibility.into_into_dart().into_dart(),
             self.agent_mb.into_into_dart().into_dart(),
             self.worker_mb.into_into_dart().into_dart(),
@@ -2565,7 +2562,6 @@ impl SseEncode for crate::api::agent::FfiAgentStatus {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.state, serializer);
         <String>::sse_encode(self.microphone, serializer);
-        <String>::sse_encode(self.input_monitoring, serializer);
         <String>::sse_encode(self.accessibility, serializer);
         <Option<u64>>::sse_encode(self.agent_mb, serializer);
         <Option<u64>>::sse_encode(self.worker_mb, serializer);

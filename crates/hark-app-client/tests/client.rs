@@ -17,7 +17,6 @@ fn status(state: StateKind, paused: bool) -> Status {
         state,
         permissions: PermissionsInfo {
             microphone: PermissionState::Granted,
-            input_monitoring: PermissionState::Granted,
             accessibility: PermissionState::Denied,
         },
         memory: MemoryInfo {

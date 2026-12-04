@@ -409,7 +409,6 @@ class FakeAgentRepository implements AgentRepository {
            {
              HarkPermission.microphone: PermissionStatus.granted,
              HarkPermission.accessibility: PermissionStatus.notDetermined,
-             HarkPermission.inputMonitoring: PermissionStatus.notDetermined,
            },
        _state = state;
 

@@ -14,16 +14,11 @@ impl HotkeyInner {
     pub(crate) fn set_shortcut(&self, _: Shortcut) {}
 
     pub(crate) fn set_recording(&self, _: bool) {}
-
-    pub(crate) fn active(&self) -> bool {
-        false
-    }
 }
 
 pub(crate) fn permissions() -> Permissions {
     Permissions {
         microphone: Permission::Denied,
-        input_monitoring: Permission::Denied,
         accessibility: Permission::Denied,
     }
 }
@@ -31,8 +26,6 @@ pub(crate) fn permissions() -> Permissions {
 pub(crate) fn request_microphone(done: Box<dyn FnOnce(bool) + Send>) {
     done(false);
 }
-
-pub(crate) fn request_input_monitoring() {}
 
 pub(crate) fn request_accessibility() -> bool {
     false
@@ -54,7 +47,11 @@ pub(crate) fn paste(_: &str) -> Result<()> {
     Err(Error::Unsupported)
 }
 
-pub(crate) fn type_text(_: &str) -> Result<()> {
+pub(crate) fn insert_selected_text(_: &str) -> bool {
+    false
+}
+
+pub(crate) fn type_text(_: &str, _: Option<i32>) -> Result<()> {
     Err(Error::Unsupported)
 }
 

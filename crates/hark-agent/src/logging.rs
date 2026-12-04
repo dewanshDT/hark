@@ -109,6 +109,21 @@ pub fn init() {
     }
 }
 
+/// Logs any panic, with its location and a backtrace, before the abort that
+/// `panic = "abort"` turns it into. Call after [`init`].
+pub fn install_panic_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        tracing::error!(
+            "panic on thread {}: {info}\n{backtrace}",
+            thread.name().unwrap_or("unnamed")
+        );
+        previous(info);
+    }));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

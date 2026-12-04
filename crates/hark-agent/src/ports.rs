@@ -196,8 +196,6 @@ pub trait Host {
     fn permissions(&self) -> Permissions;
     /// Triggers the microphone prompt.
     fn request_microphone(&mut self);
-    /// Triggers the Input Monitoring prompt.
-    fn request_input_monitoring(&mut self);
     /// Triggers the Accessibility prompt.
     fn request_accessibility(&mut self);
     /// Opens a System Settings pane.

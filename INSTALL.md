@@ -24,7 +24,7 @@ curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install
 ## Permissions to grant
 
 Hark asks on first run, in System Settings > Privacy & Security:
-Microphone, Input Monitoring (for the fn key) and Accessibility (to type into the focused app).
+Microphone and Accessibility (to hear the shortcut and type into the focused app).
 
 ## Update
 
@@ -45,8 +45,8 @@ The install command still works at any time: run it again to update or to repair
 
 **Permissions are on in System Settings but Hark says they're off.** Hark was signed ad-hoc, so macOS
 no longer recognises it after an update. Run the install command above in Terminal: it creates the
-signing certificate if it's missing, re-signs Hark with it, and resets the three permissions once.
-macOS then asks for Microphone, Input Monitoring and Accessibility one more time, and updates keep them
+signing certificate if it's missing, re-signs Hark with it, and resets the permissions once.
+macOS then asks for Microphone and Accessibility one more time, and updates keep them
 after that. Settings > About shows a notice while update signing isn't set up.
 
 If the installer prints "could not create the signing identity", the openssl and security output above

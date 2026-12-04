@@ -39,6 +39,19 @@ const FLAG_OPTION: u64 = 0x0008_0000;
 const FLAG_CMD: u64 = 0x0010_0000;
 const MODIFIERS: u64 = FLAG_SHIFT | FLAG_CTRL | FLAG_OPTION | FLAG_CMD;
 
+/// Stamped on every event Hark posts itself so its own tap lets them through untouched.
+pub(crate) const SYNTHETIC_MARK: i64 = 0x4841_524B;
+
+/// Whether an event's `kCGEventSourceUserData` says Hark posted it.
+pub(crate) fn is_synthetic(user_data: i64) -> bool {
+    user_data == SYNTHETIC_MARK
+}
+
+/// Whether no ctrl, option, shift or command key is physically down in `flags`.
+pub(crate) fn modifiers_clear(flags: u64) -> bool {
+    flags & MODIFIERS == 0
+}
+
 fn held_flag(m: &RightModifier) -> u64 {
     match m {
         RightModifier::Option => DEVICE_RIGHT_OPTION,
@@ -310,6 +323,32 @@ mod tests {
 
     fn tracker(s: &str) -> Tracker {
         Tracker::new(Shortcut::parse(s).unwrap())
+    }
+
+    #[test]
+    fn only_marked_events_are_synthetic() {
+        assert!(is_synthetic(SYNTHETIC_MARK));
+        assert!(!is_synthetic(0));
+        assert!(!is_synthetic(SYNTHETIC_MARK + 1));
+    }
+
+    #[test]
+    fn modifiers_clear_ignores_device_bits_and_fn() {
+        assert!(modifiers_clear(0));
+        assert!(modifiers_clear(FN_FLAG));
+        assert!(modifiers_clear(DEVICE_RIGHT_CMD));
+        assert!(!modifiers_clear(FLAG_CMD | DEVICE_RIGHT_CMD));
+        assert!(!modifiers_clear(FLAG_SHIFT));
+    }
+
+    #[test]
+    fn modifier_shortcut_flags_changed_are_only_observed() {
+        let mut t = tracker("right_cmd");
+        assert_eq!(
+            t.on_flags_changed(FLAG_CMD | DEVICE_RIGHT_CMD),
+            Some(KeyEvent::FnDown)
+        );
+        assert_eq!(t.on_flags_changed(0), Some(KeyEvent::FnUp));
     }
 
     #[test]

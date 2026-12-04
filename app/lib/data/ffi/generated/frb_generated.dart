@@ -1440,20 +1440,19 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiAgentStatus dco_decode_ffi_agent_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return FfiAgentStatus(
       state: dco_decode_String(arr[0]),
       microphone: dco_decode_String(arr[1]),
-      inputMonitoring: dco_decode_String(arr[2]),
-      accessibility: dco_decode_String(arr[3]),
-      agentMb: dco_decode_opt_box_autoadd_u_64(arr[4]),
-      workerMb: dco_decode_opt_box_autoadd_u_64(arr[5]),
-      whileTalkingMb: dco_decode_opt_box_autoadd_u_64(arr[6]),
-      modelReady: dco_decode_bool(arr[7]),
-      modelDownload: dco_decode_opt_box_autoadd_u_8(arr[8]),
-      paused: dco_decode_bool(arr[9]),
-      hotkeyOk: dco_decode_bool(arr[10]),
+      accessibility: dco_decode_String(arr[2]),
+      agentMb: dco_decode_opt_box_autoadd_u_64(arr[3]),
+      workerMb: dco_decode_opt_box_autoadd_u_64(arr[4]),
+      whileTalkingMb: dco_decode_opt_box_autoadd_u_64(arr[5]),
+      modelReady: dco_decode_bool(arr[6]),
+      modelDownload: dco_decode_opt_box_autoadd_u_8(arr[7]),
+      paused: dco_decode_bool(arr[8]),
+      hotkeyOk: dco_decode_bool(arr[9]),
     );
   }
 
@@ -1956,7 +1955,6 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_state = sse_decode_String(deserializer);
     var var_microphone = sse_decode_String(deserializer);
-    var var_inputMonitoring = sse_decode_String(deserializer);
     var var_accessibility = sse_decode_String(deserializer);
     var var_agentMb = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_workerMb = sse_decode_opt_box_autoadd_u_64(deserializer);
@@ -1968,7 +1966,6 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     return FfiAgentStatus(
       state: var_state,
       microphone: var_microphone,
-      inputMonitoring: var_inputMonitoring,
       accessibility: var_accessibility,
       agentMb: var_agentMb,
       workerMb: var_workerMb,
@@ -2631,7 +2628,6 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.state, serializer);
     sse_encode_String(self.microphone, serializer);
-    sse_encode_String(self.inputMonitoring, serializer);
     sse_encode_String(self.accessibility, serializer);
     sse_encode_opt_box_autoadd_u_64(self.agentMb, serializer);
     sse_encode_opt_box_autoadd_u_64(self.workerMb, serializer);

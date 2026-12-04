@@ -383,7 +383,7 @@ class AgentState {
   final InsertedEvent? inserted;
 }
 
-enum HarkPermission { microphone, accessibility, inputMonitoring }
+enum HarkPermission { microphone, accessibility }
 
 enum PermissionStatus { granted, notDetermined, denied }
 

@@ -23,8 +23,6 @@ pub enum MenuAction {
     DownloadModel,
     /// Fix the microphone permission.
     AllowMicrophone,
-    /// Fix the Input Monitoring permission.
-    AllowInputMonitoring,
     /// Fix the Accessibility permission.
     AllowAccessibility,
 }
@@ -42,7 +40,6 @@ impl MenuAction {
             MenuAction::Quit => "quit",
             MenuAction::DownloadModel => "download-model",
             MenuAction::AllowMicrophone => "allow-microphone",
-            MenuAction::AllowInputMonitoring => "allow-input-monitoring",
             MenuAction::AllowAccessibility => "allow-accessibility",
         }
     }
@@ -58,7 +55,6 @@ impl MenuAction {
             MenuAction::Quit,
             MenuAction::DownloadModel,
             MenuAction::AllowMicrophone,
-            MenuAction::AllowInputMonitoring,
             MenuAction::AllowAccessibility,
         ]
         .into_iter()
@@ -179,7 +175,7 @@ fn blocking_problem(f: &Facts) -> bool {
     f.secure_input.is_some()
         || f.model != ModelFact::Ready
         || f.perms.microphone != Permission::Granted
-        || f.perms.input_monitoring != Permission::Granted
+        || f.perms.accessibility != Permission::Granted
         || !f.hotkey_ok
 }
 
@@ -210,14 +206,11 @@ fn sentence(f: &Facts) -> String {
     if f.perms.microphone != Permission::Granted {
         return "Hark can't use the microphone".into();
     }
-    if f.perms.input_monitoring != Permission::Granted || !f.hotkey_ok {
+    if f.perms.accessibility != Permission::Granted || !f.hotkey_ok {
         return format!("Hark can't see {}", the_key(f));
     }
     if f.config_error {
         return "config.toml has a problem, using the last good settings".into();
-    }
-    if f.perms.accessibility != Permission::Granted {
-        return "Ready \u{b7} text will be copied, not typed (allow Accessibility)".into();
     }
     let verb = if f.toggle { "tap" } else { "hold" };
     format!("Ready \u{b7} {verb} {} to talk", f.shortcut)
@@ -255,24 +248,17 @@ fn fixes(f: &Facts) -> Vec<Entry> {
             true,
         ));
     }
-    if f.perms.input_monitoring != Permission::Granted || !f.hotkey_ok {
+    if f.perms.accessibility != Permission::Granted || !f.hotkey_ok {
         out.push(item(
-            MenuAction::AllowInputMonitoring,
+            MenuAction::AllowAccessibility,
             format!(
-                "Allow Input Monitoring (for {})\u{2026}",
+                "Allow Accessibility (for {} and typing)\u{2026}",
                 if the_key(f) == "your shortcut" {
                     "your shortcut".to_owned()
                 } else {
                     f.shortcut.clone()
                 }
             ),
-            true,
-        ));
-    }
-    if f.perms.accessibility != Permission::Granted {
-        out.push(item(
-            MenuAction::AllowAccessibility,
-            "Allow Accessibility (to type for you)\u{2026}",
             true,
         ));
     }
@@ -363,7 +349,6 @@ mod tests {
     fn granted() -> Permissions {
         Permissions {
             microphone: Permission::Granted,
-            input_monitoring: Permission::Granted,
             accessibility: Permission::Granted,
         }
     }
@@ -493,12 +478,11 @@ mod tests {
     }
 
     #[test]
-    fn denied_mic_and_missing_input_monitoring() {
+    fn denied_mic_and_missing_accessibility() {
         let m = build(&Facts {
             perms: Permissions {
                 microphone: Permission::Denied,
-                input_monitoring: Permission::Denied,
-                accessibility: Permission::Granted,
+                accessibility: Permission::Denied,
             },
             hotkey_ok: false,
             ..facts()
@@ -507,7 +491,7 @@ mod tests {
         assert_eq!(labels(&m)[0], "Hark can't use the microphone");
         let l = labels(&m);
         assert!(l.contains(&"Allow the microphone\u{2026}".to_string()));
-        assert!(l.contains(&"Allow Input Monitoring (for fn)\u{2026}".to_string()));
+        assert!(l.contains(&"Allow Accessibility (for fn and typing)\u{2026}".to_string()));
     }
 
     #[test]
@@ -524,14 +508,16 @@ mod tests {
         let chord = Facts {
             shortcut: "\u{2303} \u{2325} Space".into(),
             perms: Permissions {
-                input_monitoring: Permission::Denied,
+                accessibility: Permission::Denied,
                 ..granted()
             },
             ..facts()
         };
         let l = labels(&build(&chord));
         assert_eq!(l[0], "Hark can't see your shortcut");
-        assert!(l.contains(&"Allow Input Monitoring (for your shortcut)\u{2026}".to_string()));
+        assert!(
+            l.contains(&"Allow Accessibility (for your shortcut and typing)\u{2026}".to_string())
+        );
         let one = Facts {
             shortcut: "F13".into(),
             hotkey_ok: false,
@@ -539,11 +525,11 @@ mod tests {
         };
         let l = labels(&build(&one));
         assert_eq!(l[0], "Hark can't see the F13 key");
-        assert!(l.contains(&"Allow Input Monitoring (for F13)\u{2026}".to_string()));
+        assert!(l.contains(&"Allow Accessibility (for F13 and typing)\u{2026}".to_string()));
     }
 
     #[test]
-    fn missing_accessibility_says_text_will_be_copied() {
+    fn missing_accessibility_says_the_key_cannot_be_heard() {
         let m = build(&Facts {
             perms: Permissions {
                 accessibility: Permission::Denied,
@@ -551,10 +537,7 @@ mod tests {
             },
             ..facts()
         });
-        assert_eq!(
-            labels(&m)[0],
-            "Ready \u{b7} text will be copied, not typed (allow Accessibility)"
-        );
+        assert_eq!(labels(&m)[0], "Hark can't see the fn key");
     }
 
     #[test]
@@ -590,7 +573,7 @@ mod tests {
     }
 
     #[test]
-    fn missing_accessibility_is_not_amber() {
+    fn missing_accessibility_needs_you() {
         let m = build(&Facts {
             perms: Permissions {
                 accessibility: Permission::Denied,
@@ -598,8 +581,10 @@ mod tests {
             },
             ..facts()
         });
-        assert_eq!(m.icon, IconState::Ready);
-        assert!(labels(&m).contains(&"Allow Accessibility (to type for you)\u{2026}".to_string()));
+        assert_eq!(m.icon, IconState::NeedsYou);
+        assert!(
+            labels(&m).contains(&"Allow Accessibility (for fn and typing)\u{2026}".to_string())
+        );
     }
 
     #[test]
@@ -670,7 +655,6 @@ mod tests {
             MenuAction::Quit,
             MenuAction::DownloadModel,
             MenuAction::AllowMicrophone,
-            MenuAction::AllowInputMonitoring,
             MenuAction::AllowAccessibility,
         ] {
             assert_eq!(MenuAction::from_id(a.id()), Some(a));

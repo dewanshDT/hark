@@ -10,7 +10,7 @@ use objc2::runtime::Bool;
 use objc2::{class, msg_send};
 
 use super::objc::nsstring;
-use crate::perm::{Permission, Permissions, from_av_status, from_hid_access};
+use crate::perm::{Permission, Permissions, from_av_status};
 
 #[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
@@ -21,13 +21,6 @@ unsafe extern "C" {
     fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
 }
 
-#[link(name = "IOKit", kind = "framework")]
-unsafe extern "C" {
-    fn IOHIDCheckAccess(request: u32) -> u32;
-    fn IOHIDRequestAccess(request: u32) -> bool;
-}
-
-const HID_LISTEN_EVENT: u32 = 1;
 const MEDIA_TYPE_AUDIO: &str = "soun";
 
 pub(crate) fn permissions() -> Permissions {
@@ -37,7 +30,6 @@ pub(crate) fn permissions() -> Permissions {
     };
     Permissions {
         microphone: from_av_status(mic),
-        input_monitoring: from_hid_access(unsafe { IOHIDCheckAccess(HID_LISTEN_EVENT) }),
         accessibility: if unsafe { AXIsProcessTrusted() } {
             Permission::Granted
         } else {
@@ -64,12 +56,6 @@ pub(crate) fn request_microphone(done: Box<dyn FnOnce(bool) + Send>) {
             requestAccessForMediaType: &*media,
             completionHandler: &*block
         ];
-    }
-}
-
-pub(crate) fn request_input_monitoring() {
-    unsafe {
-        IOHIDRequestAccess(HID_LISTEN_EVENT);
     }
 }
 

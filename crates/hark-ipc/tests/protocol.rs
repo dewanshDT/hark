@@ -78,7 +78,6 @@ fn every_message() -> Vec<Message> {
             state: StateKind::Listening,
             permissions: PermissionsInfo {
                 microphone: PermissionState::Granted,
-                input_monitoring: PermissionState::NotDetermined,
                 accessibility: PermissionState::Denied,
             },
             memory: MemoryInfo {
@@ -93,7 +92,7 @@ fn every_message() -> Vec<Message> {
         }),
         Message::ReloadConfig,
         Message::RequestPermission {
-            kind: PermissionKind::InputMonitoring,
+            kind: PermissionKind::Accessibility,
         },
         Message::OpenSystemSettings {
             pane: SettingsPane::Keyboard,
@@ -188,12 +187,12 @@ fn json_uses_snake_case_tags() {
         r#"{"type":"event","event":"inserted","text":"x","app":null}"#
     );
     let json = serde_json::to_string(&Message::OpenSystemSettings {
-        pane: SettingsPane::InputMonitoring,
+        pane: SettingsPane::Accessibility,
     })
     .unwrap();
     assert_eq!(
         json,
-        r#"{"type":"open_system_settings","pane":"input_monitoring"}"#
+        r#"{"type":"open_system_settings","pane":"accessibility"}"#
     );
 }
 

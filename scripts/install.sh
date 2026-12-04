@@ -190,7 +190,7 @@ fi
 if [ "$signed" -eq 0 ]; then
   warn "UPDATE SIGNING IS NOT SET UP"
   warn "Hark is being signed ad-hoc, so macOS treats every update as a different app."
-  warn "Microphone, Input Monitoring and Accessibility will look switched on in System Settings"
+  warn "Microphone and Accessibility will look switched on in System Settings"
   warn "but stop working, and macOS will ask again after each update."
   warn "To fix it, fix the error above (if any) and run this installer again."
   sign_with - "$new" || die "ad-hoc signing failed"
@@ -220,7 +220,7 @@ say "registering Hark as a login item"
 "$APP_DIR/Hark.app/Contents/MacOS/hark-agent" --register-login-item || warn "could not register the login item; enable it in Hark Settings"
 
 if [ -n "$old_dr" ] && [ "$old_dr" != "$new_dr" ]; then
-  say "Hark's signature changed; macOS will ask for Microphone, Input Monitoring and Accessibility once more. After this, updates keep them."
+  say "Hark's signature changed; macOS will ask for Microphone and Accessibility once more. After this, updates keep them."
   for svc in Accessibility ListenEvent Microphone; do
     "${HARK_TCCUTIL:-tccutil}" reset "$svc" "$BUNDLE_ID" >/dev/null 2>&1 || warn "could not reset $svc permission"
   done
