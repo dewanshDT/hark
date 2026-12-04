@@ -143,6 +143,8 @@ fn listening(text: &str, stable: usize, warming: bool, toggle: bool, secs: u64) 
         elapsed: Duration::from_secs(secs),
         warming,
         toggle,
+        shortcut: "fn".into(),
+        app: Some("Notes".into()),
         caption: Caption {
             text: text.to_string(),
             stable_words: stable,
@@ -165,8 +167,11 @@ fn main() {
         note: None,
     };
     let review = View::Review {
+        app: Some("Notes".into()),
         raw: RAW.into(),
         cleaned: CLEANED.into(),
+        fixes: 4,
+        shortcut: "fn".into(),
         copied: false,
     };
 
@@ -187,12 +192,29 @@ fn main() {
             listening(SPOKEN, spoken_words - 2, false, true, 65),
             false,
         ),
-        ("working", View::Working, false),
+        (
+            "working",
+            View::Working {
+                app: Some("Notes".into()),
+                caption: Caption {
+                    text: RAW.into(),
+                    stable_words: 99,
+                },
+            },
+            false,
+        ),
         ("inserted", inserted.clone(), false),
         ("inserted-original", inserted, true),
         ("review", review.clone(), false),
         ("review-original", review, true),
-        ("nothing-heard", View::NothingHeard, false),
+        (
+            "nothing-heard",
+            View::NothingHeard {
+                shortcut: "fn".into(),
+                toggle: false,
+            },
+            false,
+        ),
         ("notice-mic", View::Notice(Notice::MicDenied), false),
         (
             "notice-cannot-type",
@@ -208,6 +230,33 @@ fn main() {
                 body: "Hark couldn't open the model files.".into(),
                 actions: vec![NoticeAction::OpenHarkSettings, NoticeAction::ShowLog],
             }),
+            false,
+        ),
+        (
+            "inserted-note",
+            View::Inserted {
+                app: "Notes".into(),
+                raw: RAW.into(),
+                cleaned: CLEANED.into(),
+                note: Some("Clean-up isn't ready \u{2014} inserted as heard.".into()),
+            },
+            false,
+        ),
+        (
+            "review-copied",
+            View::Review {
+                app: Some("Notes".into()),
+                raw: RAW.into(),
+                cleaned: CLEANED.into(),
+                fixes: 4,
+                shortcut: "fn".into(),
+                copied: true,
+            },
+            false,
+        ),
+        (
+            "hint-undo-failed",
+            View::Hint("Couldn't undo \u{2014} you switched apps".into()),
             false,
         ),
         (
