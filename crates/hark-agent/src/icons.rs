@@ -84,7 +84,7 @@ impl Canvas {
 
 const READY_END: f32 = 22.0;
 /// End x of the second caption line per working frame; the ready icon ends at 22.
-const WORDS: [f32; WORKING_FRAMES] = [15.0, 20.0, 26.0, 32.0];
+const WORDS: [f32; WORKING_FRAMES] = [14.0, 18.0, 23.0, 28.0];
 
 /// Draws the icon for `state`; `frame` only matters for [`IconState::Working`].
 pub fn render(state: IconState, frame: usize) -> Icon {
