@@ -34,6 +34,11 @@ sh "$here/install.sh" --from-zip "$zip" --no-open
 second=$(dr); echo "$second"
 [ "$first" = "$second" ] || { echo "designated requirement changed across installs"; exit 1; }
 
+export HARK_CACHE_DIR=$tmp/cache
+sh "$here/install.sh" --from-zip "$zip" --no-open --after-update
+[ -f "$HARK_CACHE_DIR/after-update" ] || { echo "no after-update marker"; exit 1; }
+[ -f "$HARK_APP_DIR/Hark.app/Contents/Resources/install.sh" ] || { echo "the app does not bundle install.sh"; exit 1; }
+
 for p in "Contents/Helpers/Hark Settings.app" Contents/MacOS/hark-worker Contents/MacOS/hark-rs; do
   codesign -dv --verbose=4 "$HARK_APP_DIR/Hark.app/$p" 2>&1 | grep -q 'Authority=Hark Local Signing' || { echo "$p not signed with the local identity"; exit 1; }
 done
