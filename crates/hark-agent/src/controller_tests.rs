@@ -22,6 +22,7 @@ struct Knobs {
     worker_id: u64,
     app_connected: bool,
     login: bool,
+    no_tap: bool,
 }
 
 #[derive(Default)]
@@ -38,6 +39,7 @@ struct Log {
     captions: Vec<Captions>,
     params: Vec<SessionParams>,
     downloads: usize,
+    tap_checks: usize,
     sent: Vec<(Option<u64>, Message)>,
 }
 
@@ -167,7 +169,12 @@ impl Host for FakeHost {
         self.0.log.borrow_mut().shortcuts.push(shortcut.to_string());
     }
     fn ensure_hotkey(&mut self) -> bool {
-        true
+        self.0.log.borrow_mut().tap_checks += 1;
+        !self.0.knobs.borrow().no_tap
+    }
+    fn set_recording(&mut self, on: bool) -> bool {
+        self.0.call(format!("record({on})"));
+        !self.0.knobs.borrow().no_tap
     }
     fn settings_app_available(&self) -> bool {
         true
@@ -1235,4 +1242,270 @@ fn configured_vad_goes_to_the_worker() {
     env.advance(250);
     c.tick();
     assert_eq!(env.log.borrow().params[0].vad.threshold_db, 20.0);
+}
+
+fn only_perms(mic: Permission, im: Permission, ax: Permission) -> Permissions {
+    Permissions {
+        microphone: mic,
+        input_monitoring: im,
+        accessibility: ax,
+    }
+}
+
+#[test]
+fn a_grant_made_in_system_settings_reaches_the_app_within_two_seconds() {
+    use Permission::{Denied, Granted};
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(only_perms(Granted, Denied, Denied));
+    env.advance(2100);
+    c.tick();
+    let s = statuses(&env);
+    assert_eq!(
+        s.last().unwrap().permissions.accessibility,
+        hark_ipc::PermissionState::Denied
+    );
+    env.knobs.borrow_mut().perms = Some(granted());
+    env.advance(1000);
+    c.tick();
+    let s = statuses(&env);
+    let last = s.last().unwrap();
+    assert_eq!(
+        last.permissions.accessibility,
+        hark_ipc::PermissionState::Granted
+    );
+    assert_eq!(
+        last.permissions.input_monitoring,
+        hark_ipc::PermissionState::Granted
+    );
+}
+
+#[test]
+fn a_revoked_grant_shows_up_too() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(only_perms(
+        Permission::Granted,
+        Permission::Granted,
+        Permission::Denied,
+    ));
+    env.advance(2100);
+    c.tick();
+    assert_eq!(
+        statuses(&env).last().unwrap().permissions.accessibility,
+        hark_ipc::PermissionState::Denied
+    );
+}
+
+#[test]
+fn the_tap_is_retried_every_second_while_a_permission_is_missing() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(only_perms(
+        Permission::Granted,
+        Permission::Denied,
+        Permission::Granted,
+    ));
+    env.advance(2100);
+    c.tick();
+    let before = env.log.borrow().tap_checks;
+    env.advance(1000);
+    c.tick();
+    assert_eq!(env.log.borrow().tap_checks, before + 1);
+    assert!(c.wait() <= Duration::from_secs(1));
+}
+
+#[test]
+fn nothing_extra_runs_once_everything_is_allowed() {
+    let (mut c, env) = setup("");
+    let before = env.log.borrow().tap_checks;
+    env.advance(1000);
+    c.tick();
+    assert_eq!(env.log.borrow().tap_checks, before);
+}
+
+#[test]
+fn asking_for_status_rechecks_permissions_first() {
+    use Permission::{Denied, Granted};
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(only_perms(Granted, Granted, Denied));
+    app(&mut c, 3, Message::GetStatus);
+    let (to, msg) = sent(&env)
+        .into_iter()
+        .find(|(to, m)| to.is_some() && matches!(m, Message::Status(_)))
+        .unwrap();
+    assert_eq!(to, Some(3));
+    let Message::Status(s) = msg else { panic!() };
+    assert_eq!(
+        s.permissions.accessibility,
+        hark_ipc::PermissionState::Denied
+    );
+}
+
+fn recorded(env: &Env) -> Vec<(Option<u64>, hark_ipc::RecordOutcome)> {
+    sent(env)
+        .into_iter()
+        .filter_map(|(to, m)| match m {
+            Message::ShortcutRecorded { outcome } => Some((to, outcome)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn capture(c: &mut Controller, env: &Env, cap: hark_platform::Capture) {
+    key(c, env, KeyEvent::Captured(cap));
+}
+
+#[test]
+fn recording_reports_a_right_modifier_and_stops_the_tap() {
+    use hark_core::shortcut::RightModifier;
+    let (mut c, env) = setup("");
+    app(&mut c, 4, Message::RecordShortcut);
+    assert_eq!(env.count("record(true)"), 1);
+    capture(
+        &mut c,
+        &env,
+        hark_platform::Capture::Right(RightModifier::Ctrl),
+    );
+    assert_eq!(
+        recorded(&env),
+        vec![(
+            Some(4),
+            hark_ipc::RecordOutcome::Recorded {
+                key: "right_ctrl".into()
+            }
+        )]
+    );
+    assert_eq!(env.count("record(false)"), 1);
+}
+
+#[test]
+fn recording_rejects_what_hark_cannot_use() {
+    use hark_core::shortcut::{Modifier, Mods};
+    let (mut c, env) = setup("");
+    app(&mut c, 4, Message::RecordShortcut);
+    capture(&mut c, &env, hark_platform::Capture::Left(Modifier::Ctrl));
+    assert!(matches!(
+        &recorded(&env)[0].1,
+        hark_ipc::RecordOutcome::Rejected { reason } if reason.contains("right-hand")
+    ));
+    app(&mut c, 4, Message::RecordShortcut);
+    capture(
+        &mut c,
+        &env,
+        hark_platform::Capture::Chord {
+            mods: Mods::default(),
+            code: 0,
+        },
+    );
+    assert!(matches!(
+        &recorded(&env)[1].1,
+        hark_ipc::RecordOutcome::Rejected { .. }
+    ));
+}
+
+#[test]
+fn recording_a_chord_gives_the_canonical_string() {
+    use hark_core::shortcut::Mods;
+    let (mut c, env) = setup("");
+    app(&mut c, 4, Message::RecordShortcut);
+    capture(
+        &mut c,
+        &env,
+        hark_platform::Capture::Chord {
+            mods: Mods {
+                option: true,
+                ctrl: true,
+                ..Mods::default()
+            },
+            code: 49,
+        },
+    );
+    assert_eq!(
+        recorded(&env)[0].1,
+        hark_ipc::RecordOutcome::Recorded {
+            key: "ctrl+option+space".into()
+        }
+    );
+}
+
+#[test]
+fn esc_cancel_timeout_and_a_missing_tap_end_recording() {
+    let (mut c, env) = setup("");
+    app(&mut c, 4, Message::RecordShortcut);
+    capture(&mut c, &env, hark_platform::Capture::Escape);
+    assert_eq!(recorded(&env)[0].1, hark_ipc::RecordOutcome::Cancelled);
+
+    app(&mut c, 4, Message::RecordShortcut);
+    app(&mut c, 4, Message::CancelRecordShortcut);
+    assert_eq!(recorded(&env)[1].1, hark_ipc::RecordOutcome::Cancelled);
+
+    app(&mut c, 4, Message::RecordShortcut);
+    env.advance(15_100);
+    c.tick();
+    assert_eq!(recorded(&env)[2].1, hark_ipc::RecordOutcome::TimedOut);
+    assert_eq!(env.count("record(false)"), 3);
+
+    env.knobs.borrow_mut().no_tap = true;
+    app(&mut c, 5, Message::RecordShortcut);
+    assert!(matches!(
+        recorded(&env)[3],
+        (Some(5), hark_ipc::RecordOutcome::Unavailable { .. })
+    ));
+}
+
+#[test]
+fn dictation_keys_are_ignored_while_recording() {
+    let (mut c, env) = setup("");
+    app(&mut c, 4, Message::RecordShortcut);
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(c.state_kind(), StateKind::Idle);
+    assert_eq!(env.count("mic.start"), 0);
+}
+
+#[test]
+fn a_denied_accessibility_notice_names_the_app_and_refreshes_the_cache() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().perms = Some(only_perms(
+        Permission::Granted,
+        Permission::Granted,
+        Permission::Denied,
+    ));
+    env.knobs.borrow_mut().insert = Some(Ok(InsertOutcome::Copied));
+    dictate(&mut c, &env, 1);
+    assert_eq!(c.perms.accessibility, Permission::Denied);
+    assert_eq!(
+        statuses(&env).last().unwrap().permissions.accessibility,
+        hark_ipc::PermissionState::Denied
+    );
+}
+
+#[test]
+fn no_focused_text_field_keeps_the_text_on_the_clipboard_and_says_so() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().insert = Some(Ok(InsertOutcome::NoField));
+    dictate(&mut c, &env, 1);
+    assert_eq!(
+        env.last_view(),
+        Some(View::Notice(Notice::Message {
+            title: "Copied to clipboard".into(),
+            body: "No text field was selected in Notes. Paste with \u{2318}V.".into(),
+        }))
+    );
+    assert!(!env.log.borrow().records[0].inserted);
+    assert!(
+        !sent(&env)
+            .iter()
+            .any(|(_, m)| matches!(m, Message::Event(AppEvent::Inserted { .. })))
+    );
+    assert_eq!(env.count("undo"), 0);
+}
+
+#[test]
+fn insert_again_without_a_text_field_reports_an_error() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::OpenSettingsApp));
+    env.knobs.borrow_mut().insert = Some(Ok(InsertOutcome::NoField));
+    app(&mut c, 1, Message::InsertText { text: "x".into() });
+    assert!(sent(&env).iter().any(|(_, m)| matches!(
+        m,
+        Message::Event(AppEvent::Error { message, .. }) if message.contains("No text field")
+    )));
 }

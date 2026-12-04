@@ -136,6 +136,31 @@ pub struct MemoryInfo {
     pub while_talking_mb: Option<u64>,
 }
 
+/// How recording a shortcut ended.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum RecordOutcome {
+    /// The user pressed an allowed shortcut; `key` is its config string.
+    Recorded {
+        /// Canonical `[shortcut] key` value, e.g. `right_ctrl`.
+        key: String,
+    },
+    /// The user pressed something Hark cannot use.
+    Rejected {
+        /// Why, in words for the user.
+        reason: String,
+    },
+    /// esc, or the app cancelled.
+    Cancelled,
+    /// Nothing was pressed in time.
+    TimedOut,
+    /// The agent cannot watch keys right now (Input Monitoring is missing).
+    Unavailable {
+        /// Why, in words for the user.
+        reason: String,
+    },
+}
+
 /// A snapshot of everything the app shows about the agent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Status {
@@ -286,6 +311,16 @@ pub enum Message {
     OpenSystemSettings {
         /// Which pane.
         pane: SettingsPane,
+    },
+    /// App → agent: capture the next shortcut the user presses; answered by
+    /// [`Message::ShortcutRecorded`]. Dictation does not start meanwhile.
+    RecordShortcut,
+    /// App → agent: stop recording; answered by [`RecordOutcome::Cancelled`].
+    CancelRecordShortcut,
+    /// Agent → app: how recording ended.
+    ShortcutRecorded {
+        /// The result.
+        outcome: RecordOutcome,
     },
     /// App → agent: begin or end a dictation as if fn were pressed, for the app's own text field.
     TestDictation {

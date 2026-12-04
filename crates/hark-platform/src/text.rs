@@ -16,11 +16,37 @@ pub enum InsertOutcome {
     Typed,
     /// Could not type (no Accessibility, or the target app lost focus); the text is on the clipboard.
     Copied,
+    /// No text field had focus, so nothing was typed; the text is on the clipboard.
+    NoField,
+}
+
+/// Whether the focused UI element takes text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Field {
+    /// A text field, text area or anything whose value can be set.
+    Editable,
+    /// Something is focused (or nothing is) and it is not a text input.
+    NotEditable,
+    /// The app does not answer accessibility queries; try anyway.
+    Unknown,
+}
+
+const TEXT_ROLES: [&str; 4] = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"];
+
+/// Classifies the focused element from its role and whether its `AXValue` can be set.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn classify(role: Option<&str>, value_settable: bool) -> Field {
+    if value_settable || role.is_some_and(|r| TEXT_ROLES.contains(&r)) {
+        Field::Editable
+    } else {
+        Field::NotEditable
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Plan {
     Copy,
+    NoField,
     Paste,
     Type,
 }
@@ -30,10 +56,14 @@ pub(crate) fn plan(
     target: Option<i32>,
     frontmost: Option<i32>,
     method: InsertMethod,
+    field: Field,
 ) -> Plan {
     let target_lost = matches!((target, frontmost), (Some(t), f) if f != Some(t));
     if !trusted || target_lost {
         return Plan::Copy;
+    }
+    if field == Field::NotEditable {
+        return Plan::NoField;
     }
     match method {
         InsertMethod::Paste => Plan::Paste,
@@ -91,10 +121,39 @@ mod tests {
     #[test]
     fn plan_mapping() {
         use InsertMethod::*;
-        assert_eq!(plan(false, None, Some(1), Paste), Plan::Copy);
-        assert_eq!(plan(true, Some(2), Some(1), Paste), Plan::Copy);
-        assert_eq!(plan(true, Some(1), None, Paste), Plan::Copy);
-        assert_eq!(plan(true, Some(1), Some(1), Paste), Plan::Paste);
-        assert_eq!(plan(true, None, Some(1), Type), Plan::Type);
+        assert_eq!(
+            plan(false, None, Some(1), Paste, Field::Editable),
+            Plan::Copy
+        );
+        assert_eq!(
+            plan(true, Some(2), Some(1), Paste, Field::Editable),
+            Plan::Copy
+        );
+        assert_eq!(
+            plan(true, Some(1), None, Paste, Field::Editable),
+            Plan::Copy
+        );
+        assert_eq!(
+            plan(true, Some(1), Some(1), Paste, Field::Editable),
+            Plan::Paste
+        );
+        assert_eq!(plan(true, None, Some(1), Type, Field::Unknown), Plan::Type);
+        assert_eq!(
+            plan(true, Some(1), Some(1), Paste, Field::NotEditable),
+            Plan::NoField
+        );
+        assert_eq!(
+            plan(false, None, None, Paste, Field::NotEditable),
+            Plan::Copy
+        );
+    }
+
+    #[test]
+    fn focused_element_classes() {
+        assert_eq!(classify(Some("AXTextArea"), false), Field::Editable);
+        assert_eq!(classify(Some("AXSearchField"), false), Field::Editable);
+        assert_eq!(classify(Some("AXGroup"), true), Field::Editable);
+        assert_eq!(classify(Some("AXScrollArea"), false), Field::NotEditable);
+        assert_eq!(classify(None, false), Field::NotEditable);
     }
 }

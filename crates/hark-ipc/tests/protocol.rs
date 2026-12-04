@@ -4,9 +4,9 @@ use hark_core::Segment;
 use hark_core::session::{ErrorKind, StateKind};
 use hark_ipc::{
     AppEvent, AppPage, CleanupSpec, Error, Frame, MAX_FRAME_LEN, MemoryInfo, Message,
-    PROTOCOL_VERSION, PermissionKind, PermissionState, PermissionsInfo, Role, SettingsPane, Status,
-    TestAction, WorkerErrorKind, expect_hello, handshake, read_frame, socket, write_audio,
-    write_frame, write_message,
+    PROTOCOL_VERSION, PermissionKind, PermissionState, PermissionsInfo, RecordOutcome, Role,
+    SettingsPane, Status, TestAction, WorkerErrorKind, expect_hello, handshake, read_frame, socket,
+    write_audio, write_frame, write_message,
 };
 
 fn every_message() -> Vec<Message> {
@@ -106,6 +106,16 @@ fn every_message() -> Vec<Message> {
         },
         Message::Navigate {
             page: AppPage::Welcome,
+        },
+        Message::RecordShortcut,
+        Message::CancelRecordShortcut,
+        Message::ShortcutRecorded {
+            outcome: RecordOutcome::Recorded {
+                key: "right_ctrl".into(),
+            },
+        },
+        Message::ShortcutRecorded {
+            outcome: RecordOutcome::TimedOut,
         },
         Message::Subscribe,
         Message::Event(AppEvent::StateChanged {

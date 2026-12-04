@@ -20,8 +20,8 @@ use hark_ipc::{Frame, Message, Role, read_frame, write_message};
 
 pub use hark_core::session::{ErrorKind, StateKind};
 pub use hark_ipc::{
-    AppEvent, AppPage, MemoryInfo, PermissionKind, PermissionState, PermissionsInfo, SettingsPane,
-    Status, TestAction,
+    AppEvent, AppPage, MemoryInfo, PermissionKind, PermissionState, PermissionsInfo, RecordOutcome,
+    SettingsPane, Status, TestAction,
 };
 
 /// What the agent connection reports to the subscriber.
@@ -39,6 +39,8 @@ pub enum ClientEvent {
     Navigate(AppPage),
     /// The history changed; lists should refresh.
     HistoryChanged,
+    /// How a [`AgentClient::record_shortcut`] request ended.
+    ShortcutRecorded(RecordOutcome),
 }
 
 /// Why a command could not be sent.
@@ -136,6 +138,17 @@ impl AgentClient {
         self.send(&Message::TestDictation { action })
     }
 
+    /// Asks the agent to capture the next shortcut the user presses; the answer arrives as
+    /// [`ClientEvent::ShortcutRecorded`].
+    pub fn record_shortcut(&self) -> Result<(), ClientError> {
+        self.send(&Message::RecordShortcut)
+    }
+
+    /// Stops a pending [`AgentClient::record_shortcut`].
+    pub fn cancel_record_shortcut(&self) -> Result<(), ClientError> {
+        self.send(&Message::CancelRecordShortcut)
+    }
+
     /// Inserts `text` into the app that was in front before Hark Settings.
     pub fn insert_text(&self, text: impl Into<String>) -> Result<(), ClientError> {
         self.send(&Message::InsertText { text: text.into() })
@@ -203,6 +216,9 @@ fn session(shared: &Shared) -> Result<(), hark_ipc::Error> {
             Ok(Frame::Control(Message::Event(e))) => emit(shared, ClientEvent::Event(e)),
             Ok(Frame::Control(Message::Navigate { page })) => {
                 emit(shared, ClientEvent::Navigate(page));
+            }
+            Ok(Frame::Control(Message::ShortcutRecorded { outcome })) => {
+                emit(shared, ClientEvent::ShortcutRecorded(outcome));
             }
             Ok(Frame::Control(Message::HistoryChanged)) => {
                 emit(shared, ClientEvent::HistoryChanged);
