@@ -9,6 +9,9 @@ import '../section_page.dart';
 const repoUrl = 'https://github.com/dewanshDT/hark';
 const releasesUrl = '$repoUrl/releases/latest';
 
+const signingNotice =
+    'Update signing isn\'t set up — updates will ask for permissions again. Run the install command in Terminal to fix it.';
+
 /// "just now", "2 min ago", "3 h ago", "2 days ago".
 String timeAgo(DateTime then, DateTime now) {
   final d = now.difference(then);
@@ -59,6 +62,7 @@ class AboutSection extends ConsumerWidget {
     final agent = ref.read(agentRepositoryProvider);
     final system = ref.read(systemRepositoryProvider);
     final now = ref.watch(nowProvider)();
+    final signingReady = ref.watch(updateSigningReadyProvider).value ?? true;
 
     final engine = settings == null
         ? null
@@ -141,6 +145,11 @@ class AboutSection extends ConsumerWidget {
                 onInstall: agent.installUpdate,
               ),
             ),
+            if (!signingReady)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: InlineError(message: signingNotice),
+              ),
             if (update.phase == UpdatePhase.downloading)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),

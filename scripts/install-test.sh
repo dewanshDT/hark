@@ -23,18 +23,46 @@ cleanup() {
 }
 trap cleanup EXIT
 
-dr() { codesign -d -r- "$HARK_APP_DIR/Hark.app" 2>&1 | grep '^designated' ; }
+dr() { codesign -d -r- "$HARK_APP_DIR/Hark.app" 2>&1 | grep -E '^(# )?designated' ; }
 
-sh "$here/install.sh" --from-zip "$zip" --no-open
+export HARK_CACHE_DIR=$tmp/cache
+export HARK_TCCUTIL=$tmp/tccutil
+printf '#!/bin/sh\necho "$*" >>"%s/tcc.log"\n' "$tmp" >"$tmp/tccutil"
+chmod +x "$tmp/tccutil"
+
+sh "$here/install.sh" --from-zip "$zip" --no-open 2>&1 | tee "$tmp/out1.txt"
+[ ! -e "$tmp/tcc.log" ] || { echo "fresh install reset permissions"; exit 1; }
 codesign -dv --verbose=4 "$HARK_APP_DIR/Hark.app" 2>&1 | tee "$tmp/dv1.txt"
 grep -q 'Authority=Hark Local Signing' "$tmp/dv1.txt" || { echo "not signed with Hark Local Signing"; exit 1; }
 first=$(dr); echo "$first"
+grep -q 'using /usr/bin/openssl' "$tmp/out1.txt" || { echo "install.sh did not use /usr/bin/openssl"; exit 1; }
 
 sh "$here/install.sh" --from-zip "$zip" --no-open
 second=$(dr); echo "$second"
 [ "$first" = "$second" ] || { echo "designated requirement changed across installs"; exit 1; }
 
-export HARK_CACHE_DIR=$tmp/cache
+[ ! -e "$tmp/tcc.log" ] || { echo "an unchanged signature reset permissions"; exit 1; }
+[ ! -e "$HARK_CACHE_DIR/signing-adhoc" ] || { echo "adhoc marker present after a signed install"; exit 1; }
+
+codesign --force --sign - "$HARK_APP_DIR/Hark.app"
+sh "$here/install.sh" --from-zip "$zip" --no-open 2>&1 | tee "$tmp/out3.txt"
+grep -q "signature changed" "$tmp/out3.txt" || { echo "no signature-changed notice"; exit 1; }
+for svc in Accessibility ListenEvent Microphone; do
+  grep -qx "reset $svc dev.dewansh.hark" "$tmp/tcc.log" || { echo "$svc not reset"; exit 1; }
+done
+[ "$(dr)" = "$first" ] || { echo "designated requirement not restored"; exit 1; }
+
+brew_ssl=$(brew --prefix openssl@3 2>/dev/null || true)
+if [ -x "$brew_ssl/bin/openssl" ]; then
+  echo "== Homebrew OpenSSL 3: $("$brew_ssl/bin/openssl" version)"
+  security delete-identity -c "Hark Local Signing" "$HARK_KEYCHAIN" >/dev/null 2>&1 || security delete-certificate -c "Hark Local Signing" "$HARK_KEYCHAIN"
+  HARK_OPENSSL="$brew_ssl/bin/openssl" sh "$here/install.sh" --from-zip "$zip" --no-open 2>&1 | tee "$tmp/out4.txt"
+  grep -q 'using .*/openssl@3.*/bin/openssl' "$tmp/out4.txt" || { echo "homebrew openssl not used"; exit 1; }
+  codesign -dv --verbose=4 "$HARK_APP_DIR/Hark.app" 2>&1 | grep -q 'Authority=Hark Local Signing' || { echo "not signed after Homebrew openssl"; exit 1; }
+else
+  echo "== no Homebrew openssl@3 on this runner; skipping"
+fi
+
 sh "$here/install.sh" --from-zip "$zip" --no-open --after-update
 [ -f "$HARK_CACHE_DIR/after-update" ] || { echo "no after-update marker"; exit 1; }
 [ -f "$HARK_APP_DIR/Hark.app/Contents/Resources/install.sh" ] || { echo "the app does not bundle install.sh"; exit 1; }
