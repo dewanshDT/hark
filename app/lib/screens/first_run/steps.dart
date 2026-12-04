@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/sections.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
 import '../settings/models.dart';
@@ -78,8 +79,9 @@ class _WelcomeBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = HarkColors.of(context);
-    final hold =
-        ref.watch(settingsProvider).value?.startMode != StartMode.toggle;
+    final s = ref.watch(settingsProvider).value;
+    final hold = s?.startMode != StartMode.toggle;
+    final caps = shortcutCaps(s?.shortcut ?? const ['fn']);
     return _steps([
       Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -89,7 +91,7 @@ class _WelcomeBody extends ConsumerWidget {
             hold ? 'Hold' : 'Tap',
             style: HarkType.large.copyWith(color: c.text),
           ),
-          const Keycap('fn'),
+          Keycaps(caps),
           Text(
             ', say what you want to write, and let go.',
             style: HarkType.large.copyWith(color: c.text),
@@ -211,10 +213,11 @@ class _StartModeBody extends ConsumerWidget {
     final s = ref.watch(settingsProvider).value;
     final ctl = ref.read(settingsProvider.notifier);
     final usesFn = s?.shortcut.contains('fn') ?? true;
+    final label = shortcutLabel(s?.shortcut ?? const ['fn']);
     return _steps([
       const _Body('You can change this any time in settings.'),
       ChoiceCard(
-        title: 'Hold fn',
+        title: 'Hold $label',
         badge: 'Recommended',
         description:
             'Hold while you talk, let go to finish. Best for quick messages, like a walkie-talkie.',
@@ -223,7 +226,7 @@ class _StartModeBody extends ConsumerWidget {
             ctl.change((s) => s.copyWith(startMode: StartMode.hold)),
       ),
       ChoiceCard(
-        title: 'Tap fn to start and stop',
+        title: 'Tap $label to start and stop',
         description:
             'Tap once to start, tap again to finish. Hands-free, best for long thoughts.',
         selected: s?.startMode == StartMode.toggle,
@@ -305,6 +308,7 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
     final s = ref.watch(settingsProvider).value;
     final agent = ref.watch(agentStateProvider).value;
     final hold = s?.startMode != StartMode.toggle;
+    final caps = shortcutCaps(s?.shortcut ?? const ['fn']);
     final listening = agent?.phase == AgentPhase.listening;
     final working = agent?.phase == AgentPhase.working;
     final done = _inserted != null;
@@ -317,7 +321,7 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
             hold ? 'Hold' : 'Tap',
             style: HarkType.body.copyWith(color: c.muted),
           ),
-          const Keycap('fn'),
+          Keycaps(caps),
           Text(
             hold
                 ? 'and say a sentence, then let go.'
@@ -342,7 +346,7 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
                   CaptionBand(text: agent.caption, size: 18, lines: 2),
                   CaptionStatus(
                     kind: CaptionStatusKind.listening,
-                    keyLabel: 'fn',
+                    keyLabel: caps.join(' '),
                   ),
                 ],
               )

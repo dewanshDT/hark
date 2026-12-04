@@ -108,7 +108,10 @@ void main() {
           warning: 'Clash',
         ),
       );
-      expect(find.text('Press the keys you want…'), findsOneWidget);
+      expect(
+        find.text('Press the key or keys you want to use…'),
+        findsOneWidget,
+      );
       expect(find.text('Clash'), findsOneWidget);
       await t.tap(find.text('Cancel'));
       expect(cancelled, 1);
