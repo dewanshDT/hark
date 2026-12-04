@@ -2550,6 +2550,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "hark-update"
+version = "0.2.1"
+dependencies = [
+ "directories",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tiny_http",
+ "ureq",
+]
+
+[[package]]
 name = "hark-worker"
 version = "0.2.1"
 dependencies = [
