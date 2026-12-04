@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart';
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'fakes.dart';
@@ -63,8 +66,43 @@ final agentNavigationProvider = StreamProvider<AppPage>(
   (ref) => ref.watch(agentRepositoryProvider).navigation(),
 );
 
-final memoryProvider = FutureProvider<MemoryFigures>(
-  (ref) => ref.watch(agentRepositoryProvider).memory(),
+/// How often the app asks the agent for fresh figures while it is open; null stops it.
+final memoryRefreshProvider = Provider<Duration?>(
+  (_) => const Duration(seconds: 5),
+);
+
+/// Polls the agent's status so memory and the sidebar stay current.
+final statusPollProvider = Provider<void>((ref) {
+  final every = ref.watch(memoryRefreshProvider);
+  if (every == null) return;
+  final repo = ref.watch(agentRepositoryProvider);
+  final timer = Timer.periodic(every, (_) => repo.refresh());
+  ref.onDispose(timer.cancel);
+});
+
+/// The agent's own figures, with the selected models' catalogue sizes.
+final memoryProvider = FutureProvider<MemoryFigures>((ref) async {
+  ref.watch(statusPollProvider);
+  ref.watch(agentStateProvider);
+  final repo = ref.watch(agentRepositoryProvider);
+  final figures = await repo.memory();
+  final s = ref.watch(settingsProvider).value;
+  if (s == null) return figures;
+  Future<double> sizeOf(ModelKind kind, String id) async {
+    final models = await ref.watch(modelsProvider(kind).future);
+    return models.where((m) => m.id == id).firstOrNull?.memoryMb.toDouble() ??
+        0;
+  }
+
+  return figures.copyWith(
+    speechMb: await sizeOf(ModelKind.speech, s.speechModelId),
+    cleanupMb: await sizeOf(ModelKind.cleanup, s.cleanupModelId),
+    cleanupLoaded: figures.speechLoaded && s.cleanupEnabled,
+  );
+});
+
+final historyChangedProvider = StreamProvider<void>(
+  (ref) => ref.watch(agentRepositoryProvider).historyChanged(),
 );
 
 class PermissionsController
@@ -128,13 +166,135 @@ final speechBootstrapProvider = FutureProvider<bool>((ref) async {
   return false;
 });
 
-final cleanupCheckProvider = FutureProvider.family<CleanupCheck, String>(
-  (ref, id) => ref.watch(modelsRepositoryProvider).checkCleanup(id),
-);
+final storageProvider = FutureProvider<StorageFigures>((ref) {
+  ref.listen(downloadProgressProvider, (_, next) {
+    if (next.value?.done ?? false) ref.invalidateSelf();
+  });
+  ref.listen(historyChangedProvider, (_, _) => ref.invalidateSelf());
+  return ref.watch(agentRepositoryProvider).storage();
+});
 
-final storageProvider = FutureProvider<StorageFigures>(
-  (ref) => ref.watch(agentRepositoryProvider).storage(),
-);
+enum CleanupStage {
+  loading,
+  needsDownload,
+  downloading,
+  checking,
+  checked,
+  failed,
+}
+
+@immutable
+class CleanupSetupState {
+  const CleanupSetupState(
+    this.stage, {
+    this.progress = 0,
+    this.check,
+    this.error,
+  });
+
+  final CleanupStage stage;
+  final double progress;
+  final CleanupCheck? check;
+  final String? error;
+}
+
+/// Gets a clean-up model ready: download if missing, then time it (D24).
+class CleanupSetup extends Notifier<CleanupSetupState> {
+  CleanupSetup(this.id);
+
+  final String id;
+  bool _decide = false;
+  bool _installed = false;
+  bool _startAfterLoad = false;
+
+  @override
+  CleanupSetupState build() {
+    ref.listen(downloadProgressProvider, (_, next) {
+      final p = next.value;
+      if (p == null || p.modelId != id) return;
+      if (!p.done) {
+        state = CleanupSetupState(
+          CleanupStage.downloading,
+          progress: p.fraction,
+        );
+      } else if (p.fraction >= 1) {
+        _installed = true;
+        ref.invalidate(modelsProvider(ModelKind.cleanup));
+        _check();
+      } else {
+        _decide = false;
+        final error = ref.read(modelsRepositoryProvider).downloadError(id);
+        state = error == null
+            ? const CleanupSetupState(CleanupStage.needsDownload)
+            : CleanupSetupState(CleanupStage.failed, error: error);
+      }
+    });
+    Future.microtask(_init);
+    return const CleanupSetupState(CleanupStage.loading);
+  }
+
+  Future<void> _init() async {
+    final models = await ref
+        .read(modelsRepositoryProvider)
+        .list(ModelKind.cleanup);
+    if (!ref.mounted) return;
+    final model = models.where((m) => m.id == id).firstOrNull;
+    switch (model?.status) {
+      case ModelStatus.ready:
+        _installed = true;
+        await _check();
+      case ModelStatus.downloading:
+        state = const CleanupSetupState(CleanupStage.downloading);
+      default:
+        state = const CleanupSetupState(CleanupStage.needsDownload);
+        if (_startAfterLoad) await _download();
+    }
+  }
+
+  Future<void> _check() async {
+    state = const CleanupSetupState(CleanupStage.checking);
+    try {
+      final check = await ref.read(modelsRepositoryProvider).checkCleanup(id);
+      if (!ref.mounted) return;
+      state = CleanupSetupState(CleanupStage.checked, check: check);
+      if (_decide) {
+        _decide = false;
+        await ref
+            .read(settingsProvider.notifier)
+            .change((s) => s.copyWith(cleanupEnabled: check.passed));
+      }
+    } catch (e) {
+      if (!ref.mounted) return;
+      state = CleanupSetupState(CleanupStage.failed, error: '$e');
+    }
+  }
+
+  /// Downloads the model if needed, then times it. With [decide], the result
+  /// switches clean-up on or off by the D24 budget.
+  Future<void> start({bool decide = true}) async {
+    _decide = decide;
+    switch (state.stage) {
+      case CleanupStage.loading:
+        _startAfterLoad = true;
+      case CleanupStage.needsDownload:
+        await _download();
+      case CleanupStage.failed:
+        await (_installed ? _check() : _download());
+      default:
+        break;
+    }
+  }
+
+  Future<void> _download() async {
+    state = const CleanupSetupState(CleanupStage.downloading);
+    await ref.read(modelsRepositoryProvider).download(id);
+  }
+}
+
+final cleanupSetupProvider =
+    NotifierProvider.family<CleanupSetup, CleanupSetupState, String>(
+      CleanupSetup.new,
+    );
 
 /// Clean-up models whose first-run check already decided the on/off default.
 final cleanupAutoAppliedProvider =

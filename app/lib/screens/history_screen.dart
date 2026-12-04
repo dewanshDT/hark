@@ -150,9 +150,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       color: c.surface,
       padding: const EdgeInsets.fromLTRB(40, 32, 40, 24),
       child: Align(
-        alignment: Alignment.topLeft,
+        alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
+          constraints: const BoxConstraints(maxWidth: 1120),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

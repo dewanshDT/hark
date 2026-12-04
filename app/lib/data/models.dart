@@ -354,10 +354,24 @@ class MemoryFigures {
     required this.whileTalkingMb,
     this.speechLoaded = false,
     this.cleanupLoaded = false,
-    this.agentMb = 14,
-    this.speechMb = 460,
-    this.cleanupMb = 3900,
+    this.agentMb = 0,
+    this.speechMb = 0,
+    this.cleanupMb = 0,
   });
+
+  MemoryFigures copyWith({
+    bool? cleanupLoaded,
+    double? speechMb,
+    double? cleanupMb,
+  }) => MemoryFigures(
+    rightNowMb: rightNowMb,
+    whileTalkingMb: whileTalkingMb,
+    speechLoaded: speechLoaded,
+    cleanupLoaded: cleanupLoaded ?? this.cleanupLoaded,
+    agentMb: agentMb,
+    speechMb: speechMb ?? this.speechMb,
+    cleanupMb: cleanupMb ?? this.cleanupMb,
+  );
 
   final double rightNowMb;
   final double whileTalkingMb;

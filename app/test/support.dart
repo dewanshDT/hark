@@ -67,6 +67,7 @@ class Rig {
           agentRepositoryProvider.overrideWithValue(agent),
           modelsRepositoryProvider.overrideWithValue(models),
           historyRepositoryProvider.overrideWithValue(history),
+          memoryRefreshProvider.overrideWithValue(null),
         ],
         child: RepaintBoundary(
           key: boundary,

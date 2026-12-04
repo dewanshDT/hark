@@ -48,7 +48,7 @@ Future<void> agentInsertAgain({required PlatformInt64 id}) =>
     HarkNative.instance.api.crateApiAgentAgentInsertAgain(id: id);
 
 /// Something the agent connection reports. `kind` says which of the other fields is set:
-/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error` or `navigate`.
+/// `connected`, `disconnected`, `status`, `state`, `caption`, `inserted`, `error`, `navigate` or `history_changed`.
 class FfiAgentEvent {
   /// What happened.
   final String kind;

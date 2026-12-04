@@ -115,7 +115,7 @@ void main() {
       final agent = FakeAgentRepository();
       await Rig(agent: agent).pump(t, '/welcome/accessibility');
       expect(enabled(t, 'Continue'), isFalse);
-      await t.tap(find.text('Open System Settings'));
+      await t.tap(find.text('Open System Settings').first);
       await t.pumpAndSettle();
       expect(agent.openedPanes, [HarkPermission.accessibility]);
       await t.tap(find.text("I'll paste myself"));
@@ -232,9 +232,81 @@ void main() {
         settings: const HarkSettings(cleanupModelId: 'gemma3-1b'),
       );
       await rig.pump(t, '/welcome/clean-up');
+      await t.tap(find.bySemanticsLabel('Clean up text'));
+      await t.settle();
       expect((await rig.settings).cleanupEnabled, isFalse);
       expect(find.byType(HarkBanner), findsOneWidget);
       expect(find.text('Try the lighter model'), findsNothing);
+    });
+  });
+
+  group('clean-up download', () {
+    testWidgets('a missing model is offered, not an error', (t) async {
+      final rig = Rig(
+        models: FakeModelsRepository(notDownloaded: {'qwen3-4b'}),
+      );
+      await rig.pump(t, '/welcome/clean-up');
+      expect(find.textContaining('one-time download'), findsOneWidget);
+      expect(find.textContaining("Couldn't time"), findsNothing);
+      expect(enabled(t, 'Download'), isTrue);
+    });
+
+    testWidgets('turning it on downloads with progress, then times it', (
+      t,
+    ) async {
+      final models = FakeModelsRepository(notDownloaded: {'qwen3-4b'});
+      final rig = Rig(models: models);
+      await rig.pump(t, '/welcome/clean-up');
+      await t.tap(find.bySemanticsLabel('Clean up text'));
+      await t.pump(const Duration(milliseconds: 700));
+      expect(models.downloadedIds, ['qwen3-4b']);
+      expect(find.byType(DownloadBar), findsOneWidget);
+      await t.settle();
+      expect(find.textContaining('1.05 s per sentence'), findsOneWidget);
+      expect((await rig.settings).cleanupEnabled, isTrue);
+    });
+
+    testWidgets('a slow result after the download turns it back off', (
+      t,
+    ) async {
+      final models = FakeModelsRepository(
+        notDownloaded: {'qwen3-4b'},
+        checks: const {
+          'qwen3-4b': CleanupCheck(
+            modelId: 'qwen3-4b',
+            secondsPerSegment: 2.1,
+            keepChangedPct: 0,
+          ),
+        },
+      );
+      final rig = Rig(models: models);
+      await rig.pump(t, '/welcome/clean-up');
+      await t.tap(find.bySemanticsLabel('Clean up text'));
+      await t.settle();
+      expect((await rig.settings).cleanupEnabled, isFalse);
+      expect(find.textContaining('too slow'), findsOneWidget);
+    });
+
+    testWidgets('a failed download says so and can retry', (t) async {
+      final models = FakeModelsRepository(notDownloaded: {'qwen3-4b'})
+        ..failing.add('qwen3-4b');
+      final rig = Rig(models: models);
+      await rig.pump(t, '/welcome/clean-up');
+      await t.tap(find.bySemanticsLabel('Clean up text'));
+      await t.settle();
+      expect(find.textContaining('No network'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+    });
+  });
+
+  group('input monitoring', () {
+    testWidgets('the accessibility step also asks for it', (t) async {
+      final agent = FakeAgentRepository();
+      await Rig(agent: agent).pump(t, '/welcome/accessibility');
+      expect(find.text('Input Monitoring'), findsOneWidget);
+      await t.tap(find.text('Open System Settings').last);
+      await t.pumpAndSettle();
+      expect(agent.openedPanes, [HarkPermission.inputMonitoring]);
     });
   });
 

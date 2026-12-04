@@ -58,7 +58,7 @@ class FfiModelsRepository implements ModelsRepository {
   /// Deletes an installed model.
   Future<void> delete(String id) => modelsDelete(id: id);
 
-  /// Why the last download of [id] failed, if it did.
+  @override
   String? downloadError(String id) => _errors[id];
 }
 
