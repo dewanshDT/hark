@@ -2474,6 +2474,7 @@ dependencies = [
  "hark-models",
  "hark-platform",
  "hark-store",
+ "hark-update",
  "serde_json",
  "tempfile",
  "time",

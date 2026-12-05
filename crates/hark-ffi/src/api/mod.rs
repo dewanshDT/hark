@@ -6,3 +6,4 @@ pub mod history;
 pub mod models;
 pub mod setup;
 pub mod speech;
+pub mod update;
