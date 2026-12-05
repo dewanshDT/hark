@@ -49,6 +49,7 @@ const _loadPolicy = {
 HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
   shortcut: s.shortcut,
   startMode: _byName(StartMode.values, s.startMode, _startMode),
+  autoStopSeconds: s.autoStopS,
   insertMode: _byName(InsertMode.values, s.insertMode, _insertMode),
   openAtLogin: s.openAtLogin,
   startSound: s.startSound,
@@ -80,6 +81,7 @@ HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
 FfiSettings _toFfi(HarkSettings s) => FfiSettings(
   shortcut: s.shortcut,
   startMode: _startMode[s.startMode]!,
+  autoStopS: s.autoStopSeconds,
   insertMode: _insertMode[s.insertMode]!,
   openAtLogin: s.openAtLogin,
   startSound: s.startSound,

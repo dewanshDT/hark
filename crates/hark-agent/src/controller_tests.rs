@@ -2563,3 +2563,122 @@ fn the_paste_chord_follows_the_config() {
         Entry::Item { label, accel: None, .. } if label == "Paste last dictation"
     )));
 }
+
+fn speech(c: &mut Controller, env: &Env, active: bool) {
+    worker(c, env, WorkerEvent::Speech { active });
+}
+
+fn listening(toml: &str) -> (Controller, Env) {
+    let (mut c, env) = setup(toml);
+    key(&mut c, &env, KeyEvent::FnDown);
+    frames(&mut c, 1, 2);
+    env.advance(250);
+    c.tick();
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 300 });
+    (c, env)
+}
+
+const TAP_4S: &str = "[shortcut]\nmode = \"toggle\"\nauto_stop_s = 4\n";
+
+fn finished(c: &Controller) -> bool {
+    c.state_kind() != StateKind::Listening
+}
+
+#[test]
+fn auto_stop_waits_for_the_first_speech() {
+    let (mut c, env) = listening(TAP_4S);
+    env.advance(30_000);
+    c.tick();
+    assert!(!finished(&c), "silence before any speech never stops");
+    speech(&mut c, &env, false);
+    env.advance(30_000);
+    c.tick();
+    assert!(!finished(&c));
+}
+
+#[test]
+fn auto_stop_finishes_after_silence_like_a_second_tap() {
+    let (mut c, env) = listening(TAP_4S);
+    speech(&mut c, &env, true);
+    env.advance(10_000);
+    c.tick();
+    assert!(!finished(&c), "still talking");
+    speech(&mut c, &env, false);
+    env.advance(3_900);
+    c.tick();
+    assert!(!finished(&c));
+    env.advance(200);
+    c.tick();
+    assert_eq!(c.state_kind(), StateKind::Finishing);
+    assert!(c.wait() > Duration::from_millis(100), "timer is spent");
+    c.handle(Input::MicClosed { session: 1 });
+    assert_eq!(env.count("worker.end"), 1);
+    env.advance(10_000);
+    c.tick();
+    assert_eq!(env.count("worker.end"), 1, "fires once");
+}
+
+#[test]
+fn speech_resets_the_auto_stop_timer() {
+    let (mut c, env) = listening(TAP_4S);
+    speech(&mut c, &env, true);
+    speech(&mut c, &env, false);
+    env.advance(3_000);
+    c.tick();
+    speech(&mut c, &env, true);
+    env.advance(3_000);
+    c.tick();
+    speech(&mut c, &env, false);
+    env.advance(3_000);
+    c.tick();
+    assert!(!finished(&c));
+    env.advance(1_100);
+    c.tick();
+    assert!(finished(&c));
+}
+
+#[test]
+fn auto_stop_wakes_the_loop_at_its_deadline() {
+    let (mut c, env) = listening(TAP_4S);
+    speech(&mut c, &env, true);
+    speech(&mut c, &env, false);
+    env.advance(3_500);
+    assert!(c.wait() <= Duration::from_millis(500));
+}
+
+#[test]
+fn auto_stop_is_off_in_hold_mode_and_when_zero() {
+    for toml in [
+        "[shortcut]\nmode = \"hold\"\nauto_stop_s = 4\n",
+        "[shortcut]\nmode = \"toggle\"\nauto_stop_s = 0\n",
+    ] {
+        let (mut c, env) = listening(toml);
+        speech(&mut c, &env, true);
+        speech(&mut c, &env, false);
+        env.advance(60_000);
+        c.tick();
+        assert!(!finished(&c), "{toml}");
+    }
+}
+
+#[test]
+fn a_manual_tap_or_esc_cancels_the_auto_stop() {
+    let (mut c, env) = listening(TAP_4S);
+    speech(&mut c, &env, true);
+    speech(&mut c, &env, false);
+    key(&mut c, &env, KeyEvent::Esc);
+    assert!(finished(&c));
+    env.advance(10_000);
+    c.tick();
+    assert_eq!(env.count("worker.end"), 0);
+
+    let (mut c, env) = listening(TAP_4S);
+    speech(&mut c, &env, true);
+    speech(&mut c, &env, false);
+    key(&mut c, &env, KeyEvent::FnDown);
+    assert_eq!(c.state_kind(), StateKind::Finishing);
+    c.handle(Input::MicClosed { session: 1 });
+    env.advance(10_000);
+    c.tick();
+    assert_eq!(env.count("worker.end"), 1);
+}
