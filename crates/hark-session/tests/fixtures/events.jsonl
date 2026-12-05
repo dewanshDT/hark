@@ -1,0 +1,8 @@
+{"type":"state","state":"listening","warming":true,"caption":"","stable_words":0,"text":"","original":"","fixes":0,"error":null,"model_loaded":false,"target":"Messages"}
+{"type":"state","state":"ready","warming":false,"caption":"","stable_words":0,"text":"Yes, we are.","original":"yes we are um","fixes":3,"error":null,"model_loaded":true,"target":null}
+{"type":"state","state":"error","warming":false,"caption":"","stable_words":0,"text":"","original":"","fixes":0,"error":"mic_denied","model_loaded":false,"target":null}
+{"type":"start_mic"}
+{"type":"stop_mic"}
+{"type":"insert","text":"Hello there","history_id":12}
+{"type":"insert","text":"x","history_id":null}
+{"type":"undo"}

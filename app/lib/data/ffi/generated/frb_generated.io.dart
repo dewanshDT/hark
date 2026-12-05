@@ -7,6 +7,7 @@ import 'api/agent.dart';
 import 'api/config.dart';
 import 'api/history.dart';
 import 'api/models.dart';
+import 'api/service.dart';
 import 'api/setup.dart';
 import 'api/speech.dart';
 import 'api/update.dart';

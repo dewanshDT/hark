@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/sections.dart';
 import '../../data/models.dart';
 import '../../data/platform.dart';
 import '../../data/providers.dart';
+import '../../data/toast.dart';
 import '../permission_rows.dart';
 import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
@@ -478,7 +480,17 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
             label: 'Try it',
             variant: HarkButtonVariant.primary,
             onPressed: model.ready
-                ? () => ref.read(harkServiceProvider).testDictation()
+                ? () async {
+                    try {
+                      await ref.read(harkServiceProvider).testDictation();
+                    } catch (e) {
+                      ref
+                          .read(toastProvider.notifier)
+                          .show(
+                            'Couldn\'t start: ${e is PlatformException ? e.message : e}',
+                          );
+                    }
+                  }
                 : null,
           ),
         ),
