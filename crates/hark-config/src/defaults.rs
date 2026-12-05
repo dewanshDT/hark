@@ -31,7 +31,7 @@ pub fn default_toml() -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        r#"# Hark configuration. Delete a line to fall back to its default.
+        r##"# Hark configuration. Delete a line to fall back to its default.
 
 [engine]
 # whistle | moonshine-tiny | moonshine-base | whisper-tiny | whisper-base   (`hark bench` compares them)
@@ -85,6 +85,9 @@ align = "center"     # left | center | right
 size = 20            # text size in points
 lines = 2            # how many lines of captions to show
 background = 0.8     # backdrop opacity, 0 to 1
+line_gap = 0         # points between caption lines, 0 to 16
+text_color = "#FFFFFF"       # caption text colour, #RRGGBB
+background_color = "#000000" # caption backdrop colour, #RRGGBB
 
 [memory]
 load = "on_talk"     # on_talk (load models when you start talking) | always (keep them loaded)
@@ -100,6 +103,6 @@ start_sound = false  # play a quiet sound when listening starts
 
 [updates]
 auto_check = true    # look for a new Hark release now and then (only github.com is contacted)
-"#
+"##
     )
 }

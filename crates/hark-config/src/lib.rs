@@ -23,6 +23,6 @@ pub use migrate::{Migration, migrate};
 pub use model::{
     AppConfig, AudioConfig, Behaviour, CaptionAlign, CaptionCorner, CaptionPosition, Captions,
     CleanupBackend, CleanupConfig, Config, EngineConfig, History, MemoryConfig, MemoryLoad,
-    ShortcutConfig, StorageConfig, UpdatesConfig, Vocabulary,
+    ShortcutConfig, StorageConfig, UpdatesConfig, Vocabulary, parse_hex_color,
 };
 pub use paths::{config_path, data_dir, default_config_path, resolve_config_path};
