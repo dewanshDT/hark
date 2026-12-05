@@ -54,6 +54,18 @@ jobs:
           fw=$(find app/build/macos -name hark_ffi -path '*hark_ffi.framework*' -type f | head -1)
           echo "$fw"
           nm -gU "$fw" | grep frb_get_rust_content_hash
+      - name: Agent memory budget (idle footprint)
+        env:
+          HARK_BUDGET_MB: ${{ vars.HARK_BUDGET_MB || '1000' }}
+        run: |
+          rm -rf measure-app && mkdir measure-app && ditto -x -k hark-app.zip measure-app
+          scripts/measure-agent-memory.sh measure-app/Hark.app agent-memory
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-memory
+          path: agent-memory
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: hark-app

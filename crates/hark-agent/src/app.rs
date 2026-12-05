@@ -55,6 +55,25 @@ fn tray(_: &mpsc::Sender<Input>) -> Box<dyn crate::ports::Tray> {
     Box::new(crate::tray::NullTray)
 }
 
+/// Memory measurement hook: while `HARK_DEBUG_OVERLAY_TRIGGER` names a path, creating that file
+/// shows the overlay once. Unset in normal use, so no thread runs.
+fn spawn_debug_trigger(handle: &hark_overlay::OverlayHandle) {
+    let Some(path) = std::env::var_os("HARK_DEBUG_OVERLAY_TRIGGER") else {
+        return;
+    };
+    let handle = handle.clone();
+    let _ = thread::Builder::new()
+        .name("hark-debug-trigger".into())
+        .spawn(move || {
+            loop {
+                thread::sleep(std::time::Duration::from_millis(250));
+                if std::fs::remove_file(&path).is_ok() {
+                    handle.set_view(hark_overlay::View::Hint("Memory check".into()));
+                }
+            }
+        });
+}
+
 /// Starts the agent. Blocks on the main thread until Quit.
 pub fn run() -> Result<()> {
     crate::logging::init();
@@ -112,6 +131,7 @@ pub fn run() -> Result<()> {
         }
     };
     let quit = handle.clone();
+    spawn_debug_trigger(&handle);
     let worker_tx = tx.clone();
     let tray_tx = tx.clone();
     let controller = thread::Builder::new()
