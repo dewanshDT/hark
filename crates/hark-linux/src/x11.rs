@@ -99,32 +99,67 @@ pub fn grab(keysym: u32, modifiers: u16, tx: Sender<Edge>) -> Result<X11Hotkey> 
     Ok(X11Hotkey { _thread: thread })
 }
 
-/// Types `text` with XTest: each character is mapped onto a spare keycode by rewriting its
-/// keysym, pressed and released.
+/// Types `text` with XTest. Each distinct character gets a keycode that has no keysym, so the
+/// mapping holds the whole chunk while the key events are sent and clients that read it late
+/// still decode every character; the mapping is cleared afterwards.
 pub fn type_text(text: &str) -> Result<()> {
     let (conn, screen) = RustConnection::connect(None).map_err(Error::sys)?;
     let root = conn.setup().roots[screen].root;
-    let setup = conn.setup();
-    let (min, max) = (setup.min_keycode, setup.max_keycode);
-    let spare = max;
-    for c in text.chars() {
-        let sym = match c {
-            '\n' => 0xFF0D,
-            '\t' => 0xFF09,
-            c if (c as u32) < 0x100 => c as u32,
-            c => 0x0100_0000 + c as u32,
-        };
-        conn.change_keyboard_mapping(1, spare, 1, &[sym]).map_err(Error::sys)?;
-        conn.flush().map_err(Error::sys)?;
-        // The server must process the mapping change before the fake events.
-        conn.get_input_focus().map_err(Error::sys)?.reply().map_err(Error::sys)?;
-        for ty in [KEY_PRESS, KEY_RELEASE] {
-            conn.xtest_fake_input(ty, spare, 0, root, 0, 0, 0).map_err(Error::sys)?;
-        }
-        conn.flush().map_err(Error::sys)?;
-        conn.get_input_focus().map_err(Error::sys)?.reply().map_err(Error::sys)?;
+    let (min, max) = (conn.setup().min_keycode, conn.setup().max_keycode);
+    let map = conn
+        .get_keyboard_mapping(min, max - min + 1)
+        .map_err(Error::sys)?
+        .reply()
+        .map_err(Error::sys)?;
+    let per = map.keysyms_per_keycode as usize;
+    let free: Vec<u8> = map
+        .keysyms
+        .chunks(per)
+        .enumerate()
+        .filter(|(_, syms)| syms.iter().all(|s| *s == 0))
+        .map(|(i, _)| min + i as u8)
+        .collect();
+    if free.is_empty() {
+        return Err(Error::Unavailable("no unused keycode to type with".into()));
     }
-    let _ = min;
+    let sync = |c: &RustConnection| -> Result<()> {
+        c.flush().map_err(Error::sys)?;
+        c.get_input_focus().map_err(Error::sys)?.reply().map_err(Error::sys)?;
+        Ok(())
+    };
+    let chars: Vec<char> = text.chars().collect();
+    for chunk in chars.chunks(free.len()) {
+        let mut distinct: Vec<char> = Vec::new();
+        for c in chunk {
+            if !distinct.contains(c) && distinct.len() < free.len() {
+                distinct.push(*c);
+            }
+        }
+        for (c, code) in distinct.iter().zip(&free) {
+            let sym = match c {
+                '\n' => 0xFF0D,
+                '\t' => 0xFF09,
+                c if (*c as u32) < 0x100 => *c as u32,
+                c => 0x0100_0000 + *c as u32,
+            };
+            conn.change_keyboard_mapping(1, *code, 1, &[sym]).map_err(Error::sys)?;
+        }
+        sync(&conn)?;
+        for c in chunk {
+            let Some(i) = distinct.iter().position(|d| d == c) else {
+                continue;
+            };
+            for ty in [KEY_PRESS, KEY_RELEASE] {
+                conn.xtest_fake_input(ty, free[i], 0, root, 0, 0, 0).map_err(Error::sys)?;
+            }
+        }
+        sync(&conn)?;
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        for code in free.iter().take(distinct.len()) {
+            conn.change_keyboard_mapping(1, *code, 1, &[0]).map_err(Error::sys)?;
+        }
+        sync(&conn)?;
+    }
     Ok(())
 }
 
