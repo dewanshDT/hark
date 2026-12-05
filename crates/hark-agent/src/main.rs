@@ -3,6 +3,7 @@
 
 mod app;
 mod app_server;
+mod command;
 mod config_watch;
 mod controller;
 mod history_sink;

@@ -75,6 +75,17 @@ impl Hotkey {
         self.inner.set_shortcut(shortcut);
     }
 
+    /// Watches this chord as "paste the last dictation"; `None` stops watching it.
+    pub fn set_paste_shortcut(&self, shortcut: Option<Shortcut>) {
+        self.inner.set_paste_shortcut(shortcut);
+    }
+
+    /// Whether the paste chord has anything to do; while false it passes through to the app
+    /// underneath instead of being swallowed.
+    pub fn set_can_paste(&self, can: bool) {
+        self.inner.set_can_paste(can);
+    }
+
     /// While on, the tap reports what the user presses as [`KeyEvent::Captured`] (and swallows
     /// it, with Accessibility) instead of watching for the shortcut.
     pub fn set_recording(&self, on: bool) {

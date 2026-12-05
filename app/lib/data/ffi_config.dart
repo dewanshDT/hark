@@ -64,6 +64,7 @@ HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
   captionBackgroundColor: s.captionBackgroundColor,
   speechModelId: s.speechModelId,
   cleanupEnabled: s.cleanupEnabled,
+  removeFillers: s.removeFillers,
   cleanupModelId: s.cleanupModelId,
   vocabulary: s.vocabulary,
   replacements: {for (final r in s.replacements) r.heard: r.meant},
@@ -94,6 +95,7 @@ FfiSettings _toFfi(HarkSettings s) => FfiSettings(
   captionBackgroundColor: s.captionBackgroundColor,
   speechModelId: s.speechModelId,
   cleanupEnabled: s.cleanupEnabled,
+  removeFillers: s.removeFillers,
   cleanupModelId: s.cleanupModelId,
   vocabulary: s.vocabulary,
   replacements: [

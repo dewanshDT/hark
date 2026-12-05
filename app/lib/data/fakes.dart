@@ -383,20 +383,25 @@ class FakeModelsRepository implements ModelsRepository {
   @override
   Future<CleanupCheck> checkCleanup(String id) async {
     await Future<void>.delayed(tick);
-    return checks[id] ??
-        switch (id) {
-          'gemma3-1b' => const CleanupCheck(
-            modelId: 'gemma3-1b',
-            secondsPerSegment: 0.38,
-            keepChangedPct: 11.3,
-          ),
-          _ => CleanupCheck(
-            modelId: id,
-            secondsPerSegment: 1.05,
-            keepChangedPct: 0,
-          ),
-        };
+    final check = _check(id);
+    _replace(id, (m) => m.copyWith(secondsPerSegment: check.secondsPerSegment));
+    return check;
   }
+
+  CleanupCheck _check(String id) =>
+      checks[id] ??
+      switch (id) {
+        'gemma3-1b' => const CleanupCheck(
+          modelId: 'gemma3-1b',
+          secondsPerSegment: 0.38,
+          keepChangedPct: 11.3,
+        ),
+        _ => CleanupCheck(
+          modelId: id,
+          secondsPerSegment: 1.05,
+          keepChangedPct: 0,
+        ),
+      };
 }
 
 class FakeAgentRepository implements AgentRepository {

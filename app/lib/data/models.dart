@@ -40,6 +40,7 @@ class HarkSettings {
     this.captionBackgroundColor = '#080808',
     this.speechModelId = 'moonshine-base',
     this.cleanupEnabled = false,
+    this.removeFillers = true,
     this.cleanupModelId = 'qwen3-4b',
     this.vocabulary = const [
       'Dewansh',
@@ -79,6 +80,9 @@ class HarkSettings {
   final String captionBackgroundColor;
   final String speechModelId;
   final bool cleanupEnabled;
+
+  /// Drops "um" and "uh" before anything else; works with clean-up off.
+  final bool removeFillers;
   final String cleanupModelId;
   final List<String> vocabulary;
   final Map<String, String> replacements;
@@ -114,6 +118,7 @@ class HarkSettings {
     String? captionBackgroundColor,
     String? speechModelId,
     bool? cleanupEnabled,
+    bool? removeFillers,
     String? cleanupModelId,
     List<String>? vocabulary,
     Map<String, String>? replacements,
@@ -143,6 +148,7 @@ class HarkSettings {
         captionBackgroundColor ?? this.captionBackgroundColor,
     speechModelId: speechModelId ?? this.speechModelId,
     cleanupEnabled: cleanupEnabled ?? this.cleanupEnabled,
+    removeFillers: removeFillers ?? this.removeFillers,
     cleanupModelId: cleanupModelId ?? this.cleanupModelId,
     vocabulary: vocabulary ?? this.vocabulary,
     replacements: replacements ?? this.replacements,
@@ -253,6 +259,7 @@ class ModelInfo {
     required this.status,
     this.accuracy,
     this.speed,
+    this.secondsPerSegment,
     this.memoryMb = 0,
     this.diskMb = 0,
     this.recommended = false,
@@ -269,11 +276,18 @@ class ModelInfo {
 
   /// Times real time on this device; null until measured.
   final double? speed;
+
+  /// Clean-up models: seconds per sentence from the last check; null until checked.
+  final double? secondsPerSegment;
   final int memoryMb;
   final int diskMb;
   final bool recommended;
 
-  ModelInfo copyWith({ModelStatus? status, double? speed}) => ModelInfo(
+  ModelInfo copyWith({
+    ModelStatus? status,
+    double? speed,
+    double? secondsPerSegment,
+  }) => ModelInfo(
     id: id,
     kind: kind,
     name: name,
@@ -281,6 +295,7 @@ class ModelInfo {
     status: status ?? this.status,
     accuracy: accuracy,
     speed: speed ?? this.speed,
+    secondsPerSegment: secondsPerSegment ?? this.secondsPerSegment,
     memoryMb: memoryMb,
     diskMb: diskMb,
     recommended: recommended,
