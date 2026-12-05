@@ -1,0 +1,116 @@
+   Compiling hark-platform v0.4.0 (/home/dewansh/storm/workspaces/scratch/hark-wt-w0/crates/hark-platform)
+   Compiling hark-overlay v0.4.0 (/home/dewansh/storm/workspaces/scratch/hark-wt-w0/crates/hark-overlay)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.26s
+     Running unittests src/lib.rs (target/debug/build/hark-overlay/8b63833229d4a7b0/out/hark_overlay-8b63833229d4a7b0)
+
+running 55 tests
+test diff::tests::ignores_case_and_punctuation ... ok
+test diff::tests::empty_cleaned_strikes_everything ... ok
+test diff::tests::counts_runs_of_edits ... ok
+test diff::tests::replaced_words_are_struck ... ok
+test diff::tests::keeps_every_raw_word_in_order ... ok
+test layout::tests::a_toast_note_is_a_band_below_the_toast ... ok
+test diff::tests::strikes_fillers ... ok
+test layout::tests::colours_come_from_the_config ... ok
+test layout::tests::hint_has_no_hits_and_one_band ... ok
+test layout::tests::alignment_pins_rows_to_an_edge ... ok
+test layout::tests::hit_at_finds_the_pill_under_the_pointer ... ok
+test layout::tests::a_narrow_screen_wraps_instead_of_clipping ... ok
+test layout::tests::listening_has_a_chip_row_then_bands_with_a_gap ... ok
+test layout::tests::hits_match_the_view_model_buttons ... ok
+test layout::tests::long_captions_wrap_into_stacked_bands_that_touch ... ok
+test layout::tests::many_pills_wrap_into_rows_10_pt_apart ... ok
+test layout::tests::everything_stays_inside_the_window ... ok
+test layout::tests::pulses_mark_the_dot_and_the_working_dots ... ok
+test layout::tests::rgba_from_token ... ok
+test layout::tests::review_has_pill_hits_in_a_row_8_pt_apart ... ok
+test layout::tests::line_gap_spaces_bands_apart ... ok
+test layout::tests::struck_words_get_a_line_that_joins_neighbours ... ok
+test layout::tests::target_chip_sits_8_pt_right_of_the_listening_chip ... ok
+test layout::tests::toast_buttons_sit_inside_the_toast ... ok
+test model::tests::a_hint_is_one_band_that_fades_and_is_click_through ... ok
+test layout::tests::words_carry_their_index_and_dim_unsettled_ones ... ok
+test model::tests::click_through_unless_buttons ... ok
+test model::tests::a_toast_note_is_a_band_under_the_pill ... ok
+test model::tests::fix_count_wording ... ok
+test model::tests::lines_are_clamped ... ok
+test model::tests::listening_chip_and_target ... ok
+test model::tests::no_target_chip_without_an_app ... ok
+test model::tests::nothing_heard_names_the_shortcut ... ok
+test model::tests::pills_wrap_into_rows ... ok
+test model::tests::review_copy_button_confirms ... ok
+test model::tests::notices_are_one_sentence_and_offer_their_fix ... ok
+test model::tests::review_has_one_primary_and_key_hints ... ok
+test model::tests::review_original_swaps_text_and_toggle ... ok
+test model::tests::older_lines_roll_away ... ok
+test model::tests::tidying_up_keeps_the_raw_captions ... ok
+test model::tests::struck_runs_join ... ok
+test model::tests::unsettled_words_are_dim ... ok
+test model::tests::toast_is_one_pill_with_undo_and_original ... ok
+test model::tests::warming_shows_dots_band ... ok
+test placement::tests::bottom_is_centred_104_above_the_bottom ... ok
+test placement::tests::corner_text_aligns_to_its_edge ... ok
+test placement::tests::corners_hug_their_side ... ok
+test placement::tests::narrow_screens_limit_the_width ... ok
+test placement::tests::side_alignment_pins_to_the_column_edge ... ok
+test placement::tests::top_clears_the_menu_bar ... ok
+test text::tests::empty_input_has_no_lines ... ok
+test text::tests::long_word_gets_its_own_line ... ok
+test text::tests::wraps_on_width ... ok
+test text::tests::inter_is_wider_for_bigger_text_and_heavier_weight ... ok
+test soft::tests::renders_a_caption_with_transparent_corners_and_ink ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/hark-platform/5217bce9cb37bfb4/out/hark_platform-5217bce9cb37bfb4)
+
+running 34 tests
+test keys::tests::chord_key_up_after_modifier_release_still_ends ... ok
+test keys::tests::chord_needs_exact_modifiers ... ok
+test keys::tests::chord_once_per_hold ... ok
+test keys::tests::esc_down_swallowed_then_flag_cleared_still_swallows_up ... ok
+test keys::tests::fn_transitions_only ... ok
+test keys::tests::esc_swallow_follows_flag_and_pairs_with_key_up ... ok
+test keys::tests::modifier_shortcut_flags_changed_are_only_observed ... ok
+test keys::tests::modifiers_clear_ignores_device_bits_and_fn ... ok
+test keys::tests::esc_still_cancels_with_any_shortcut ... ok
+test keys::tests::only_marked_events_are_synthetic ... ok
+test keys::tests::fn_tracker_ignores_other_shortcuts_flags ... ok
+test keys::tests::recorder_reports_keys_with_the_modifiers_held ... ok
+test keys::tests::recorder_ignores_a_modifier_that_became_a_combination ... ok
+test keys::tests::recorder_reports_a_lone_modifier_on_release ... ok
+test keys::tests::recorder_reports_esc_and_ignores_fn_flag_on_arrows ... ok
+test keys::tests::right_modifier_chord_cancels_once ... ok
+test keys::tests::standalone_key_swallows_and_pairs ... ok
+test perm::tests::av_status_mapping ... ok
+test perm::tests::pane_urls ... ok
+test text::tests::chunks_empty ... ok
+test text::tests::chunks_keep_surrogate_pairs_whole ... ok
+test text::tests::chunks_respect_limit_and_roundtrip ... ok
+test text::tests::focused_element_classes ... ok
+test text::tests::chunks_of_200_never_exceed_the_limit ... ok
+test text::tests::insertion_order ... ok
+test text::tests::no_type_apps ... ok
+test text::tests::plan_mapping ... ok
+test win_machine::tests::another_key_while_held_is_one_chord ... ok
+test win_machine::tests::esc_is_swallowed_only_while_dictating ... ok
+test win_machine::tests::hold_gives_press_and_release_and_swallows_repeats ... ok
+test win_machine::tests::other_keys_pass_when_idle ... ok
+test win_machine::tests::recording_captures_a_lone_modifier_on_release ... ok
+test win_machine::tests::recording_ignores_a_modifier_used_in_a_chord ... ok
+test win_machine::tests::shortcut_mapping ... ok
+
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hark_overlay
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hark_platform
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
