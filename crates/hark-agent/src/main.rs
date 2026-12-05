@@ -84,8 +84,10 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         None => {
-            if cfg!(not(target_os = "macos")) {
-                eprintln!("hark-agent is built for macOS: this build has no fn key or menu bar");
+            if cfg!(not(any(target_os = "macos", windows))) {
+                eprintln!(
+                    "hark-agent is built for macOS and Windows: this build has no hotkey or tray"
+                );
             }
             match app::run() {
                 Ok(()) => ExitCode::SUCCESS,

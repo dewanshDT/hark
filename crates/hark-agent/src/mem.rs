@@ -24,7 +24,31 @@ mod imp {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+mod imp {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+
+    /// Working set, the figure Task Manager shows as Memory.
+    pub fn rss_bytes(pid: u32) -> Option<u64> {
+        // SAFETY: query-only handle, counters struct sized as the API requires, handle closed after.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+            let mut c = PROCESS_MEMORY_COUNTERS {
+                cb,
+                ..Default::default()
+            };
+            let ok = GetProcessMemoryInfo(h, &mut c, cb);
+            let _ = CloseHandle(h);
+            ok.ok()?;
+            Some(c.WorkingSetSize as u64)
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod imp {
     pub fn rss_bytes(pid: u32) -> Option<u64> {
         let text = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;

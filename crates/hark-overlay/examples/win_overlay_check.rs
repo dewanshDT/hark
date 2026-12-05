@@ -20,10 +20,10 @@ mod imp {
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, MSG, PM_REMOVE,
-        PeekMessageW, RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, SetForegroundWindow,
-        ShowWindow, TranslateMessage, WNDCLASSW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
-        GetSystemMetrics, WINDOW_EX_STYLE,
+        CreateWindowExW, DefWindowProcW, DispatchMessageW, GetForegroundWindow, GetSystemMetrics,
+        MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW,
+        SetForegroundWindow, ShowWindow, TranslateMessage, WINDOW_EX_STYLE, WNDCLASSW,
+        WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
     };
     use windows::core::w;
 
@@ -72,7 +72,15 @@ mod imp {
                 ..Default::default()
             };
             let mut buf = vec![0u8; (w * h * 4) as usize];
-            GetDIBits(mem, bmp, 0, h as u32, Some(buf.as_mut_ptr().cast()), &mut info, DIB_RGB_COLORS);
+            GetDIBits(
+                mem,
+                bmp,
+                0,
+                h as u32,
+                Some(buf.as_mut_ptr().cast()),
+                &mut info,
+                DIB_RGB_COLORS,
+            );
             SelectObject(mem, old);
             let _ = DeleteObject(bmp.into());
             let _ = DeleteDC(mem);
@@ -82,7 +90,9 @@ mod imp {
     }
 
     pub fn run() {
-        let out = std::env::args().nth(1).unwrap_or_else(|| "win-overlay.png".into());
+        let out = std::env::args()
+            .nth(1)
+            .unwrap_or_else(|| "win-overlay.png".into());
         // SAFETY: creates a full-screen bright orange backdrop window.
         let (sw, sh, _backdrop) = unsafe {
             let hi = GetModuleHandleW(None).unwrap();
@@ -147,7 +157,10 @@ mod imp {
             scale: 1.0,
             ..State::default()
         };
-        assert!(draw(&mut layer, &plan, (ox as f32, oy as f32), &state), "UpdateLayeredWindow");
+        assert!(
+            draw(&mut layer, &plan, (ox as f32, oy as f32), &state),
+            "UpdateLayeredWindow"
+        );
         pump(700);
         let fg_after = unsafe { GetForegroundWindow() };
 
@@ -176,9 +189,18 @@ mod imp {
 
         let orange = |p: [u8; 3]| p[0] > 200 && p[1] > 90 && p[1] < 170 && p[2] < 40;
         assert!(orange(outside), "backdrop not orange: {outside:?}");
-        assert!(orange(corner), "rounded corner is not transparent: {corner:?}");
-        assert!(!orange(inside) && inside[0] < 120, "band not drawn dark: {inside:?}");
-        assert!(inside[0] > 0 || inside[1] > 0, "band is fully opaque black, alpha lost: {inside:?}");
+        assert!(
+            orange(corner),
+            "rounded corner is not transparent: {corner:?}"
+        );
+        assert!(
+            !orange(inside) && inside[0] < 120,
+            "band not drawn dark: {inside:?}"
+        );
+        assert!(
+            inside[0] > 0 || inside[1] > 0,
+            "band is fully opaque black, alpha lost: {inside:?}"
+        );
         assert_eq!(fg_before, fg_after, "overlay stole focus");
         drop(layer);
         println!("overlay check OK");

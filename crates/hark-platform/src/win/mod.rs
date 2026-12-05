@@ -11,8 +11,8 @@ use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, w};
 
-pub(crate) use focus::{activate_app, focused_field, frontmost_app};
 pub use focus::{FocusInfo, focus_info};
+pub(crate) use focus::{activate_app, focused_field, frontmost_app};
 pub(crate) use hook::HotkeyInner;
 pub use input::clipboard_text;
 pub(crate) use input::{copy_to_clipboard, paste, send_undo};
@@ -37,7 +37,16 @@ pub(crate) fn request_accessibility() -> bool {
 
 pub(crate) fn open_url(url: &str) -> Result<()> {
     // SAFETY: ShellExecuteW with a valid NUL-terminated URL.
-    let rc = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL) };
+    let rc = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            &HSTRING::from(url),
+            None,
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
     if rc.0 as isize > 32 {
         Ok(())
     } else {

@@ -10,10 +10,10 @@ impl Tray for NullTray {
     fn update(&mut self, _: MenuModel) {}
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub use mac::{MacTray, install};
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod mac {
     use std::cell::RefCell;
     use std::sync::Arc;
@@ -44,7 +44,15 @@ mod mac {
     }
 
     fn icon(state: IconState, frame: usize) -> (Icon, bool) {
-        let img = icons::render(state, frame);
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut img = icons::render(state, frame);
+        // The taskbar has no template tinting; the default dark taskbar needs a light glyph.
+        #[cfg(windows)]
+        if img.template {
+            for px in img.rgba.chunks_mut(4) {
+                px[..3].fill(255);
+            }
+        }
         let icon = Icon::from_rgba(img.rgba, icons::SIZE, icons::SIZE)
             .expect("the icon canvas is a valid RGBA buffer");
         (icon, img.template)

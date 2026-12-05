@@ -15,8 +15,15 @@ pub(crate) fn enabled() -> bool {
     let mut size = 0u32;
     // SAFETY: size-only query of a string value.
     unsafe {
-        RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, None, Some(&mut size))
-            == ERROR_SUCCESS
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            RUN,
+            NAME,
+            RRF_RT_REG_SZ,
+            None,
+            None,
+            Some(&mut size),
+        ) == ERROR_SUCCESS
     }
 }
 

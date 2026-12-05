@@ -16,8 +16,8 @@ use windows::Win32::UI::Accessibility::{
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 use windows::core::{Interface, PWSTR};
 
-use crate::text::Field;
 use crate::AppInfo;
+use crate::text::Field;
 
 /// What UI Automation says has keyboard focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,7 +36,12 @@ fn exe_of(pid: u32) -> Option<String> {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = [0u16; MAX_PATH as usize];
         let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_FORMAT(0), PWSTR(buf.as_mut_ptr()), &mut len);
+        let ok = QueryFullProcessImageNameW(
+            h,
+            PROCESS_NAME_FORMAT(0),
+            PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        );
         let _ = CloseHandle(h);
         ok.ok()?;
         Some(String::from_utf16_lossy(&buf[..len as usize]))
@@ -53,7 +58,10 @@ pub(crate) fn frontmost_app() -> Option<AppInfo> {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         let exe = exe_of(pid)?;
-        let file = Path::new(&exe).file_name()?.to_string_lossy().to_lowercase();
+        let file = Path::new(&exe)
+            .file_name()?
+            .to_string_lossy()
+            .to_lowercase();
         let name = Path::new(&exe).file_stem()?.to_string_lossy().into_owned();
         Some(AppInfo {
             name,

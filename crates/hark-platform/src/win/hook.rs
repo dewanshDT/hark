@@ -37,9 +37,9 @@ unsafe extern "system" fn proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         if (down || up) && !injected {
             if let Ok(mut guard) = live().try_lock() {
                 if let Some(l) = guard.as_mut() {
-                    let v = l
-                        .machine
-                        .on_key(kb.vkCode, down, l.capture_esc.load(Ordering::Relaxed));
+                    let v =
+                        l.machine
+                            .on_key(kb.vkCode, down, l.capture_esc.load(Ordering::Relaxed));
                     if let Some(e) = v.event {
                         let _ = l.sender.send(msg(e));
                     }

@@ -236,7 +236,12 @@ mod tests {
         let mut m = Machine::new(VK_RCONTROL);
         let out = run(
             &mut m,
-            &[(VK_RCONTROL, true), (0x43, true), (0x43, false), (0x56, true)],
+            &[
+                (VK_RCONTROL, true),
+                (0x43, true),
+                (0x43, false),
+                (0x56, true),
+            ],
         );
         assert_eq!(out[1], (Some(KeyEvent::FnChord), false));
         assert_eq!(out[3], (None, false));
@@ -245,7 +250,10 @@ mod tests {
     #[test]
     fn other_keys_pass_when_idle() {
         let mut m = Machine::new(VK_RCONTROL);
-        assert_eq!(run(&mut m, &[(0x41, true), (VK_LCONTROL, true)]), vec![(None, false); 2]);
+        assert_eq!(
+            run(&mut m, &[(0x41, true), (VK_LCONTROL, true)]),
+            vec![(None, false); 2]
+        );
     }
 
     #[test]
@@ -268,7 +276,10 @@ mod tests {
         assert_eq!(out[0], (None, true));
         assert_eq!(
             out[1],
-            (Some(KeyEvent::Captured(Capture::Right(RightModifier::Option))), true)
+            (
+                Some(KeyEvent::Captured(Capture::Right(RightModifier::Option))),
+                true
+            )
         );
     }
 
@@ -276,14 +287,20 @@ mod tests {
     fn recording_ignores_a_modifier_used_in_a_chord() {
         let mut m = Machine::new(VK_RCONTROL);
         m.set_recording(true);
-        let out = run(&mut m, &[(VK_LCONTROL, true), (0x43, true), (VK_LCONTROL, false)]);
+        let out = run(
+            &mut m,
+            &[(VK_LCONTROL, true), (0x43, true), (VK_LCONTROL, false)],
+        );
         assert!(out.iter().all(|(e, s)| e.is_none() && *s));
     }
 
     #[test]
     fn shortcut_mapping() {
         assert_eq!(target_vk(&Shortcut::Fn), Some(VK_RCONTROL));
-        assert_eq!(target_vk(&Shortcut::Modifier(RightModifier::Cmd)), Some(VK_RWIN));
+        assert_eq!(
+            target_vk(&Shortcut::Modifier(RightModifier::Cmd)),
+            Some(VK_RWIN)
+        );
         assert_eq!(target_vk(&Shortcut::Key(105)), Some(0x7C));
         assert_eq!(target_vk(&Shortcut::Chord(vec![Modifier::Ctrl], 49)), None);
     }
