@@ -21,6 +21,31 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  platform:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-platform
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: hark-platform tests (hook, SendInput, clipboard, UIA, autostart)
+        shell: bash
+        run: cargo test -p hark-platform -- --test-threads=1 --nocapture
+      - name: hark-overlay tests with the soft renderer
+        shell: bash
+        run: cargo test -p hark-overlay --features soft
+      - name: Overlay over a coloured window, screenshot and transparency check
+        shell: bash
+        run: cargo run --release -p hark-overlay --features soft --example win_overlay_check -- win-overlay.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-overlay
+          path: win-overlay.png
+          retention-days: 14
+
   rust:
     runs-on: windows-latest
     steps:

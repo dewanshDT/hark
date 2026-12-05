@@ -175,7 +175,14 @@ impl BenchResult {
     }
 }
 
+/// Process peak resident set size in MB (not measured off Unix).
+#[cfg(not(unix))]
+pub fn peak_rss_mb() -> Option<u64> {
+    None
+}
+
 /// Process peak resident set size in MB.
+#[cfg(unix)]
 pub fn peak_rss_mb() -> Option<u64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
     // SAFETY: `usage` is a valid out-pointer for getrusage.

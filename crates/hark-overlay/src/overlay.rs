@@ -21,7 +21,12 @@ fn new_surface() -> Box<dyn Surface> {
     Box::<crate::native::NativeSurface>::default()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(windows, feature = "soft"))]
+fn new_surface() -> Box<dyn Surface> {
+    Box::<crate::winlayer::WinSurface>::default()
+}
+
+#[cfg(not(any(target_os = "macos", all(windows, feature = "soft"))))]
 fn new_surface() -> Box<dyn Surface> {
     Box::<crate::slint_surface::SlintSurface>::default()
 }

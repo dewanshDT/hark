@@ -10,9 +10,11 @@ description = "Local LLM transcript cleanup: llama.cpp backend, rolling context 
 [dependencies]
 hark-core = { path = "../hark-core" }
 llama-cpp-2 = "0.1.161"
-libc = "0.2"
 regex = "1"
 thiserror = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 llama-cpp-2 = { version = "0.1.161", features = ["metal"] }

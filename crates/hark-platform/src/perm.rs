@@ -32,6 +32,13 @@ pub enum Pane {
 
 impl Pane {
     pub(crate) fn url(self) -> &'static str {
+        if cfg!(windows) {
+            return match self {
+                Pane::Microphone => "ms-settings:privacy-microphone",
+                Pane::Accessibility => "ms-settings:easeofaccess",
+                Pane::Keyboard => "ms-settings:keyboard",
+            };
+        }
         match self {
             Pane::Microphone => {
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"

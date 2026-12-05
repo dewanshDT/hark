@@ -10,9 +10,20 @@ mod text;
 #[cfg(target_os = "macos")]
 #[path = "mac/mod.rs"]
 mod sys;
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[path = "win/mod.rs"]
+mod sys;
+#[cfg(not(any(target_os = "macos", windows)))]
 #[path = "stub.rs"]
 mod sys;
+
+#[cfg(all(test, not(windows)))]
+#[allow(dead_code)]
+#[path = "win/machine.rs"]
+mod win_machine;
+
+#[cfg(windows)]
+pub use sys::{FocusInfo, clipboard_text, focus_info};
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
