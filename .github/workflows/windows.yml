@@ -19,6 +19,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  LLAMA_STATIC_CRT: "1"
 
 jobs:
   platform:
