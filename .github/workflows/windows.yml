@@ -20,6 +20,7 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   LLAMA_STATIC_CRT: "1"
+  CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
 
 jobs:
   platform:
