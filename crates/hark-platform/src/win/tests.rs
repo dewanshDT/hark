@@ -7,12 +7,13 @@ use std::time::Duration;
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::AttachThreadInput;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, SendInput, SetFocus, VK_RCONTROL, VK_MENU,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, GetWindowTextW,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, GetWindowTextW,
     GetWindowTextLengthW, MSG, PostMessageW, RegisterClassW, SetForegroundWindow, ShowWindow,
     SW_SHOW, TranslateMessage, WM_CLOSE, WM_QUIT, WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW,
     WS_VISIBLE, ES_AUTOHSCROLL, ES_MULTILINE, ES_AUTOVSCROLL, WS_EX_TOPMOST, WS_VSCROLL,
@@ -20,6 +21,38 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::{InsertMethod, InsertOutcome, KeyEvent, Shortcut};
+
+/// Runs on the window's own thread: focus is per input queue, so SetFocus must come from it.
+fn take_focus(top: HWND, edit: HWND) {
+    let alt = |up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_MENU,
+                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                dwExtraInfo: super::input::SYNTHETIC_MARK,
+                ..Default::default()
+            },
+        },
+    };
+    unsafe {
+        for _ in 0..10 {
+            SendInput(&[alt(false), alt(true)], size_of::<INPUT>() as i32);
+            let fg = GetForegroundWindow();
+            let fg_thread = GetWindowThreadProcessId(fg, None);
+            let me = windows::Win32::System::Threading::GetCurrentThreadId();
+            let _ = AttachThreadInput(fg_thread, me, true);
+            let _ = SetForegroundWindow(top);
+            let _ = SetFocus(Some(edit));
+            let _ = AttachThreadInput(fg_thread, me, false);
+            if GetForegroundWindow() == top {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    std::thread::sleep(Duration::from_millis(200));
+}
 
 unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> windows::Win32::Foundation::LRESULT {
     unsafe { DefWindowProcW(h, m, w, l) }
@@ -94,6 +127,7 @@ impl Window {
             )
             .unwrap();
             let _ = ShowWindow(top, SW_SHOW);
+            take_focus(top, edit);
             tx.send((raw(top), raw(edit), windows::Win32::System::Threading::GetCurrentThreadId())).unwrap();
             let mut m = MSG::default();
             while GetMessageW(&mut m, None, 0, 0).as_bool() {
@@ -108,29 +142,8 @@ impl Window {
             thread,
             pump: Some(pump),
         };
-        w.focus();
+        assert_eq!(unsafe { GetForegroundWindow() }, w.top, "test window is not in the foreground");
         w
-    }
-
-    fn focus(&self) {
-        // A synthetic Alt tap lets this process take the foreground in a background CI session.
-        let alt = |up: bool| INPUT {
-            r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 {
-                ki: KEYBDINPUT {
-                    wVk: VK_MENU,
-                    dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
-                    dwExtraInfo: super::input::SYNTHETIC_MARK,
-                    ..Default::default()
-                },
-            },
-        };
-        unsafe {
-            SendInput(&[alt(false), alt(true)], size_of::<INPUT>() as i32);
-            let _ = SetForegroundWindow(self.top);
-            let _ = SetFocus(Some(self.edit));
-        }
-        std::thread::sleep(Duration::from_millis(300));
     }
 
     fn text(&self) -> String {

@@ -78,6 +78,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(windows))]
     fn pane_urls() {
         assert!(Pane::Microphone.url().ends_with("Privacy_Microphone"));
         assert!(Pane::Accessibility.url().ends_with("Privacy_Accessibility"));
