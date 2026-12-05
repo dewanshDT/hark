@@ -348,13 +348,43 @@ fn first_message_must_be_hello() {
 }
 
 #[test]
+fn a_blocked_read_does_not_block_a_write_on_the_same_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("duplex.sock");
+    let listener = socket::listen_at(&path).unwrap();
+    let server = std::thread::spawn(move || {
+        let conn = std::sync::Arc::new(socket::accept(&listener).unwrap());
+        let reader = {
+            let conn = conn.clone();
+            std::thread::spawn(move || read_frame(&mut &*conn).unwrap())
+        };
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        write_message(
+            &mut &*conn,
+            &Message::Partial {
+                text: "hi".into(),
+                stable_words: 0,
+            },
+        )
+        .unwrap();
+        reader.join().unwrap()
+    });
+    let conn = socket::connect_at(&path).unwrap();
+    match read_frame(&mut &conn).unwrap() {
+        Frame::Control(Message::Partial { text, .. }) => assert_eq!(text, "hi"),
+        _ => panic!("unexpected frame"),
+    }
+    write_audio(&mut &conn, &[0.5; 16]).unwrap();
+    assert!(matches!(server.join().unwrap(), Frame::Audio(_)));
+}
+
+#[test]
 fn frames_flow_over_a_real_local_socket() {
-    use interprocess::local_socket::traits::Listener as _;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("t.sock");
     let listener = socket::listen_at(&path).unwrap();
     let server = std::thread::spawn(move || {
-        let mut conn = listener.accept().unwrap();
+        let mut conn = socket::accept(&listener).unwrap();
         let peer = handshake(&mut (&conn), &mut (&conn), Role::Worker).unwrap();
         let Frame::Audio(samples) = read_frame(&mut conn).unwrap() else {
             panic!("not audio")

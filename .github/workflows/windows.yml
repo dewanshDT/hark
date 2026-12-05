@@ -23,6 +23,20 @@ env:
   CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
 
 jobs:
+  ipc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-ipc
+          cache-on-failure: true
+      - name: hark-ipc and hark-app-client tests (AF_UNIX sockets)
+        timeout-minutes: 12
+        shell: bash
+        run: cargo test -p hark-ipc -p hark-app-client --no-fail-fast -- --nocapture
+
   platform:
     runs-on: windows-latest
     steps:
@@ -107,6 +121,7 @@ jobs:
         shell: bash
         run: ls -l target/release/*.exe | awk '{print $5, $9}'
       - name: Test workspace
+        timeout-minutes: 30
         shell: bash
         run: cargo test --workspace
       - name: Worker speed, moonshine-base on jfk.wav
