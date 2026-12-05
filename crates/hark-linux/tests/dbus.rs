@@ -53,7 +53,7 @@ fn respond(conn: &zbus::blocking::Connection, hdr: &Header<'_>, options: &HashMa
 
 #[zbus::interface(name = "org.freedesktop.portal.GlobalShortcuts")]
 impl MockPortal {
-    #[zbus(property)]
+    #[zbus(property, name = "version")]
     fn version(&self) -> u32 {
         1
     }
