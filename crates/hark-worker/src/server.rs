@@ -425,6 +425,7 @@ mod tests {
             last_partial: String::new(),
             last_partial_at: None,
             last_open_samples: 0,
+            speaking: false,
         }
     }
 
