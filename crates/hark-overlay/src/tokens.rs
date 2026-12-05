@@ -128,6 +128,22 @@ pub const WORD_FADE_SECONDS: f32 = 0.25;
 pub const PULSE_SECONDS: f32 = 1.2;
 /// Overlay metric `fadeOutSeconds`.
 pub const FADE_OUT_SECONDS: f32 = 0.3;
+/// Overlay metric `meterBarWidth`.
+pub const METER_BAR_WIDTH: f32 = 3.0;
+/// Overlay metric `meterBarGap`.
+pub const METER_BAR_GAP: f32 = 2.0;
+/// Overlay metric `meterMinHeight`.
+pub const METER_MIN_HEIGHT: f32 = 4.0;
+/// Overlay metric `meterMaxHeight`.
+pub const METER_MAX_HEIGHT: f32 = 12.0;
+/// Overlay metric `tickerWidth`.
+pub const TICKER_WIDTH: f32 = 380.0;
+/// Overlay metric `tickerPaddingX`.
+pub const TICKER_PADDING_X: f32 = 16.0;
+/// Overlay metric `tickerPaddingY`.
+pub const TICKER_PADDING_Y: f32 = 6.0;
+/// Overlay metric `tickerFade`.
+pub const TICKER_FADE: f32 = 40.0;
 
 /// The UI font family.
 pub const FONT_FAMILY: &str = "Inter";

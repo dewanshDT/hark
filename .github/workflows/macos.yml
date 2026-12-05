@@ -125,6 +125,14 @@ jobs:
           (sleep 4; screencapture -x overlay-screen.png || true) &
           target/release/examples/overlay_demo --smoke --backdrop
           wait
+      - name: Overlay meter and compact line over the backdrop
+        run: |
+          (sleep 4; screencapture -x overlay-meter.png || true) &
+          target/release/examples/overlay_demo --hold 7 --backdrop
+          wait
+          (sleep 4; screencapture -x overlay-compact.png || true) &
+          target/release/examples/overlay_demo --hold 7 --backdrop --position compact
+          wait
       - name: Build the AppKit prototype
         run: prototypes/overlay-appkit/build.sh
       - uses: actions/upload-artifact@v4
@@ -144,6 +152,8 @@ jobs:
             overlay-snapshots
             overlay-snapshots-styled
             overlay-screen.png
+            overlay-meter.png
+            overlay-compact.png
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:

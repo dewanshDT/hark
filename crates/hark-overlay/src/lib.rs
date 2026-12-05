@@ -29,7 +29,7 @@ pub mod view;
 pub use frame::Frame;
 pub use overlay::{Overlay, OverlayError, OverlayHandle};
 pub use platform::set_accessory_policy;
-pub use view::{Caption, Notice, NoticeAction, OverlayAction, View};
+pub use view::{Caption, Levels, Notice, NoticeAction, OverlayAction, View};
 
 /// Main-thread helpers for code that shares the overlay's event loop, such as the menu bar.
 pub mod event_loop {

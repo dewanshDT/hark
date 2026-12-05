@@ -161,6 +161,7 @@ mod imp {
                 text: text.to_string(),
                 stable_words: stable,
             },
+            levels: [12, 35, 70, 100, 55],
         }
     }
 
@@ -280,13 +281,14 @@ mod imp {
 
         use CaptionAlign::{Center, Left, Right};
         use CaptionCorner::{Left as CornerLeft, Right as CornerRight};
-        use CaptionPosition::{Bottom, Corner, Top};
+        use CaptionPosition::{Bottom, Compact, Corner, Top};
         let placements = [
             ("bottom", config(Bottom, CornerLeft, Center)),
             ("bottom-left", config(Bottom, CornerLeft, Left)),
             ("top", config(Top, CornerLeft, Center)),
             ("corner-left", config(Corner, CornerLeft, Center)),
             ("corner-right", config(Corner, CornerRight, Center)),
+            ("compact", config(Compact, CornerLeft, Center)),
         ];
 
         for (pname, cfg) in &placements {
