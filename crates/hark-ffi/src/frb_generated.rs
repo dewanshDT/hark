@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1409258669;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -15154392;
 
 // Section: executor
 
@@ -729,6 +729,72 @@ fn wire__crate__api__agent__ffi_agent_event_default_impl(
             move |context| {
                 transform_result_sse::<_, ()>((move || {
                     let output_ok = Ok::<_, ()>(crate::api::agent::FfiAgentEvent::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__setup__fn_key_set_do_nothing_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "fn_key_set_do_nothing",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::setup::fn_key_set_do_nothing()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__setup__fn_key_state_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "fn_key_state",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::setup::fn_key_state())?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
@@ -1567,6 +1633,19 @@ impl SseDecode for crate::api::models::FfiDownloadEvent {
     }
 }
 
+impl SseDecode for crate::api::setup::FfiFnKey {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::setup::FfiFnKey::DoNothing,
+            1 => crate::api::setup::FfiFnKey::Other,
+            2 => crate::api::setup::FfiFnKey::Unsupported,
+            _ => unreachable!("Invalid variant for FfiFnKey: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::history::FfiHistoryEntry {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2038,30 +2117,34 @@ fn pde_ffi_dispatcher_primary_impl(
         20 => {
             wire__crate__api__agent__ffi_agent_event_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        22 => wire__crate__api__history__history_apply_retention_impl(
+        21 => {
+            wire__crate__api__setup__fn_key_set_do_nothing_impl(port, ptr, rust_vec_len, data_len)
+        }
+        22 => wire__crate__api__setup__fn_key_state_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__history__history_apply_retention_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        23 => wire__crate__api__history__history_apps_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__history__history_clear_all_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__history__history_clear_day_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__history__history_count_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__history__history_day_groups_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__history__history_delete_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__history__history_page_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__setup__init_app_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__setup__init_paths_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__models__models_cancel_impl(port, ptr, rust_vec_len, data_len),
-        33 => {
+        25 => wire__crate__api__history__history_apps_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__history__history_clear_all_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__history__history_clear_day_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__history__history_count_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__history__history_day_groups_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__history__history_delete_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__history__history_page_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__setup__init_app_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__setup__init_paths_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__models__models_cancel_impl(port, ptr, rust_vec_len, data_len),
+        35 => {
             wire__crate__api__models__models_check_cleanup_impl(port, ptr, rust_vec_len, data_len)
         }
-        34 => wire__crate__api__models__models_delete_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__models__models_delete_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2074,7 +2157,7 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        21 => wire__crate__api__setup__hark_version_impl(ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__setup__hark_version_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2247,6 +2330,25 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::models::FfiDownloadEvent>
     for crate::api::models::FfiDownloadEvent
 {
     fn into_into_dart(self) -> crate::api::models::FfiDownloadEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::setup::FfiFnKey {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::DoNothing => 0.into_dart(),
+            Self::Other => 1.into_dart(),
+            Self::Unsupported => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::setup::FfiFnKey {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::setup::FfiFnKey>
+    for crate::api::setup::FfiFnKey
+{
+    fn into_into_dart(self) -> crate::api::setup::FfiFnKey {
         self
     }
 }
@@ -2616,6 +2718,23 @@ impl SseEncode for crate::api::models::FfiDownloadEvent {
         <f64>::sse_encode(self.fraction, serializer);
         <bool>::sse_encode(self.done, serializer);
         <Option<String>>::sse_encode(self.error, serializer);
+    }
+}
+
+impl SseEncode for crate::api::setup::FfiFnKey {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::setup::FfiFnKey::DoNothing => 0,
+                crate::api::setup::FfiFnKey::Other => 1,
+                crate::api::setup::FfiFnKey::Unsupported => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

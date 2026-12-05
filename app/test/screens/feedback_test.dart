@@ -45,7 +45,7 @@ void main() {
         ..failing.add('moonshine-base');
       final agent = FakeAgentRepository(permissions: _granted);
       await Rig(agent: agent, models: models).pump(t, '/welcome/try-it');
-      expect(enabled(t, 'Finish'), isFalse);
+      expect(enabled(t, 'Done'), isFalse);
       expect(find.textContaining("didn't download"), findsOneWidget);
       expect(find.text('Finish anyway'), findsOneWidget);
       await t.tap(find.text('Finish anyway'));
@@ -55,7 +55,7 @@ void main() {
 
     testWidgets('Finish is on once the model is there', (t) async {
       await Rig().pump(t, '/welcome/try-it');
-      expect(enabled(t, 'Finish'), isTrue);
+      expect(enabled(t, 'Done'), isTrue);
     });
   });
 
