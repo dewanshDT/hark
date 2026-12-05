@@ -376,6 +376,7 @@ class CleanupSetup extends Notifier<CleanupSetupState> {
     try {
       final check = await ref.read(modelsRepositoryProvider).checkCleanup(id);
       if (!ref.mounted) return;
+      ref.invalidate(modelsProvider(ModelKind.cleanup));
       state = CleanupSetupState(CleanupStage.checked, check: check);
       if (_decide) {
         _decide = false;

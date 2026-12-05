@@ -1555,8 +1555,8 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiModel dco_decode_ffi_model(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return FfiModel(
       id: dco_decode_String(arr[0]),
       kind: dco_decode_String(arr[1]),
@@ -1565,9 +1565,10 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       status: dco_decode_String(arr[4]),
       accuracy: dco_decode_f_64(arr[5]),
       speed: dco_decode_opt_box_autoadd_f_64(arr[6]),
-      memoryMb: dco_decode_u_32(arr[7]),
-      diskMb: dco_decode_u_32(arr[8]),
-      recommended: dco_decode_bool(arr[9]),
+      secondsPerSegment: dco_decode_opt_box_autoadd_f_64(arr[7]),
+      memoryMb: dco_decode_u_32(arr[8]),
+      diskMb: dco_decode_u_32(arr[9]),
+      recommended: dco_decode_bool(arr[10]),
     );
   }
 
@@ -1601,8 +1602,8 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiSettings dco_decode_ffi_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 27)
-      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
+    if (arr.length != 28)
+      throw Exception('unexpected arr length: expect 28 but see ${arr.length}');
     return FfiSettings(
       shortcut: dco_decode_list_String(arr[0]),
       startMode: dco_decode_String(arr[1]),
@@ -1622,15 +1623,16 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       speechModelId: dco_decode_String(arr[15]),
       cleanupEnabled: dco_decode_bool(arr[16]),
       cleanupModelId: dco_decode_String(arr[17]),
-      vocabulary: dco_decode_list_String(arr[18]),
-      replacements: dco_decode_list_ffi_replacement(arr[19]),
-      retentionDays: dco_decode_i_32(arr[20]),
-      loadPolicy: dco_decode_String(arr[21]),
-      unloadAfterSeconds: dco_decode_i_32(arr[22]),
-      keepRecordings: dco_decode_bool(arr[23]),
-      firstRunDone: dco_decode_bool(arr[24]),
-      firstRunStep: dco_decode_i_32(arr[25]),
-      autoCheckUpdates: dco_decode_bool(arr[26]),
+      removeFillers: dco_decode_bool(arr[18]),
+      vocabulary: dco_decode_list_String(arr[19]),
+      replacements: dco_decode_list_ffi_replacement(arr[20]),
+      retentionDays: dco_decode_i_32(arr[21]),
+      loadPolicy: dco_decode_String(arr[22]),
+      unloadAfterSeconds: dco_decode_i_32(arr[23]),
+      keepRecordings: dco_decode_bool(arr[24]),
+      firstRunDone: dco_decode_bool(arr[25]),
+      firstRunStep: dco_decode_i_32(arr[26]),
+      autoCheckUpdates: dco_decode_bool(arr[27]),
     );
   }
 
@@ -2083,6 +2085,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     var var_status = sse_decode_String(deserializer);
     var var_accuracy = sse_decode_f_64(deserializer);
     var var_speed = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_secondsPerSegment = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_memoryMb = sse_decode_u_32(deserializer);
     var var_diskMb = sse_decode_u_32(deserializer);
     var var_recommended = sse_decode_bool(deserializer);
@@ -2094,6 +2097,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       status: var_status,
       accuracy: var_accuracy,
       speed: var_speed,
+      secondsPerSegment: var_secondsPerSegment,
       memoryMb: var_memoryMb,
       diskMb: var_diskMb,
       recommended: var_recommended,
@@ -2144,6 +2148,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     var var_speechModelId = sse_decode_String(deserializer);
     var var_cleanupEnabled = sse_decode_bool(deserializer);
     var var_cleanupModelId = sse_decode_String(deserializer);
+    var var_removeFillers = sse_decode_bool(deserializer);
     var var_vocabulary = sse_decode_list_String(deserializer);
     var var_replacements = sse_decode_list_ffi_replacement(deserializer);
     var var_retentionDays = sse_decode_i_32(deserializer);
@@ -2172,6 +2177,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       speechModelId: var_speechModelId,
       cleanupEnabled: var_cleanupEnabled,
       cleanupModelId: var_cleanupModelId,
+      removeFillers: var_removeFillers,
       vocabulary: var_vocabulary,
       replacements: var_replacements,
       retentionDays: var_retentionDays,
@@ -2732,6 +2738,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_String(self.status, serializer);
     sse_encode_f_64(self.accuracy, serializer);
     sse_encode_opt_box_autoadd_f_64(self.speed, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.secondsPerSegment, serializer);
     sse_encode_u_32(self.memoryMb, serializer);
     sse_encode_u_32(self.diskMb, serializer);
     sse_encode_bool(self.recommended, serializer);
@@ -2777,6 +2784,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_String(self.speechModelId, serializer);
     sse_encode_bool(self.cleanupEnabled, serializer);
     sse_encode_String(self.cleanupModelId, serializer);
+    sse_encode_bool(self.removeFillers, serializer);
     sse_encode_list_String(self.vocabulary, serializer);
     sse_encode_list_ffi_replacement(self.replacements, serializer);
     sse_encode_i_32(self.retentionDays, serializer);
