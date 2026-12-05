@@ -211,7 +211,7 @@ pub fn run_sink(timeout: std::time::Duration, want: usize) -> Result<String> {
     conn.map_window(win).map_err(Error::sys)?;
     conn.set_input_focus(InputFocus::POINTER_ROOT, win, 0u32).map_err(Error::sys)?;
     conn.flush().map_err(Error::sys)?;
-    println!("ready");
+    eprintln!("ready");
     let setup = conn.setup();
     let (min, max) = (setup.min_keycode, setup.max_keycode);
     let until = std::time::Instant::now() + timeout;
