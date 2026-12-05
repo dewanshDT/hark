@@ -83,7 +83,7 @@ fn main() {
                     println!("             undo sent: {}", undo_last(pid));
                 }
             }
-            KeyEvent::Esc | KeyEvent::FnChord | KeyEvent::Captured(_) => {}
+            KeyEvent::Esc | KeyEvent::PasteLast | KeyEvent::FnChord | KeyEvent::Captured(_) => {}
         }
     }
     hotkey.stop();
