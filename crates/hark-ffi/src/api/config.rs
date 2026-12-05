@@ -60,6 +60,8 @@ pub struct FfiSettings {
     pub cleanup_enabled: bool,
     /// `qwen3-4b` or `gemma3-1b`.
     pub cleanup_model_id: String,
+    /// Drop standalone filler words (um, uh), with or without clean-up.
+    pub remove_fillers: bool,
     /// Words to bias toward.
     pub vocabulary: Vec<String>,
     /// Replacements in file order.
@@ -207,6 +209,7 @@ fn settings_of(cfg: &Config, text: &str) -> FfiSettings {
         speech_model_id: cfg.engine.name.clone(),
         cleanup_enabled: cfg.cleanup.backend != CleanupBackend::Off,
         cleanup_model_id: cleanup_id(&cfg.cleanup.model).into(),
+        remove_fillers: cfg.cleanup.remove_fillers,
         vocabulary: cfg.vocabulary.words.clone(),
         replacements: cfg
             .vocabulary
@@ -268,6 +271,7 @@ fn entries(s: &FfiSettings) -> Vec<Entry> {
             "backend",
             if s.cleanup_enabled { "llama" } else { "off" }.into(),
         ),
+        ("cleanup", "remove_fillers", s.remove_fillers.into()),
         ("vocabulary", "words", Value::Array(words)),
         ("history", "keep_days", i64::from(s.retention_days).into()),
         ("history", "keep_audio", s.keep_recordings.into()),

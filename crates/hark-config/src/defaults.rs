@@ -69,6 +69,7 @@ words = [{words}]
 # misheard vocabulary words. The engine's text is always kept next to the cleaned one. Off by default.
 backend = "off"      # off | llama (in-process) | server (OpenAI-compatible, local only)
 model = ""           # llama: GGUF path or org/repo/file.gguf, e.g. "{DEFAULT_CLEANUP_MODEL}"
+remove_fillers = true # drop um, uh, er, ah, hmm before anything else; works with backend = "off"
 url = ""             # server: e.g. "http://127.0.0.1:11434/v1" (Ollama) or "http://127.0.0.1:8080/v1" (llama.cpp)
 
 [shortcut]

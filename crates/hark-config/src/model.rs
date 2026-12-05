@@ -125,6 +125,8 @@ pub struct CleanupConfig {
     pub model: String,
     /// Server base URL.
     pub url: String,
+    /// Drop standalone filler words (um, uh) from every segment, with or without a backend.
+    pub remove_fillers: bool,
 }
 
 /// `[shortcut]`
@@ -360,6 +362,7 @@ impl Config {
                 backend: cleanup_backend,
                 model: cleanup_model,
                 url: cleanup.string("url", "")?,
+                remove_fillers: cleanup.boolean("remove_fillers", true)?,
             },
             shortcut: ShortcutConfig {
                 key: shortcut_key,

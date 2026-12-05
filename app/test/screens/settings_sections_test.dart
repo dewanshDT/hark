@@ -272,6 +272,27 @@ void main() {
       expect(find.byType(BeforeAfter), findsOneWidget);
     });
 
+    testWidgets('the filler switch writes the setting and the list shows', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/clean-up');
+      expect((await rig.settings).removeFillers, isTrue);
+      expect(find.byType(FixChips), findsOneWidget);
+      await t.tap(_switch('Remove filler words'));
+      await t.settle();
+      expect((await rig.settings).removeFillers, isFalse);
+    });
+
+    testWidgets('models show their measured time or Not measured', (t) async {
+      final rig = Rig(
+        settings: const HarkSettings(firstRunDone: true, cleanupEnabled: true),
+      );
+      await rig.pump(t, '/settings/clean-up');
+      expect(find.textContaining('per sentence here'), findsOneWidget);
+      expect(find.text('Not measured'), findsOneWidget);
+    });
+
     testWidgets('a slow model shows the banner with both ways out', (t) async {
       final rig = Rig(
         settings: _done,

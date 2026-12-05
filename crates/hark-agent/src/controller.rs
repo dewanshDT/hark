@@ -857,6 +857,7 @@ impl Controller {
             vocabulary_words: self.cfg.vocabulary.words.clone(),
             replacements: self.cfg.vocabulary.replace.clone(),
             cleanup: self.cleanup_spec(),
+            remove_fillers: self.cfg.cleanup.remove_fillers,
             threads: self.cfg.engine.threads,
             vad: self.cfg.vad,
         })

@@ -45,6 +45,7 @@ fn defaults_match_the_brief() {
     );
     assert_eq!((c.history.keep_days, c.history.keep_audio), (30, true));
     assert_eq!(c.cleanup.backend, CleanupBackend::Off);
+    assert!(c.cleanup.remove_fillers);
     assert_eq!(
         c.vocabulary.words,
         ["Dewansh", "Storm", "Hark", "Moonshine", "Wispr Flow"]

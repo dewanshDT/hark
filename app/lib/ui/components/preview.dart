@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../icons.dart';
 import '../tokens.dart';
 
 enum CaptionAnchor { bottom, top, corner }
@@ -323,6 +324,46 @@ class BeforeAfter extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The things clean-up fixes, as checked chips.
+class FixChips extends StatelessWidget {
+  const FixChips({super.key, required this.items});
+
+  final List<String> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HarkColors.of(context);
+    return Semantics(
+      container: true,
+      label: 'What it fixes: ${items.join(', ')}',
+      excludeSemantics: true,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final item in items)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: c.hover,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: c.line),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 6,
+                children: [
+                  HarkIcon(HarkIcons.check, size: 12, color: c.done),
+                  Text(item, style: HarkType.small.copyWith(color: c.text)),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
