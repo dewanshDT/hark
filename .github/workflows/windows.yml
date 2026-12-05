@@ -1,0 +1,41 @@
+name: windows
+
+on:
+  push:
+    branches: [spike/windows]
+  pull_request:
+    paths:
+      - "crates/hark-platform/**"
+      - "crates/hark-overlay/**"
+      - "crates/hark-agent/**"
+      - "crates/hark-ipc/**"
+      - "app/windows/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build release binaries
+        shell: bash
+        run: cargo build --release -p hark-agent -p hark-worker -p hark-cli
+      - name: Binary sizes
+        shell: bash
+        run: ls -l target/release/*.exe | awk '{print $5, $9}'
+      - name: Test workspace
+        shell: bash
+        run: cargo test --workspace
