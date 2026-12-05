@@ -1,18 +1,30 @@
-//! The on-screen overlay: a Slint window created on show and destroyed on hide.
+//! The on-screen overlay state machine: timers, word fades and button handling around a drawing
+//! backend that creates its window on show and destroys it on hide.
 
 use std::cell::RefCell;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use hark_config::Captions;
-use slint::{ComponentHandle, LogicalPosition, Timer, TimerMode};
+use slint::{Timer, TimerMode};
 
+use crate::layout::{self, Plan};
 use crate::model::{self, ButtonAction, ViewModel};
-use crate::placement;
+use crate::placement::Placement;
 use crate::platform;
+use crate::surface::{Draw, Pointer, Surface};
 use crate::text::InterMeasure;
-use crate::ui::{self, OverlayWindow};
 use crate::view::{OverlayAction, View};
+
+#[cfg(target_os = "macos")]
+fn new_surface() -> Box<dyn Surface> {
+    Box::<crate::native::NativeSurface>::default()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn new_surface() -> Box<dyn Surface> {
+    Box::<crate::slint_surface::SlintSurface>::default()
+}
 
 const FADE: Duration = Duration::from_millis(300);
 const WORD_FADE: Duration = Duration::from_millis(250);
@@ -37,15 +49,13 @@ struct State {
     view: Option<View>,
     showing_original: bool,
     vm: ViewModel,
-    window: Option<OverlayWindow>,
+    plan: Plan,
+    surface: Box<dyn Surface>,
     actions: mpsc::Sender<OverlayAction>,
     expiry: Timer,
     fade: Timer,
     words: Timer,
     word_seen: Vec<Instant>,
-    visible: bool,
-    size: (f32, f32),
-    interactive: bool,
 }
 
 thread_local! {
@@ -56,42 +66,41 @@ fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
     STATE.with(|s| s.borrow_mut().as_mut().map(f))
 }
 
-fn create_window() -> Option<OverlayWindow> {
-    let ui = OverlayWindow::new().ok()?;
-    ui.on_button_clicked(|index| {
-        let action = with_state(|st| st.vm.action(usize::try_from(index).ok()?)).flatten();
-        match action {
-            Some(ButtonAction::Emit(a)) => {
-                with_state(|st| {
-                    let _ = st.actions.send(a);
-                });
-            }
-            Some(ButtonAction::ToggleOriginal) => {
-                with_state(|st| {
-                    st.showing_original = !st.showing_original;
-                    st.expiry.stop();
-                    st.fade.stop();
-                    redraw(st, false);
-                });
-            }
-            None => {}
+pub(crate) fn button_pressed(index: usize) {
+    let action = with_state(|st| st.vm.action(index)).flatten();
+    match action {
+        Some(ButtonAction::Emit(a)) => {
+            with_state(|st| {
+                let _ = st.actions.send(a);
+            });
         }
-    });
-    Some(ui)
+        Some(ButtonAction::ToggleOriginal) => {
+            with_state(|st| {
+                st.showing_original = !st.showing_original;
+                st.expiry.stop();
+                st.fade.stop();
+                redraw(st, false);
+            });
+        }
+        None => {}
+    }
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn pointer(event: Pointer, x: f32, y: f32) {
+    if let Some(index) = with_state(|st| st.surface.pointer(event, x, y)).flatten() {
+        button_pressed(index);
+    }
 }
 
 fn destroy_window(st: &mut State) {
     st.expiry.stop();
     st.fade.stop();
     st.words.stop();
-    st.visible = false;
-    if let Some(ui) = st.window.take() {
-        // Hiding and dropping a native window from inside the timer or event callback that asked
-        // for it re-enters AppKit mid-dispatch; do it on the next loop turn, outside any borrow.
-        Timer::single_shot(Duration::ZERO, move || {
-            let _ = ui.hide();
-            drop(ui);
-        });
+    // Closing a native window from inside the timer or event callback that asked for it
+    // re-enters AppKit mid-dispatch; do it on the next loop turn, outside any borrow.
+    if let Some(close) = st.surface.dismiss() {
+        Timer::single_shot(Duration::ZERO, close);
     }
 }
 
@@ -126,21 +135,18 @@ fn fading_words(st: &State) -> bool {
 
 fn word_tick() {
     with_state(|st| {
-        if let Some(ui) = &st.window {
-            let seen = &st.word_seen;
-            ui::apply(ui, &st.vm, &st.cfg, &|i| word_alpha(seen, i));
-        }
+        let seen = &st.word_seen;
+        let alpha = |i: usize| word_alpha(seen, i);
+        st.surface.refresh(&Draw {
+            vm: &st.vm,
+            plan: &st.plan,
+            cfg: &st.cfg,
+            alpha: &alpha,
+        });
         if !fading_words(st) {
             st.words.stop();
         }
     });
-}
-
-fn place(ui: &OverlayWindow, size: (f32, f32), cfg: &Captions) {
-    if let Some(screen) = platform::screen() {
-        let (x, y) = placement::position(screen, size, cfg);
-        ui.window().set_position(LogicalPosition::new(x, y));
-    }
 }
 
 fn redraw(st: &mut State, start_timers: bool) {
@@ -148,48 +154,25 @@ fn redraw(st: &mut State, start_timers: bool) {
         destroy_window(st);
         return;
     };
-    st.vm = model::build(view, &st.cfg, st.showing_original, &InterMeasure);
-    if st.window.is_none() {
-        st.window = create_window();
-        st.visible = false;
+    let mut placement = Placement::from_config(&st.cfg);
+    if let Some(screen) = platform::screen() {
+        placement = placement.on_screen(screen);
     }
-    let Some(ui) = &st.window else {
-        tracing::warn!("cannot create the overlay window");
-        return;
-    };
-    ui.set_fading(false);
+    st.vm = model::build_with(view, &st.cfg, st.showing_original, &InterMeasure, placement);
+    st.plan = layout::layout(&st.vm, &st.cfg, &InterMeasure);
     let seen = &st.word_seen;
-    ui::apply(ui, &st.vm, &st.cfg, &|i| word_alpha(seen, i));
-    let mut size = ui::fit(ui);
-    let interactive = st.vm.interactive();
-    if !st.visible {
-        let sized = size.0 > 0.0 && size.1 > 0.0;
-        if sized {
-            place(ui, size, &st.cfg);
-        }
-        if ui.show().is_err() {
-            tracing::warn!("cannot show the overlay window");
-            return;
-        }
-        if !sized {
-            size = ui::fit(ui);
-            place(ui, size, &st.cfg);
-        }
-        platform::configure(ui.window(), interactive);
-        st.visible = true;
-        st.size = size;
-        st.interactive = interactive;
-    } else {
-        if size != st.size {
-            place(ui, size, &st.cfg);
-            st.size = size;
-        }
-        if interactive != st.interactive {
-            platform::configure(ui.window(), interactive);
-            st.interactive = interactive;
-        }
+    let alpha = |i: usize| word_alpha(seen, i);
+    st.surface.set_fading(false);
+    let shown = st.surface.present(&Draw {
+        vm: &st.vm,
+        plan: &st.plan,
+        cfg: &st.cfg,
+        alpha: &alpha,
+    });
+    if !shown {
+        return;
     }
-    if fading_words(st) {
+    if !st.surface.animates_words() && fading_words(st) {
         st.words
             .start(TimerMode::Repeated, WORD_FADE_TICK, word_tick);
     }
@@ -197,11 +180,7 @@ fn redraw(st: &mut State, start_timers: bool) {
     if start_timers && let Some(timeout) = st.vm.timeout {
         st.fade
             .start(TimerMode::SingleShot, timeout.saturating_sub(FADE), || {
-                with_state(|st| {
-                    if let Some(ui) = &st.window {
-                        ui.set_fading(true);
-                    }
-                });
+                with_state(|st| st.surface.set_fading(true));
             });
         st.expiry.start(TimerMode::SingleShot, timeout, || {
             with_state(|st| {
@@ -297,15 +276,13 @@ impl Overlay {
                 view: None,
                 showing_original: false,
                 vm: ViewModel::default(),
-                window: None,
+                plan: Plan::default(),
+                surface: new_surface(),
                 actions: tx,
                 expiry: Timer::default(),
                 fade: Timer::default(),
                 words: Timer::default(),
                 word_seen: Vec::new(),
-                visible: false,
-                size: (0.0, 0.0),
-                interactive: false,
             });
         });
         Ok(Self { actions: Some(rx) })

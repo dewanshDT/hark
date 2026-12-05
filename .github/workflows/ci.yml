@@ -61,6 +61,16 @@ jobs:
         # binaries that link both abort at startup on Linux with std::bad_alloc
         run: cargo test --release -p hark-worker -p hark-cli
 
+  tokens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test-gen-tokens.py
+      - name: Generated token files are current
+        run: |
+          python3 scripts/gen-tokens.py
+          git diff --exit-code
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:

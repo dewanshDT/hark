@@ -9,6 +9,10 @@ use hark_config::Captions;
 use crate::diff::original_tokens;
 use crate::placement::Placement;
 use crate::text::{Measure, Weight, wrap};
+use crate::tokens::{
+    BAND_PADDING_X, KEYCAP_MIN_WIDTH, KEYCAP_PADDING_X, KEYCAP_TEXT_SIZE, PILL_GAP, PILL_HINT_SIZE,
+    PILL_PADDING_X, PILL_TEXT_SIZE,
+};
 use crate::view::{Caption, Notice, NoticeAction, OverlayAction, View};
 
 /// How long the inserted toast stays.
@@ -20,14 +24,6 @@ pub const NOTHING_HEARD_TIMEOUT: Duration = Duration::from_secs(2);
 pub const HINT_TIMEOUT: Duration = Duration::from_millis(2500);
 
 const MAX_LINES: u32 = 4;
-const BAND_PADDING_X: f32 = 12.0;
-const PILL_TEXT_SIZE: f32 = 14.0;
-const PILL_PADDING_X: f32 = 16.0;
-const PILL_GAP: f32 = 8.0;
-const KEY_TEXT_SIZE: f32 = 11.0;
-const ESC_TEXT_SIZE: f32 = 12.0;
-const KEY_MIN_WIDTH: f32 = 20.0;
-const KEY_PADDING_X: f32 = 5.0;
 
 /// One piece of a status chip.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -280,7 +276,7 @@ fn emit(label: &str, kind: ButtonKind, action: OverlayAction, key: Option<&str>)
     pill(label, kind, ButtonAction::Emit(action), key)
 }
 
-fn pill_width(p: &Pill, measure: &dyn Measure) -> f32 {
+pub(crate) fn pill_width(p: &Pill, measure: &dyn Measure) -> f32 {
     let weight = if p.kind == ButtonKind::Primary {
         Weight::SemiBold
     } else {
@@ -290,10 +286,10 @@ fn pill_width(p: &Pill, measure: &dyn Measure) -> f32 {
     if let Some(key) = &p.key {
         w += PILL_GAP;
         w += if p.kind == ButtonKind::Primary {
-            (measure.width(key, KEY_TEXT_SIZE, Weight::SemiBold) + 2.0 * KEY_PADDING_X)
-                .max(KEY_MIN_WIDTH)
+            (measure.width(key, KEYCAP_TEXT_SIZE, Weight::SemiBold) + 2.0 * KEYCAP_PADDING_X)
+                .max(KEYCAP_MIN_WIDTH)
         } else {
-            measure.width(key, ESC_TEXT_SIZE, Weight::Regular)
+            measure.width(key, PILL_HINT_SIZE, Weight::Regular)
         };
     }
     w
@@ -430,7 +426,23 @@ pub fn build(
     showing_original: bool,
     measure: &dyn Measure,
 ) -> ViewModel {
-    let placement = Placement::from_config(cfg);
+    build_with(
+        view,
+        cfg,
+        showing_original,
+        measure,
+        Placement::from_config(cfg),
+    )
+}
+
+/// Like [`build`] with an explicit `placement`, for example one limited to the screen width.
+pub fn build_with(
+    view: &View,
+    cfg: &Captions,
+    showing_original: bool,
+    measure: &dyn Measure,
+    placement: Placement,
+) -> ViewModel {
     let showing_chip = || chip(vec![ChipPart::Text("Showing what you said".into())]);
     match view {
         View::Listening {

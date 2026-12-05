@@ -2514,7 +2514,6 @@ dependencies = [
  "hark-config",
  "objc2 0.6.5",
  "png 0.17.16",
- "raw-window-handle",
  "slint",
  "slint-build",
  "thiserror 2.0.21",
@@ -5469,7 +5468,6 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
- "raw-window-handle",
  "slint-macros",
  "vtable",
 ]

@@ -1,20 +1,32 @@
 //! Hark's caption overlay.
 //!
 //! [`View`] and [`OverlayAction`] are plain data; [`model`] turns a view into a wrapped view
-//! model; the Slint renderer draws it in a borderless window that is created on show and
-//! destroyed on hide. Everything except [`Overlay`] and [`headless`] is toolkit-free, so an
-//! AppKit implementation could replace the renderer.
+//! model and [`layout`] into positioned rectangles and text. A backend draws that plan in a
+//! borderless window created on show and destroyed on hide: Core Animation layers on macOS, a
+//! Slint window elsewhere. Everything except [`Overlay`], [`headless`] and `native` is
+//! toolkit-free.
 
 pub mod diff;
+mod frame;
+#[cfg(not(target_os = "macos"))]
 pub mod headless;
+pub mod layout;
 pub mod model;
+#[cfg(target_os = "macos")]
+pub mod native;
 mod overlay;
 pub mod placement;
 mod platform;
+#[cfg(not(target_os = "macos"))]
+mod slint_surface;
+mod surface;
 pub mod text;
+pub mod tokens;
+#[cfg(not(target_os = "macos"))]
 mod ui;
 pub mod view;
 
+pub use frame::Frame;
 pub use overlay::{Overlay, OverlayError, OverlayHandle};
 pub use platform::set_accessory_policy;
 pub use view::{Caption, Notice, NoticeAction, OverlayAction, View};

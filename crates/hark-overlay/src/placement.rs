@@ -65,6 +65,18 @@ impl Placement {
     }
 }
 
+impl Placement {
+    /// The same placement with the width limited to what fits on `screen` between the side
+    /// margins, so text wraps instead of running off the edge.
+    pub fn on_screen(self, screen: Screen) -> Self {
+        let avail = (screen.visible.w - 2.0 * CORNER_MARGIN).max(1.0);
+        Self {
+            max_width: self.max_width.min(avail),
+            ..self
+        }
+    }
+}
+
 fn centred_column_x(area: Rect, w: f32, align: CaptionAlign) -> f32 {
     let column = WIDE_WIDTH.min(area.w);
     let left = area.x + (area.w - column) / 2.0;
@@ -130,6 +142,19 @@ mod tests {
                 h: 850.0,
             },
         }
+    }
+
+    #[test]
+    fn narrow_screens_limit_the_width() {
+        let mut narrow = screen();
+        narrow.visible.w = 1024.0;
+        let wide = Placement::from_config(&cfg(CaptionPosition::Bottom, CaptionCorner::Left));
+        assert_eq!(wide.on_screen(narrow).max_width, 1024.0 - 96.0);
+        assert_eq!(wide.on_screen(screen()).max_width, WIDE_WIDTH);
+        let corner = Placement::from_config(&cfg(CaptionPosition::Corner, CaptionCorner::Left));
+        assert_eq!(corner.on_screen(narrow).max_width, CORNER_WIDTH);
+        narrow.visible.w = 400.0;
+        assert_eq!(corner.on_screen(narrow).max_width, 304.0);
     }
 
     #[test]
