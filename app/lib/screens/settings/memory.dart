@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:go_router/go_router.dart';
+
+import '../../app/sections.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../section_page.dart';
+import 'reveal.dart';
 
 String formatSize(double mb) =>
     mb >= 1000 ? '${(mb / 1000).toStringAsFixed(1)} GB' : '${mb.round()} MB';
@@ -114,12 +118,20 @@ class MemorySection extends ConsumerWidget {
                 title: 'Models on disk',
                 description:
                     '${storage.modelCount} models · ${formatSize(storage.modelsMb)}',
+                trailing: HarkButton(
+                  label: 'Manage',
+                  onPressed: () => context.go(SettingsSection.speechModel.path),
+                ),
               ),
               SettingRow(
                 title: 'Dictations and recordings',
                 description: s?.keepRecordings ?? true
                     ? '${storage.recordingCount} recordings · ${formatSize(storage.recordingsMb)}'
                     : 'Recordings are off',
+                trailing: HarkButton(
+                  label: 'Show in Finder',
+                  onPressed: () => revealDataFolder(ref),
+                ),
               ),
             ],
           ),

@@ -2470,6 +2470,7 @@ dependencies = [
  "hark-config",
  "hark-core",
  "hark-models",
+ "hark-platform",
  "hark-store",
  "serde_json",
  "tempfile",

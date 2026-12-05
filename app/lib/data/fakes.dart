@@ -626,6 +626,8 @@ class FakeAgentRepository implements AgentRepository {
 
 class FakeSystemRepository implements SystemRepository {
   FakeSystemRepository({
+    this.fnKey = FnKeyState.taken,
+    this.fnKeyFails = false,
     this.signingReady = true,
     this.paths = const AboutPaths(
       dataDir: '/Users/me/Library/Application Support/Hark',
@@ -637,6 +639,19 @@ class FakeSystemRepository implements SystemRepository {
   final bool signingReady;
   final List<String> revealed = [];
   final List<String> opened = [];
+  FnKeyState fnKey;
+  final bool fnKeyFails;
+  int fnKeyFreed = 0;
+
+  @override
+  Future<FnKeyState> fnKeyState() async => fnKey;
+
+  @override
+  Future<FnKeyState> freeFnKey() async {
+    fnKeyFreed++;
+    if (fnKeyFails) throw StateError('fn key setting did not change');
+    return fnKey = FnKeyState.free;
+  }
 
   @override
   Future<AboutPaths> aboutPaths() async => paths;

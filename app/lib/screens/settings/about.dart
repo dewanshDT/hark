@@ -5,6 +5,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../section_page.dart';
+import 'reveal.dart';
 
 const repoUrl = 'https://github.com/dewanshDT/hark';
 const releasesUrl = '$repoUrl/releases/latest';
@@ -113,7 +114,7 @@ class AboutSection extends ConsumerWidget {
                 label: 'Reveal in Finder',
                 onPressed: paths == null
                     ? null
-                    : () => system.reveal(paths.dataDir),
+                    : () => revealPath(ref, paths.dataDir),
               ),
             ),
             SettingRow(
@@ -123,7 +124,7 @@ class AboutSection extends ConsumerWidget {
                 label: 'Reveal in Finder',
                 onPressed: paths == null
                     ? null
-                    : () => system.reveal(paths.logDir),
+                    : () => revealPath(ref, paths.logDir),
               ),
             ),
           ],

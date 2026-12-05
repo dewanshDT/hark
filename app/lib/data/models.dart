@@ -518,6 +518,18 @@ class UpdateStatus {
   );
 }
 
+/// What the fn key does on its own in macOS.
+enum FnKeyState {
+  /// "Do Nothing": fn is free for Hark.
+  free,
+
+  /// Something else, such as the emoji picker.
+  taken,
+
+  /// This system has no such setting.
+  unsupported,
+}
+
 /// Folders the About page can show in Finder.
 @immutable
 class AboutPaths {

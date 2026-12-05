@@ -14,6 +14,18 @@ class FfiSystemRepository implements SystemRepository {
     return AboutPaths(dataDir: p.dataDir, logDir: p.logDir);
   }
 
+  static FnKeyState _fn(native.FfiFnKey k) => switch (k) {
+    native.FfiFnKey.doNothing => FnKeyState.free,
+    native.FfiFnKey.other => FnKeyState.taken,
+    native.FfiFnKey.unsupported => FnKeyState.unsupported,
+  };
+
+  @override
+  Future<FnKeyState> fnKeyState() async => _fn(await native.fnKeyState());
+
+  @override
+  Future<FnKeyState> freeFnKey() async => _fn(await native.fnKeySetDoNothing());
+
   @override
   Future<void> reveal(String path) => _open([path]);
 
