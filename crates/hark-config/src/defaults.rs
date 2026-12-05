@@ -1,5 +1,7 @@
 /// Engine used when the config does not name one.
 pub const DEFAULT_ENGINE: &str = "moonshine-base";
+/// Chord that inserts the last dictation again.
+pub const DEFAULT_PASTE_LAST: &str = "ctrl+option+v";
 /// Cleanup model offered by default.
 pub const DEFAULT_CLEANUP_MODEL: &str =
     "unsloth/Qwen3-4B-Instruct-2507-GGUF/Qwen3-4B-Instruct-2507-Q4_K_M.gguf";
@@ -72,6 +74,7 @@ url = ""             # server: e.g. "http://127.0.0.1:11434/v1" (Ollama) or "htt
 [shortcut]
 key = "fn"           # the key to hold (or press) to dictate
 mode = "hold"        # hold | toggle
+paste_last = "ctrl+option+v" # insert the last dictation again; "off" turns it off
 
 [behaviour]
 after = "insert"     # insert (type it right away, with undo) | review (fn inserts, esc discards)
