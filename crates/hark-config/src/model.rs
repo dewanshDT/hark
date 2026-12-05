@@ -138,6 +138,8 @@ pub struct ShortcutConfig {
     pub key: String,
     /// Hold or toggle.
     pub mode: ShortcutMode,
+    /// Toggle mode: finish after this many seconds without speech; 0 is off.
+    pub auto_stop_s: u32,
     /// Chord that inserts the last dictation again; empty when switched off.
     pub paste_last: String,
 }
@@ -377,6 +379,7 @@ impl Config {
                         ("toggle", ShortcutMode::Toggle),
                     ],
                 )?,
+                auto_stop_s: shortcut.int_in("auto_stop_s", 4, 0, 60)? as u32,
             },
             behaviour: Behaviour {
                 after: behaviour.choice(

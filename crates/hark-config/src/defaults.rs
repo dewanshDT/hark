@@ -75,6 +75,7 @@ url = ""             # server: e.g. "http://127.0.0.1:11434/v1" (Ollama) or "htt
 [shortcut]
 key = "fn"           # the key to hold (or press) to dictate
 mode = "hold"        # hold | toggle
+auto_stop_s = 4      # toggle mode: finish after this many seconds of silence once you have spoken (0 = off)
 paste_last = "ctrl+option+v" # insert the last dictation again; "off" turns it off
 
 [behaviour]

@@ -55,6 +55,11 @@ pub enum WorkerEvent {
         /// How many leading words will not change.
         stable_words: usize,
     },
+    /// The voice detector started or stopped hearing speech.
+    Speech {
+        /// True while speech is in progress.
+        active: bool,
+    },
     /// A finished chunk.
     Segment(Segment),
     /// Clean-up result for segment `index`.
@@ -280,6 +285,7 @@ fn read_loop(stream: &Stream, mut sink: impl FnMut(WorkerEvent) -> bool, alive: 
                 Message::Partial { text, stable_words } => {
                     WorkerEvent::Partial { text, stable_words }
                 }
+                Message::Speech { active } => WorkerEvent::Speech { active },
                 Message::Segment(seg) => WorkerEvent::Segment(seg),
                 Message::Cleaned {
                     index,

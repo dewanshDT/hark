@@ -157,6 +157,16 @@ fn final_text_matches_the_cli_pipeline_and_partials_stream() {
     }
     let stable: Vec<usize> = partials.iter().map(|p| p.1).collect();
     assert!(stable.windows(2).all(|w| w[0] <= w[1]), "{stable:?}");
+
+    let speech: Vec<bool> = events
+        .iter()
+        .filter_map(|e| match e {
+            WorkerEvent::Speech { active } => Some(*active),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(speech.first(), Some(&true), "{speech:?}");
+    assert!(speech.windows(2).all(|w| w[0] != w[1]), "{speech:?}");
 }
 
 #[test]

@@ -1859,6 +1859,7 @@ impl SseDecode for crate::api::config::FfiSettings {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_shortcut = <Vec<String>>::sse_decode(deserializer);
         let mut var_startMode = <String>::sse_decode(deserializer);
+        let mut var_autoStopS = <i32>::sse_decode(deserializer);
         let mut var_insertMode = <String>::sse_decode(deserializer);
         let mut var_openAtLogin = <bool>::sse_decode(deserializer);
         let mut var_startSound = <bool>::sse_decode(deserializer);
@@ -1889,6 +1890,7 @@ impl SseDecode for crate::api::config::FfiSettings {
         return crate::api::config::FfiSettings {
             shortcut: var_shortcut,
             start_mode: var_startMode,
+            auto_stop_s: var_autoStopS,
             insert_mode: var_insertMode,
             open_at_login: var_openAtLogin,
             start_sound: var_startSound,
@@ -2632,6 +2634,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::config::FfiSettings {
         [
             self.shortcut.into_into_dart().into_dart(),
             self.start_mode.into_into_dart().into_dart(),
+            self.auto_stop_s.into_into_dart().into_dart(),
             self.insert_mode.into_into_dart().into_dart(),
             self.open_at_login.into_into_dart().into_dart(),
             self.start_sound.into_into_dart().into_dart(),
@@ -2974,6 +2977,7 @@ impl SseEncode for crate::api::config::FfiSettings {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<String>>::sse_encode(self.shortcut, serializer);
         <String>::sse_encode(self.start_mode, serializer);
+        <i32>::sse_encode(self.auto_stop_s, serializer);
         <String>::sse_encode(self.insert_mode, serializer);
         <bool>::sse_encode(self.open_at_login, serializer);
         <bool>::sse_encode(self.start_sound, serializer);

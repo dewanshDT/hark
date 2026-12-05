@@ -1764,37 +1764,38 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiSettings dco_decode_ffi_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 28)
-      throw Exception('unexpected arr length: expect 28 but see ${arr.length}');
+    if (arr.length != 29)
+      throw Exception('unexpected arr length: expect 29 but see ${arr.length}');
     return FfiSettings(
       shortcut: dco_decode_list_String(arr[0]),
       startMode: dco_decode_String(arr[1]),
-      insertMode: dco_decode_String(arr[2]),
-      openAtLogin: dco_decode_bool(arr[3]),
-      startSound: dco_decode_bool(arr[4]),
-      language: dco_decode_String(arr[5]),
-      placement: dco_decode_String(arr[6]),
-      cornerSide: dco_decode_String(arr[7]),
-      alignment: dco_decode_String(arr[8]),
-      captionSize: dco_decode_i_32(arr[9]),
-      captionLines: dco_decode_i_32(arr[10]),
-      captionBackground: dco_decode_f_64(arr[11]),
-      captionLineGap: dco_decode_i_32(arr[12]),
-      captionTextColor: dco_decode_String(arr[13]),
-      captionBackgroundColor: dco_decode_String(arr[14]),
-      speechModelId: dco_decode_String(arr[15]),
-      cleanupEnabled: dco_decode_bool(arr[16]),
-      cleanupModelId: dco_decode_String(arr[17]),
-      removeFillers: dco_decode_bool(arr[18]),
-      vocabulary: dco_decode_list_String(arr[19]),
-      replacements: dco_decode_list_ffi_replacement(arr[20]),
-      retentionDays: dco_decode_i_32(arr[21]),
-      loadPolicy: dco_decode_String(arr[22]),
-      unloadAfterSeconds: dco_decode_i_32(arr[23]),
-      keepRecordings: dco_decode_bool(arr[24]),
-      firstRunDone: dco_decode_bool(arr[25]),
-      firstRunStep: dco_decode_i_32(arr[26]),
-      autoCheckUpdates: dco_decode_bool(arr[27]),
+      autoStopS: dco_decode_i_32(arr[2]),
+      insertMode: dco_decode_String(arr[3]),
+      openAtLogin: dco_decode_bool(arr[4]),
+      startSound: dco_decode_bool(arr[5]),
+      language: dco_decode_String(arr[6]),
+      placement: dco_decode_String(arr[7]),
+      cornerSide: dco_decode_String(arr[8]),
+      alignment: dco_decode_String(arr[9]),
+      captionSize: dco_decode_i_32(arr[10]),
+      captionLines: dco_decode_i_32(arr[11]),
+      captionBackground: dco_decode_f_64(arr[12]),
+      captionLineGap: dco_decode_i_32(arr[13]),
+      captionTextColor: dco_decode_String(arr[14]),
+      captionBackgroundColor: dco_decode_String(arr[15]),
+      speechModelId: dco_decode_String(arr[16]),
+      cleanupEnabled: dco_decode_bool(arr[17]),
+      cleanupModelId: dco_decode_String(arr[18]),
+      removeFillers: dco_decode_bool(arr[19]),
+      vocabulary: dco_decode_list_String(arr[20]),
+      replacements: dco_decode_list_ffi_replacement(arr[21]),
+      retentionDays: dco_decode_i_32(arr[22]),
+      loadPolicy: dco_decode_String(arr[23]),
+      unloadAfterSeconds: dco_decode_i_32(arr[24]),
+      keepRecordings: dco_decode_bool(arr[25]),
+      firstRunDone: dco_decode_bool(arr[26]),
+      firstRunStep: dco_decode_i_32(arr[27]),
+      autoCheckUpdates: dco_decode_bool(arr[28]),
     );
   }
 
@@ -2319,6 +2320,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_shortcut = sse_decode_list_String(deserializer);
     var var_startMode = sse_decode_String(deserializer);
+    var var_autoStopS = sse_decode_i_32(deserializer);
     var var_insertMode = sse_decode_String(deserializer);
     var var_openAtLogin = sse_decode_bool(deserializer);
     var var_startSound = sse_decode_bool(deserializer);
@@ -2348,6 +2350,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     return FfiSettings(
       shortcut: var_shortcut,
       startMode: var_startMode,
+      autoStopS: var_autoStopS,
       insertMode: var_insertMode,
       openAtLogin: var_openAtLogin,
       startSound: var_startSound,
@@ -2984,6 +2987,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_String(self.shortcut, serializer);
     sse_encode_String(self.startMode, serializer);
+    sse_encode_i_32(self.autoStopS, serializer);
     sse_encode_String(self.insertMode, serializer);
     sse_encode_bool(self.openAtLogin, serializer);
     sse_encode_bool(self.startSound, serializer);
