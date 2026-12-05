@@ -84,7 +84,7 @@ void main() {
 
   testWidgets('last welcome step finishes into settings', (t) async {
     await pumpApp(t, '/welcome/try-it');
-    await t.tap(find.text('Finish'));
+    await t.tap(find.text('Done'));
     await t.pumpAndSettle();
     expect(find.byType(NavItem), findsNWidgets(8));
   });
