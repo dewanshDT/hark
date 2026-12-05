@@ -21,6 +21,8 @@ pub struct RealHost {
     keys: Sender<KeyMsg>,
     hotkey: Option<Hotkey>,
     shortcut: Shortcut,
+    paste: Option<Shortcut>,
+    can_paste: bool,
     warned: bool,
     updates: UpdateRunner,
 }
@@ -33,6 +35,8 @@ impl RealHost {
             keys,
             hotkey: None,
             shortcut: Shortcut::default(),
+            paste: None,
+            can_paste: false,
             warned: false,
             updates: UpdateRunner::new(inputs),
         }
@@ -61,6 +65,15 @@ pub fn open_settings(page: Option<&str>) {
     if let Err(e) = cmd.spawn() {
         tracing::warn!("cannot open Hark Settings: {e}");
     }
+}
+
+fn edit_config(
+    edit: impl FnOnce(&str) -> Result<String, hark_config::ConfigError>,
+) -> Result<(), String> {
+    let path = hark_config::config_path().map_err(|e| e.to_string())?;
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    let text = edit(&text).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())
 }
 
 impl Host for RealHost {
@@ -113,6 +126,22 @@ impl Host for RealHost {
         self.shortcut = shortcut;
     }
 
+    fn set_paste_shortcut(&mut self, shortcut: Option<Shortcut>) {
+        if let Some(h) = &self.hotkey {
+            h.set_paste_shortcut(shortcut.clone());
+        }
+        self.paste = shortcut;
+    }
+
+    fn set_can_paste(&mut self, can: bool) {
+        if self.can_paste != can {
+            self.can_paste = can;
+            if let Some(h) = &self.hotkey {
+                h.set_can_paste(can);
+            }
+        }
+    }
+
     fn set_recording(&mut self, on: bool) -> bool {
         match &self.hotkey {
             Some(h) => {
@@ -134,6 +163,8 @@ impl Host for RealHost {
         ) {
             Ok(h) => {
                 tracing::info!("key tap running");
+                h.set_paste_shortcut(self.paste.clone());
+                h.set_can_paste(self.can_paste);
                 self.hotkey = Some(h);
                 self.warned = false;
                 true
@@ -211,9 +242,10 @@ impl Host for RealHost {
     }
 
     fn write_config_bool(&mut self, section: &str, key: &str, value: bool) -> Result<(), String> {
-        let path = hark_config::config_path().map_err(|e| e.to_string())?;
-        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        let text = hark_config::set_value(&text, section, key, value).map_err(|e| e.to_string())?;
-        std::fs::write(&path, text).map_err(|e| e.to_string())
+        edit_config(|t| hark_config::set_value(t, section, key, value))
+    }
+
+    fn write_config_str(&mut self, section: &str, key: &str, value: &str) -> Result<(), String> {
+        edit_config(|t| hark_config::set_value(t, section, key, value))
     }
 }

@@ -6,6 +6,8 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `fn_key_of`
+
 /// Sets the path overrides for this process. Call it before the first API call.
 Future<void> initPaths({required FfiPaths paths}) =>
     HarkNative.instance.api.crateApiSetupInitPaths(paths: paths);
@@ -16,6 +18,14 @@ String harkVersion() => HarkNative.instance.api.crateApiSetupHarkVersion();
 /// Where Hark keeps its data and logs.
 Future<FfiAboutPaths> aboutPaths() =>
     HarkNative.instance.api.crateApiSetupAboutPaths();
+
+/// Reads "Press fn key to" for the current user.
+Future<FfiFnKey> fnKeyState() =>
+    HarkNative.instance.api.crateApiSetupFnKeyState();
+
+/// Sets "Press fn key to" to "Do Nothing", reads it back, and errors if it did not stick.
+Future<FfiFnKey> fnKeySetDoNothing() =>
+    HarkNative.instance.api.crateApiSetupFnKeySetDoNothing();
 
 /// Folders the About page can reveal.
 class FfiAboutPaths {
@@ -37,6 +47,18 @@ class FfiAboutPaths {
           runtimeType == other.runtimeType &&
           dataDir == other.dataDir &&
           logDir == other.logDir;
+}
+
+/// What the fn key does on its own in macOS.
+enum FfiFnKey {
+  /// "Do Nothing": fn is free for Hark.
+  doNothing,
+
+  /// Something else (emoji picker, dictation, input source) or never set.
+  other,
+
+  /// Not macOS.
+  unsupported,
 }
 
 /// Where to find things. Every field left empty falls back to the platform default

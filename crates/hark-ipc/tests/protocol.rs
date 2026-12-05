@@ -29,6 +29,7 @@ fn every_message() -> Vec<Message> {
                 model_path: "/models/q.gguf".into(),
                 threads: 4,
             }),
+            remove_fillers: true,
             threads: 0,
             vad: hark_core::vad::VadConfig {
                 threshold_db: 14.0,
@@ -43,6 +44,7 @@ fn every_message() -> Vec<Message> {
             vocabulary_words: vec![],
             replacements: vec![],
             cleanup: None,
+            remove_fillers: false,
             threads: 2,
             vad: Default::default(),
         },
@@ -54,6 +56,7 @@ fn every_message() -> Vec<Message> {
             text: "hello wor".into(),
             stable_words: 1,
         },
+        Message::Speech { active: true },
         Message::Segment(seg),
         Message::Segment(cleaned),
         Message::Cleaned {

@@ -110,6 +110,13 @@ class _VocabularySectionState extends ConsumerState<VocabularySection> {
               'Always replace',
               'When Hark hears the left side, it writes the right side. Whole words only, any capitalisation.',
             ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Tip: in History, select a word in a dictation and choose Always replace a word to add it here.',
+                style: HarkType.small.copyWith(color: c.muted),
+              ),
+            ),
             for (final e in s.replacements.entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

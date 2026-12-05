@@ -59,6 +59,7 @@ fn config_edits_are_surgical() {
     s.caption_background_color = "#0A1F44".into();
     s.start_sound = true;
     s.cleanup_enabled = true;
+    s.remove_fillers = false;
     s.cleanup_model_id = "gemma3-1b".into();
     s.replacements = vec![FfiReplacement {
         heard: "x".into(),
@@ -69,7 +70,7 @@ fn config_edits_are_surgical() {
     assert!(text.starts_with("# mine\n"));
     assert!(text.contains("size = 30 # big"));
     let back = config_get().unwrap();
-    assert!(back.start_sound && back.cleanup_enabled);
+    assert!(back.start_sound && back.cleanup_enabled && !back.remove_fillers);
     assert_eq!(back.cleanup_model_id, "gemma3-1b");
     assert_eq!(back.replacements[0].heard, "x");
     assert_eq!(back.caption_size, 30);

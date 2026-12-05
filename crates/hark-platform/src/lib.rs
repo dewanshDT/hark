@@ -86,6 +86,17 @@ impl Hotkey {
         self.inner.set_shortcut(shortcut);
     }
 
+    /// Watches this chord as "paste the last dictation"; `None` stops watching it.
+    pub fn set_paste_shortcut(&self, shortcut: Option<Shortcut>) {
+        self.inner.set_paste_shortcut(shortcut);
+    }
+
+    /// Whether the paste chord has anything to do; while false it passes through to the app
+    /// underneath instead of being swallowed.
+    pub fn set_can_paste(&self, can: bool) {
+        self.inner.set_can_paste(can);
+    }
+
     /// While on, the tap reports what the user presses as [`KeyEvent::Captured`] (and swallows
     /// it, with Accessibility) instead of watching for the shortcut.
     pub fn set_recording(&self, on: bool) {
@@ -228,4 +239,55 @@ pub struct SecureInput {
 /// Whether secure keyboard input is on right now. Cheap enough to poll every second.
 pub fn secure_input() -> Option<SecureInput> {
     sys::secure_input()
+}
+
+/// What macOS does when the fn key is pressed alone (System Settings > Keyboard).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FnKeyAction {
+    /// "Do Nothing": fn belongs to Hark.
+    DoNothing,
+    /// Any other setting (emoji picker, input source, dictation), by its raw value.
+    Other(i32),
+    /// Never set, so the macOS default applies (the emoji picker on current releases).
+    Unset,
+}
+
+impl FnKeyAction {
+    pub(crate) fn from_raw(raw: Option<i32>) -> Self {
+        match raw {
+            Some(0) => Self::DoNothing,
+            Some(n) => Self::Other(n),
+            None => Self::Unset,
+        }
+    }
+}
+
+/// The current "Press fn key to" setting of this user.
+pub fn fn_key_action() -> Result<FnKeyAction> {
+    sys::fn_key_raw().map(FnKeyAction::from_raw)
+}
+
+/// Sets "Press fn key to" to "Do Nothing" and reads it back; fails if it did not stick.
+pub fn set_fn_key_do_nothing() -> Result<FnKeyAction> {
+    sys::set_fn_key_raw(0)?;
+    let now = fn_key_action()?;
+    if now == FnKeyAction::DoNothing {
+        Ok(now)
+    } else {
+        Err(Error::System(format!(
+            "fn key setting did not change: {now:?}"
+        )))
+    }
+}
+
+#[cfg(test)]
+mod fn_key_tests {
+    use super::FnKeyAction;
+
+    #[test]
+    fn raw_values_map_to_actions() {
+        assert_eq!(FnKeyAction::from_raw(Some(0)), FnKeyAction::DoNothing);
+        assert_eq!(FnKeyAction::from_raw(Some(2)), FnKeyAction::Other(2));
+        assert_eq!(FnKeyAction::from_raw(None), FnKeyAction::Unset);
+    }
 }

@@ -6,7 +6,7 @@ use hark_core::vad::VadConfig;
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol. Bump on any incompatible change to frames or messages.
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 7;
 
 /// Which process is speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -289,6 +289,8 @@ pub enum Message {
         replacements: Vec<(String, String)>,
         /// Cleanup model, if cleanup is on.
         cleanup: Option<CleanupSpec>,
+        /// Drop standalone filler words (um, uh) before cleanup.
+        remove_fillers: bool,
         /// CPU threads for the engine; 0 means automatic.
         threads: u32,
         /// Speech detection settings for this session.
@@ -317,6 +319,11 @@ pub enum Message {
         text: String,
         /// How many leading words are stable.
         stable_words: usize,
+    },
+    /// Worker → agent: the voice detector started or stopped hearing speech.
+    Speech {
+        /// True while speech is in progress.
+        active: bool,
     },
     /// Worker → agent: a transcribed chunk.
     Segment(Segment),

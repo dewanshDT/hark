@@ -1,0 +1,152 @@
+name: android
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/android.yml"
+      - "app/android/**"
+      - "app/rust_builder/**"
+      - "app/integration_test/**"
+      - "app/pubspec.yaml"
+      - "crates/hark-ffi/**"
+      - "crates/hark-engines/**"
+      - "crates/hark-cleanup/**"
+      - "scripts/android-emulator-test.sh"
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android,i686-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Drop cached sherpa-onnx build state when its libs are missing
+        run: |
+          # rust-cache restores sherpa-onnx-sys's build output but not the downloaded libs it points at
+          if [ ! -f target/sherpa-onnx-prebuilt/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so ]; then
+            rm -rf target/sherpa-onnx-prebuilt
+            for t in aarch64-linux-android x86_64-linux-android i686-linux-android; do
+              cargo clean -p sherpa-onnx-sys --release --target "$t" || true
+              cargo clean -p sherpa-onnx-sys --target "$t" || true
+            done
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: Pin the Flutter NDK
+        run: |
+          NDK=$(grep -o 'ndkVersion: String = "[^"]*"' "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | cut -d'"' -f2)
+          echo "NDK_VERSION=$NDK" >> "$GITHUB_ENV"
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" >/dev/null
+      - run: cargo install cargo-ndk --locked
+      - name: Per-crate cross builds (cargo-ndk)
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          for pkg in hark-core hark-config hark-store hark-models hark-engines hark-ffi; do
+            echo "::group::$pkg"
+            cargo ndk -t arm64-v8a -t x86_64 --platform 24 build --release -p "$pkg"
+            echo "::endgroup::"
+          done
+      - name: hark-cleanup (llama.cpp) probe
+        continue-on-error: true
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+          cargo ndk -t arm64-v8a --platform 28 build --release -p hark-cleanup
+      - name: Debug and release APKs
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build apk --debug --target-platform android-arm64,android-x64
+          flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
+      - name: Sizes and alignment
+        run: |
+          {
+            echo "## APK and library sizes"
+            ls -l app/build/app/outputs/flutter-apk/*.apk
+            for apk in app/build/app/outputs/flutter-apk/*.apk; do
+              echo "### $apk"
+              unzip -l "$apk" | grep -E "lib/.*\.so|classes|assets/" | awk '{print $1, $4}'
+            done
+            echo "### unstripped cdylib per ABI"
+            ls -l target/aarch64-linux-android/release/libhark_ffi.so target/x86_64-linux-android/release/libhark_ffi.so
+            echo "### ELF alignment (release arm64)"
+            d=$(mktemp -d)
+            unzip -q app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk 'lib/*' -d "$d"
+            for so in "$d"/lib/arm64-v8a/*.so; do
+              echo "$(basename "$so") $(readelf -lW "$so" | awk '/LOAD/ {print $NF}' | sort -u | tr '\n' ' ')"
+              echo "  NEEDED: $(readelf -d "$so" | awk '/NEEDED/ {print $5}' | tr '\n' ' ')"
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: app/build/app/outputs/flutter-apk/*.apk
+          retention-days: 7
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android,i686-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Drop cached sherpa-onnx build state when its libs are missing
+        run: |
+          # rust-cache restores sherpa-onnx-sys's build output but not the downloaded libs it points at
+          if [ ! -f target/sherpa-onnx-prebuilt/jniLibs/arm64-v8a/libsherpa-onnx-c-api.so ]; then
+            rm -rf target/sherpa-onnx-prebuilt
+            for t in aarch64-linux-android x86_64-linux-android i686-linux-android; do
+              cargo clean -p sherpa-onnx-sys --release --target "$t" || true
+              cargo clean -p sherpa-onnx-sys --target "$t" || true
+            done
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the Flutter NDK
+        run: |
+          NDK=$(grep -o 'ndkVersion: String = "[^"]*"' "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | cut -d'"' -f2)
+          echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" >/dev/null
+      - run: cd app && flutter pub get
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disable-animations: true
+          script: A0_OUT=${{ runner.temp }}/a0 bash scripts/android-emulator-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a0-emulator
+          path: ${{ runner.temp }}/a0

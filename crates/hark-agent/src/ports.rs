@@ -206,6 +206,10 @@ pub trait Host {
     fn activate(&mut self, pid: i32) -> bool;
     /// Watches this key from now on; applies to a running tap and to one started later.
     fn set_shortcut(&mut self, _shortcut: Shortcut) {}
+    /// Watches this chord for "paste the last dictation"; `None` stops watching it.
+    fn set_paste_shortcut(&mut self, _shortcut: Option<Shortcut>) {}
+    /// Whether the paste chord has anything to do; it is swallowed only while true.
+    fn set_can_paste(&mut self, _can: bool) {}
     /// Makes sure the key tap runs; false when it cannot (permission missing).
     fn ensure_hotkey(&mut self) -> bool;
     /// Reports the next shortcut the user presses as a key event instead of watching for the
@@ -255,6 +259,10 @@ pub trait Host {
     fn take_after_update_marker(&mut self) -> bool {
         false
     }
+    /// Writes a string into config.toml, keeping comments and the other keys.
+    fn write_config_str(&mut self, _section: &str, _key: &str, _value: &str) -> Result<(), String> {
+        Err("not supported".into())
+    }
     /// Writes a boolean into config.toml so the file matches what really happened.
     fn write_config_bool(
         &mut self,
@@ -301,8 +309,21 @@ pub struct Record {
     pub audio: Option<Vec<f32>>,
 }
 
+/// A stored dictation, as the menu and paste-last need it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Store id.
+    pub id: u64,
+    /// The text that was (or would have been) inserted.
+    pub text: String,
+    /// What the engine heard, before clean-up.
+    pub raw: String,
+}
+
 /// Where finished dictations go.
 pub trait History {
+    /// The latest dictations with text, newest first.
+    fn recent(&mut self, limit: usize) -> Vec<Entry>;
     /// Stores a dictation and returns its id.
     fn record(&mut self, rec: Record) -> Option<u64>;
     /// Marks a stored dictation as inserted.

@@ -21,7 +21,11 @@ mod mac {
     use std::time::Duration;
 
     use hark_overlay::event_loop::{self, Timer, TimerMode};
-    use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+    use tray_icon::menu::accelerator::Accelerator;
+    use tray_icon::menu::{
+        CheckMenuItem, IconMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem,
+        Submenu,
+    };
     use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
     use crate::icons;
@@ -30,10 +34,18 @@ mod mac {
 
     const RIPPLE_EVERY: Duration = Duration::from_millis(140);
 
+    enum Row {
+        Plain(MenuItem),
+        Check(CheckMenuItem),
+        Marked(IconMenuItem),
+        Sub(Submenu, Vec<Row>),
+        Gap,
+    }
+
     struct State {
         tray: TrayIcon,
         model: Option<MenuModel>,
-        rows: Vec<Option<MenuItem>>,
+        rows: Vec<Row>,
         icon: IconState,
         frame: usize,
         ripple: Timer,
@@ -111,27 +123,125 @@ mod mac {
         });
     }
 
-    fn rebuild(st: &mut State, model: &MenuModel) {
-        let menu = Menu::new();
-        st.rows.clear();
-        for entry in &model.entries {
-            match entry {
+    fn amber_dot() -> tray_icon::menu::Icon {
+        const SIZE: u32 = 16;
+        let mut rgba = vec![0u8; (SIZE * SIZE * 4) as usize];
+        for y in 0..SIZE {
+            for x in 0..SIZE {
+                let (dx, dy) = (x as f32 - 7.5, y as f32 - 7.5);
+                if dx * dx + dy * dy <= 4.5 * 4.5 {
+                    let at = ((y * SIZE + x) * 4) as usize;
+                    rgba[at..at + 4].copy_from_slice(&[255, 159, 10, 255]);
+                }
+            }
+        }
+        tray_icon::menu::Icon::from_rgba(rgba, SIZE, SIZE).expect("the dot is a valid RGBA buffer")
+    }
+
+    fn make_rows(entries: &[Entry], add: &dyn Fn(&dyn IsMenuItem)) -> Vec<Row> {
+        entries
+            .iter()
+            .map(|entry| match entry {
+                Entry::Separator => {
+                    add(&PredefinedMenuItem::separator());
+                    Row::Gap
+                }
                 Entry::Item {
                     action,
                     label,
                     enabled,
+                    checked,
+                    highlight,
+                    accel,
                 } => {
-                    let id = action.map_or("info", MenuAction::id);
-                    let item = MenuItem::with_id(id, label, *enabled, None);
-                    let _ = menu.append(&item);
-                    st.rows.push(Some(item));
+                    let id = action.map_or_else(|| "info".to_owned(), MenuAction::id);
+                    let accel = accel.as_deref().and_then(|a| a.parse::<Accelerator>().ok());
+                    match (checked, highlight) {
+                        (Some(on), _) => {
+                            let item = CheckMenuItem::with_id(id, label, *enabled, *on, accel);
+                            add(&item);
+                            Row::Check(item)
+                        }
+                        (None, true) => {
+                            let item = IconMenuItem::with_id(
+                                id,
+                                label,
+                                *enabled,
+                                Some(amber_dot()),
+                                accel,
+                            );
+                            add(&item);
+                            Row::Marked(item)
+                        }
+                        (None, false) => {
+                            let item = MenuItem::with_id(id, label, *enabled, accel);
+                            add(&item);
+                            Row::Plain(item)
+                        }
+                    }
                 }
-                Entry::Separator => {
-                    let _ = menu.append(&PredefinedMenuItem::separator());
-                    st.rows.push(None);
+                Entry::Submenu {
+                    label,
+                    enabled,
+                    items,
+                } => {
+                    let sub = Submenu::new(label, *enabled);
+                    let rows = make_rows(items, &|item| {
+                        let _ = sub.append(item);
+                    });
+                    add(&sub);
+                    Row::Sub(sub, rows)
                 }
+            })
+            .collect()
+    }
+
+    fn update_rows(rows: &[Row], entries: &[Entry]) {
+        for (row, entry) in rows.iter().zip(entries) {
+            match (row, entry) {
+                (Row::Plain(i), Entry::Item { label, enabled, .. }) => {
+                    i.set_text(label);
+                    i.set_enabled(*enabled);
+                }
+                (
+                    Row::Check(i),
+                    Entry::Item {
+                        label,
+                        enabled,
+                        checked,
+                        ..
+                    },
+                ) => {
+                    i.set_text(label);
+                    i.set_enabled(*enabled);
+                    i.set_checked(checked.unwrap_or(false));
+                }
+                (Row::Marked(i), Entry::Item { label, enabled, .. }) => {
+                    i.set_text(label);
+                    i.set_enabled(*enabled);
+                }
+                (
+                    Row::Sub(sub, inner),
+                    Entry::Submenu {
+                        label,
+                        enabled,
+                        items,
+                    },
+                ) => {
+                    sub.set_text(label);
+                    sub.set_enabled(*enabled);
+                    update_rows(inner, items);
+                }
+                _ => {}
             }
         }
+    }
+
+    fn rebuild(st: &mut State, model: &MenuModel) {
+        let menu = Menu::new();
+        st.rows = make_rows(&model.entries, &|item| {
+            let _ = menu.append(item);
+        });
         st.tray.set_menu(Some(Box::new(menu)));
     }
 
@@ -142,12 +252,7 @@ mod mac {
             match &st.model {
                 Some(old) if same_shape(old, &model) => {
                     // Updating rows in place keeps an open menu from flickering.
-                    for (row, entry) in st.rows.iter().zip(&model.entries) {
-                        if let (Some(item), Entry::Item { label, enabled, .. }) = (row, entry) {
-                            item.set_text(label);
-                            item.set_enabled(*enabled);
-                        }
-                    }
+                    update_rows(&st.rows, &model.entries);
                 }
                 _ => rebuild(st, &model),
             }

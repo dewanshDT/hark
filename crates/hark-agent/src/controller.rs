@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use hark_config::{Config, MemoryLoad};
+use hark_config::{CaptionPosition, Config, MemoryLoad};
 use hark_core::Segment;
 use hark_core::session::{Effect, ErrorKind, Event, Machine, SessionConfig, State, StateKind};
 use hark_core::shortcut::{Shortcut, ShortcutError};
@@ -26,10 +26,12 @@ use hark_platform::{
 use hark_update::{CheckResult, Release};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
+use crate::command::Command;
+use crate::level::LevelMeter;
 use crate::menu::{self, Facts, MenuAction, ModelFact};
 use crate::ports::{
-    AppBus, Clock, Download, History, Host, Input, Mark, Mic, MicError, Models, OverlaySink,
-    Record, Tray, UpdateEvent, WorkerPort,
+    AppBus, Clock, Download, Entry as HistoryEntry, History, Host, Input, Mark, Mic, MicError,
+    Models, OverlaySink, Record, Tray, UpdateEvent, WorkerPort,
 };
 
 /// How long a cold start waits before sending the session to the worker.
@@ -57,6 +59,7 @@ const UPDATE_RETRY_BUSY: Duration = Duration::from_secs(30);
 const UPDATE_RECHECK_OFF: Duration = Duration::from_secs(60);
 /// How long the installer may run before the update counts as failed.
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+const RECENT_KEPT: usize = 5;
 const INSTALL_LOG_HINT: &str =
     "The update didn't finish. Details are in ~/Library/Logs/Hark/update.log";
 const NO_IDENTITY: &str = "Update signing isn't set up. Run the install command in Terminal (see INSTALL.md) to fix it, then update here";
@@ -101,7 +104,10 @@ struct Session {
     samples_total: usize,
     caption: Caption,
     first_partial_logged: bool,
+    heard_speech: bool,
+    quiet_since: Option<Instant>,
     first_frame_marked: bool,
+    meter: LevelMeter,
     segments: Vec<Segment>,
     clean_ms: Vec<Option<u64>>,
     transcription_error: bool,
@@ -175,6 +181,7 @@ pub struct Controller {
     agent_mb: Option<u64>,
     worker_mb: Option<u64>,
     last_menu: Option<menu::MenuModel>,
+    recent: Vec<HistoryEntry>,
     settings_available: bool,
     quit_requested: bool,
     queue: VecDeque<Event>,
@@ -213,6 +220,7 @@ impl Controller {
         let t0 = d.clock.now();
         let perms = d.host.permissions();
         d.host.set_shortcut(cfg.shortcut.trigger());
+        d.host.set_paste_shortcut(cfg.shortcut.paste_trigger());
         let hotkey_ok = d.host.ensure_hotkey();
         let mut c = Self {
             machine: Machine::new(SessionConfig::default(), false),
@@ -237,6 +245,7 @@ impl Controller {
             agent_mb: None,
             worker_mb: None,
             last_menu: None,
+            recent: Vec::new(),
             settings_available: false,
             quit_requested: false,
             queue: VecDeque::new(),
@@ -268,6 +277,7 @@ impl Controller {
         c.apply_machine_config();
         c.d.history.apply_retention(c.cfg.history.keep_days);
         c.settings_available = c.d.host.settings_app_available();
+        c.refresh_recent();
         c.refresh_rss();
         c.sync_login_item(true);
         c.apply_memory(true);
@@ -366,6 +376,13 @@ impl Controller {
             self.send_start();
         }
         self.expire_machine();
+        if self.auto_stop_at().is_some_and(|t| now >= t) {
+            if let Some(s) = self.session.as_mut() {
+                s.quiet_since = None;
+            }
+            tracing::info!("auto-stop after silence");
+            self.step(Event::KeyDown);
+        }
         let stuck = self.session.as_ref().is_some_and(|s| {
             s.finish_requested
                 .is_some_and(|t| now >= t + FINISH_TIMEOUT)
@@ -407,6 +424,7 @@ impl Controller {
         self.poll_installer(now);
         if self.state_kind() == StateKind::Idle && now >= self.next_rss_log {
             self.next_rss_log = now + RSS_LOG_EVERY;
+            crate::mem::trim();
             self.refresh_rss();
             if let Some(m) = self.agent_mb {
                 tracing::info!(target: "budget", "metric=idle_rss mb={m}");
@@ -455,12 +473,27 @@ impl Controller {
             {
                 next = next.min(t + FINISH_TIMEOUT);
             }
+            if let Some(t) = self.auto_stop_at() {
+                next = next.min(t);
+            }
             if self.state_kind() == StateKind::Listening {
                 let secs = now.saturating_duration_since(s.fn_down_at).as_secs() + 1;
                 next = next.min(s.fn_down_at + Duration::from_secs(secs));
             }
         }
         next.saturating_duration_since(now)
+    }
+
+    fn auto_stop_at(&self) -> Option<Instant> {
+        let secs = self.cfg.shortcut.auto_stop_s;
+        if secs == 0
+            || self.cfg.shortcut.mode != hark_core::session::ShortcutMode::Toggle
+            || self.state_kind() != StateKind::Listening
+        {
+            return None;
+        }
+        let quiet = self.session.as_ref()?.quiet_since?;
+        Some(quiet + Duration::from_secs(u64::from(secs)))
     }
 
     fn expire_machine(&mut self) {
@@ -490,6 +523,7 @@ impl Controller {
         self.settings_available = self.d.host.settings_app_available();
         if self.state_kind() == StateKind::Idle {
             self.apply_machine_config();
+            self.refresh_recent();
         }
         self.refresh_rss();
     }
@@ -620,9 +654,10 @@ impl Controller {
             KeyEvent::FnUp => self.step(Event::KeyUp),
             KeyEvent::Esc => {
                 if self.sticky.take().is_none() {
-                    self.step(Event::Esc);
+                    self.run(Command::Cancel);
                 }
             }
+            KeyEvent::PasteLast => self.run(Command::PasteLast),
             KeyEvent::FnChord => {
                 if self.state_kind() == StateKind::Listening {
                     self.step(Event::Esc);
@@ -703,35 +738,7 @@ impl Controller {
             self.apply_machine_config();
             let id = self.next_session_id;
             self.next_session_id += 1;
-            self.session = Some(Session {
-                id,
-                fn_down_at: at,
-                started_ms: hark_store::now_ms(),
-                app: self.d.host.frontmost_app(),
-                warm: false,
-                cleanup: self.cleanup_ready,
-                start_at: None,
-                sent_start: false,
-                awaiting_ready: false,
-                finish_requested: None,
-                mic_closed: false,
-                end_sent: false,
-                pending: Vec::new(),
-                audio: Vec::new(),
-                samples_total: 0,
-                caption: Caption::default(),
-                first_partial_logged: false,
-                first_frame_marked: false,
-                segments: Vec::new(),
-                clean_ms: Vec::new(),
-                transcription_error: false,
-                raw: String::new(),
-                final_text: String::new(),
-                cleaned_joined: String::new(),
-                hist_id: None,
-                copied: false,
-                note: None,
-            });
+            self.session = Some(self.new_session(id, at));
             self.note_missing_cleanup_model();
         }
         let now = self.elapsed();
@@ -740,6 +747,43 @@ impl Controller {
             self.render();
         }
         self.exec(effects);
+    }
+
+    fn new_session(&mut self, id: u64, at: Instant) -> Session {
+        let cleanup = self.cleanup_ready;
+        let app = self.d.host.frontmost_app();
+        Session {
+            id,
+            fn_down_at: at,
+            started_ms: hark_store::now_ms(),
+            app,
+            warm: false,
+            cleanup,
+            start_at: None,
+            sent_start: false,
+            awaiting_ready: false,
+            finish_requested: None,
+            mic_closed: false,
+            end_sent: false,
+            pending: Vec::new(),
+            audio: Vec::new(),
+            samples_total: 0,
+            caption: Caption::default(),
+            first_partial_logged: false,
+            heard_speech: false,
+            quiet_since: None,
+            first_frame_marked: false,
+            meter: LevelMeter::default(),
+            segments: Vec::new(),
+            clean_ms: Vec::new(),
+            transcription_error: false,
+            raw: String::new(),
+            final_text: String::new(),
+            cleaned_joined: String::new(),
+            hist_id: None,
+            copied: false,
+            note: None,
+        }
     }
 
     fn exec(&mut self, effects: Vec<Effect>) {
@@ -843,6 +887,7 @@ impl Controller {
             vocabulary_words: self.cfg.vocabulary.words.clone(),
             replacements: self.cfg.vocabulary.replace.clone(),
             cleanup: self.cleanup_spec(),
+            remove_fillers: self.cfg.cleanup.remove_fillers,
             threads: self.cfg.engine.threads,
             vad: self.cfg.vad,
         })
@@ -886,6 +931,7 @@ impl Controller {
             return;
         };
         s.samples_total += samples.len();
+        s.meter.feed(&samples);
         if keep && s.audio.len() < KEEP_AUDIO_MAX_SAMPLES {
             s.audio.extend_from_slice(&samples);
         }
@@ -979,6 +1025,20 @@ impl Controller {
                             "metric=first_partial ms={ms} warm={}",
                             s.warm
                         );
+                    }
+                }
+            }
+            WorkerEvent::Speech { active } => {
+                if awaiting || state != StateKind::Listening {
+                    return;
+                }
+                let now = self.now();
+                if let Some(s) = self.session.as_mut() {
+                    if active {
+                        s.heard_speech = true;
+                        s.quiet_since = None;
+                    } else if s.heard_speech {
+                        s.quiet_since = Some(now);
                     }
                 }
             }
@@ -1161,6 +1221,7 @@ impl Controller {
             if inserted {
                 self.d.history.mark_inserted(id);
                 self.d.app.broadcast(Message::HistoryChanged);
+                self.refresh_recent();
             }
             return;
         }
@@ -1188,6 +1249,7 @@ impl Controller {
         s.hist_id = self.d.history.record(rec);
         if s.hist_id.is_some() {
             self.d.app.broadcast(Message::HistoryChanged);
+            self.refresh_recent();
         }
     }
 
@@ -1232,6 +1294,93 @@ impl Controller {
         }
     }
 
+    /// The one place a [`Command`] happens, whether a menu row or a key asked for it.
+    fn run(&mut self, command: Command) {
+        match command {
+            Command::StartDictation => {
+                if self.state_kind() != StateKind::Listening {
+                    self.fn_down(self.now());
+                }
+            }
+            Command::Finish => {
+                if self.state_kind() == StateKind::Listening {
+                    let toggle = self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle;
+                    self.step(if toggle { Event::KeyDown } else { Event::KeyUp });
+                }
+            }
+            Command::Cancel => self.step(Event::Esc),
+            Command::PasteLast => self.paste_last(),
+            Command::CopyRecent(n) => self.copy_recent(n),
+            Command::ToggleCleanup => {
+                let on = self.cfg.cleanup.backend != hark_config::CleanupBackend::Off;
+                self.write_setting("cleanup", "backend", if on { "off" } else { "llama" });
+            }
+            Command::ToggleAutoInsert => {
+                let auto = self.cfg.behaviour.after == hark_core::session::AfterMode::Insert;
+                self.write_setting("behaviour", "after", if auto { "review" } else { "insert" });
+            }
+        }
+    }
+
+    fn write_setting(&mut self, section: &str, key: &str, value: &str) {
+        if let Err(e) = self.d.host.write_config_str(section, key, value) {
+            tracing::warn!("cannot save {section}.{key}: {e}");
+            self.last_menu = None;
+            self.show_hint("Couldn't save that setting");
+        }
+    }
+
+    fn can_paste(&self) -> bool {
+        !self.recent.is_empty()
+            && !self.paused
+            && self.perms.accessibility == Permission::Granted
+            && matches!(
+                self.state_kind(),
+                StateKind::Idle
+                    | StateKind::Inserted
+                    | StateKind::NothingHeard
+                    | StateKind::Cancelled
+                    | StateKind::Error
+            )
+    }
+
+    fn refresh_recent(&mut self) {
+        self.recent = self.d.history.recent(RECENT_KEPT);
+    }
+
+    fn paste_last(&mut self) {
+        if !self.can_paste() {
+            return;
+        }
+        let Some(entry) = self.recent.first().cloned() else {
+            return;
+        };
+        self.sticky = None;
+        self.hint = None;
+        let id = self.next_session_id;
+        self.next_session_id += 1;
+        let mut session = self.new_session(id, self.now());
+        session.raw = entry.raw;
+        session.final_text = entry.text.clone();
+        session.hist_id = Some(entry.id);
+        self.session = Some(session);
+        self.step(Event::Paste(entry.text));
+        self.render();
+    }
+
+    fn copy_recent(&mut self, n: usize) {
+        let Some(text) = self.recent.get(n).map(|e| e.text.clone()) else {
+            return;
+        };
+        match self.d.host.copy(&text) {
+            Ok(()) => self.show_hint("Copied to the clipboard"),
+            Err(e) => {
+                tracing::warn!("copy failed: {e}");
+                self.show_hint("Couldn't copy");
+            }
+        }
+    }
+
     fn on_menu(&mut self, action: MenuAction) {
         match action {
             MenuAction::OpenSettingsApp => self.open_page(AppPage::Settings),
@@ -1247,6 +1396,7 @@ impl Controller {
                 self.open_page(AppPage::About);
             }
             MenuAction::OpenUpdate => self.open_page(AppPage::About),
+            MenuAction::Run(command) => self.run(command),
             MenuAction::Quit => self.queue_quit(),
             MenuAction::DownloadModel => {
                 if !matches!(self.model, ModelFact::Downloading(_)) {
@@ -1343,11 +1493,8 @@ impl Controller {
     fn on_test_dictation(&mut self, action: TestAction) {
         let listening = self.state_kind() == StateKind::Listening;
         match action {
-            TestAction::Start if !listening => self.fn_down(self.now()),
-            TestAction::Stop if listening => {
-                let toggle = self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle;
-                self.step(if toggle { Event::KeyDown } else { Event::KeyUp });
-            }
+            TestAction::Start if !listening => self.run(Command::StartDictation),
+            TestAction::Stop if listening => self.run(Command::Finish),
             _ => {}
         }
     }
@@ -1683,6 +1830,9 @@ impl Controller {
                 if cfg.shortcut.key != self.cfg.shortcut.key {
                     self.d.host.set_shortcut(cfg.shortcut.trigger());
                 }
+                if cfg.shortcut.paste_last != self.cfg.shortcut.paste_last {
+                    self.d.host.set_paste_shortcut(cfg.shortcut.paste_trigger());
+                }
                 self.cfg = *cfg;
                 if login_changed {
                     self.sync_login_item(false);
@@ -1752,6 +1902,11 @@ impl Controller {
                     shortcut: self.key_label(),
                     app: s.target(),
                     caption: s.caption.clone(),
+                    levels: if self.cfg.captions.position == CaptionPosition::Compact {
+                        [0; 5]
+                    } else {
+                        s.meter.levels()
+                    },
                 }
             }
             State::Finishing | State::Cleaning => View::Working {
@@ -1830,6 +1985,7 @@ impl Controller {
     fn facts(&self) -> Facts {
         Facts {
             state: self.state_kind(),
+            listening_s: self.listening_secs(),
             paused: self.paused,
             toggle: self.cfg.shortcut.mode == hark_core::session::ShortcutMode::Toggle,
             perms: self.perms,
@@ -1843,6 +1999,26 @@ impl Controller {
             secure_input: self.secure.clone(),
             update_version: self.update_menu_version(),
             update_checking: self.update == UpdateState::Checking,
+            load_always: self.cfg.memory.load == MemoryLoad::Always,
+            unload_after_s: self.cfg.memory.unload_after_s,
+            can_paste: self.can_paste(),
+            paste_chord: self
+                .cfg
+                .shortcut
+                .paste_trigger()
+                .map(|_| self.cfg.shortcut.paste_last.clone()),
+            recent: self.recent.iter().map(|e| e.text.clone()).collect(),
+            cleanup_on: self.cfg.cleanup.backend != hark_config::CleanupBackend::Off,
+            auto_insert: self.cfg.behaviour.after == hark_core::session::AfterMode::Insert,
+        }
+    }
+
+    fn listening_secs(&self) -> u64 {
+        match (&self.session, self.state_kind()) {
+            (Some(s), StateKind::Listening) => {
+                self.now().saturating_duration_since(s.fn_down_at).as_secs()
+            }
+            _ => 0,
         }
     }
 
@@ -1954,6 +2130,7 @@ impl Controller {
     }
 
     fn publish_menu(&mut self) {
+        self.d.host.set_can_paste(self.can_paste());
         let model = menu::build(&self.facts());
         if self.last_menu.as_ref() != Some(&model) {
             self.d.tray.update(model.clone());

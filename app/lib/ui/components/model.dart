@@ -22,6 +22,7 @@ class ModelTile extends StatelessWidget {
     required this.state,
     this.accuracy,
     this.speed,
+    this.timing,
     this.selected = false,
     this.recommended = false,
     this.progress = 0,
@@ -43,6 +44,9 @@ class ModelTile extends StatelessWidget {
 
   /// Times real time, or null when not measured on this device.
   final double? speed;
+
+  /// Replaces the speed meter text, e.g. "About 1 s per sentence here".
+  final String? timing;
   final bool selected;
   final bool recommended;
   final double progress;
@@ -118,11 +122,15 @@ class ModelTile extends StatelessWidget {
                           active: accuracy != null,
                         ),
                         _Meter(
-                          label: formatSpeed(speed),
-                          fill: speed == null
+                          label: timing ?? formatSpeed(speed),
+                          fill: timing != null
+                              ? 0
+                              : speed == null
                               ? 0
                               : (speed! / 100).clamp(0.0, 1.0),
-                          active: speed != null,
+                          active: timing != null
+                              ? !timing!.startsWith('Not')
+                              : speed != null,
                         ),
                       ],
                     ),

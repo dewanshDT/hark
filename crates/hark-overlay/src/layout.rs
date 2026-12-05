@@ -5,7 +5,7 @@
 use hark_config::{CaptionAlign, Captions};
 
 use crate::model::{
-    ButtonAction, ButtonKind, Chip, ChipPart, Line, Pill, SegStyle, ViewModel, pill_width,
+    ButtonAction, ButtonKind, Chip, ChipPart, Line, Pill, SegStyle, Ticker, ViewModel, pill_width,
     text_size,
 };
 use crate::placement::{Placement, Rect};
@@ -231,6 +231,18 @@ fn keycap_width(key: &str, m: &dyn Measure) -> f32 {
         .max(t::KEYCAP_MIN_WIDTH)
 }
 
+const METER_BARS: f32 = 5.0;
+
+fn meter_width() -> f32 {
+    METER_BARS * t::METER_BAR_WIDTH + (METER_BARS - 1.0) * t::METER_BAR_GAP
+}
+
+/// Height of a meter bar at `level` (0 to 100).
+pub fn meter_bar_height(level: u8) -> f32 {
+    let f = f32::from(level.min(100)) / 100.0;
+    t::METER_MIN_HEIGHT + (t::METER_MAX_HEIGHT - t::METER_MIN_HEIGHT) * f
+}
+
 fn chip_width(chip: &Chip, m: &dyn Measure) -> f32 {
     let parts: f32 = chip
         .parts
@@ -244,6 +256,7 @@ fn chip_width(chip: &Chip, m: &dyn Measure) -> f32 {
             }
             ChipPart::Text(s) | ChipPart::Dim(s) => m.width(s, t::CHIP_TEXT_SIZE, Weight::Medium),
             ChipPart::Key(k) => keycap_width(k, m),
+            ChipPart::Meter(_) => meter_width(),
         })
         .sum();
     let gaps = chip.parts.len().saturating_sub(1) as f32 * t::CHIP_GAP;
@@ -333,6 +346,18 @@ fn push_chip(items: &mut Vec<Item>, chip: &Chip, x: f32, y: f32, m: &dyn Measure
                 );
                 w
             }
+            ChipPart::Meter(levels) => {
+                for (i, level) in levels.iter().enumerate() {
+                    let h = meter_bar_height(*level);
+                    let bx = cx + i as f32 * (t::METER_BAR_WIDTH + t::METER_BAR_GAP);
+                    items.push(Item::Rect(plain(
+                        rect(bx, cy - h / 2.0, t::METER_BAR_WIDTH, h),
+                        Rgba::hex(t::CHIP_TEXT),
+                        t::METER_BAR_WIDTH / 2.0,
+                    )));
+                }
+                meter_width()
+            }
         };
         cx += advance + t::CHIP_GAP;
     }
@@ -390,6 +415,78 @@ fn push_band(
                 Rgba::hex(t::STRUCK),
                 0.0,
             )));
+        }
+        cx += ww;
+    }
+}
+
+fn ticker_height(size: f32) -> f32 {
+    (size * 1.25).ceil() + 2.0 * t::TICKER_PADDING_Y
+}
+
+/// One caption pill line. The newest word ends at the right padding; the left
+/// `TICKER_FADE` points fade the text out and anything further left is dropped, so no backend
+/// needs a clip or a mask.
+fn push_ticker(
+    items: &mut Vec<Item>,
+    tk: &Ticker,
+    x: f32,
+    y: f32,
+    size: f32,
+    (fill, ink): (Rgba, Rgba),
+    m: &dyn Measure,
+) {
+    let h = ticker_height(size);
+    items.push(Item::Rect(plain(rect(x, y, tk.width, h), fill, h / 2.0)));
+    let total: f32 = tk
+        .line
+        .words
+        .iter()
+        .map(|w| w.gap + m.width(&w.text, size, Weight::Medium))
+        .sum();
+    let cy = y + h / 2.0;
+    let fade_end = x + t::TICKER_FADE;
+    let mut cx = x + tk.width - t::TICKER_PADDING_X - total;
+    for word in &tk.line.words {
+        cx += word.gap;
+        let ww = m.width(&word.text, size, Weight::Medium);
+        let color = match word.style {
+            SegStyle::Dim => ink.scaled(t::DIM_OPACITY),
+            _ => ink,
+        };
+        if cx >= fade_end {
+            items.push(Item::Text(TextItem {
+                word: Some(word.index),
+                ..text(
+                    line_box(cx, cy, ww, size),
+                    &word.text,
+                    size,
+                    Weight::Medium,
+                    color,
+                )
+            }));
+        } else if cx + ww > x {
+            let mut prefix = String::new();
+            for ch in word.text.chars() {
+                let px = cx + m.width(&prefix, size, Weight::Medium);
+                let s = ch.to_string();
+                let cw = m.width(&s, size, Weight::Medium);
+                prefix.push(ch);
+                let alpha = ((px + cw / 2.0 - x) / t::TICKER_FADE).clamp(0.0, 1.0);
+                if px < x || alpha <= 0.02 {
+                    continue;
+                }
+                items.push(Item::Text(TextItem {
+                    word: Some(word.index),
+                    ..text(
+                        line_box(px, cy, cw, size),
+                        &s,
+                        size,
+                        Weight::Medium,
+                        color.scaled(alpha),
+                    )
+                }));
+            }
         }
         cx += ww;
     }
@@ -566,6 +663,7 @@ enum Row<'a> {
     Band(&'a Line),
     Toast(&'a str, &'a [Pill]),
     Pills(&'a [Pill]),
+    Ticker(&'a Ticker),
 }
 
 /// Lays out `vm` for `cfg`. Rows stack bottom-up like the Slint column: chips, caption bands,
@@ -582,6 +680,9 @@ pub fn layout(vm: &ViewModel, cfg: &Captions, m: &dyn Measure) -> Plan {
     let mut rows: Vec<(Row, f32, f32, f32)> = Vec::new();
     let band_h = size * t::BAND_LINE_HEIGHT;
 
+    if let Some(tk) = &vm.ticker {
+        rows.push_row(Row::Ticker(tk), 0.0, tk.width, ticker_height(size));
+    }
     if !vm.chips.is_empty() {
         let w = vm.chips.iter().map(|c| chip_width(c, m)).sum::<f32>()
             + vm.chips.len().saturating_sub(1) as f32 * t::CHIP_ROW_GAP;
@@ -640,6 +741,7 @@ pub fn layout(vm: &ViewModel, cfg: &Captions, m: &dyn Measure) -> Plan {
                 }
             }
             Row::Band(line) => push_band(&mut items, line, x, y, size, (band_fill, ink), m),
+            Row::Ticker(tk) => push_ticker(&mut items, tk, x, y, size, (band_fill, ink), m),
             Row::Toast(label, buttons) => {
                 push_toast(&mut items, &mut hits, label, buttons, x, y, m)
             }
@@ -702,6 +804,7 @@ mod tests {
                 text: text.into(),
                 stable_words: 2,
             },
+            levels: [0, 25, 50, 75, 100],
         }
     }
 
@@ -759,6 +862,7 @@ mod tests {
                 shortcut: "fn".into(),
                 app: None,
                 caption: Caption::default(),
+                levels: [0; 5],
             },
             View::Working {
                 app: Some("Notes".into()),
@@ -1148,5 +1252,176 @@ mod tests {
             }
         );
         assert_eq!(Rgba::hex(0x080808C7).scaled(0.5).a, 100);
+    }
+
+    fn compact_cfg() -> Captions {
+        Captions {
+            position: CaptionPosition::Compact,
+            ..cfg(CaptionAlign::Left)
+        }
+    }
+
+    fn compact_plan(view: &View) -> Plan {
+        let c = compact_cfg();
+        layout(&model::build(view, &c, false, &Fixed), &c, &Fixed)
+    }
+
+    fn meter_bars(p: &Plan) -> Vec<&RectItem> {
+        rects(p)
+            .into_iter()
+            .filter(|r| (r.rect.w - 3.0).abs() < 0.01 && r.fill == Rgba::hex(t::CHIP_TEXT))
+            .collect()
+    }
+
+    #[test]
+    fn listening_chip_ends_with_five_meter_bars() {
+        let p = plan(&listening("hello"), CaptionAlign::Left);
+        let bars = meter_bars(&p);
+        assert_eq!(bars.len(), 5);
+        let heights: Vec<f32> = bars.iter().map(|b| b.rect.h).collect();
+        assert_eq!(heights, vec![4.0, 6.0, 8.0, 10.0, 12.0]);
+        for pair in bars.windows(2) {
+            assert_eq!(pair[1].rect.x - pair[0].rect.x, 5.0);
+        }
+        let chip = rects(&p)[0];
+        let last = bars[4].rect;
+        assert!(last.x + last.w <= chip.rect.x + chip.rect.w - 10.0 + 0.01);
+        let cy = chip.rect.y + chip.rect.h / 2.0;
+        for b in &bars {
+            assert!((b.rect.y + b.rect.h / 2.0 - cy).abs() < 0.01);
+        }
+    }
+
+    #[test]
+    fn the_meter_is_absent_while_warming_and_after_listening() {
+        let warming = View::Listening {
+            elapsed: Duration::ZERO,
+            warming: true,
+            toggle: false,
+            shortcut: "fn".into(),
+            app: None,
+            caption: Caption::default(),
+            levels: [100; 5],
+        };
+        assert!(meter_bars(&plan(&warming, CaptionAlign::Left)).is_empty());
+        assert!(meter_bars(&plan(&review(), CaptionAlign::Left)).is_empty());
+    }
+
+    #[test]
+    fn compact_listening_is_one_pill_line_without_chips() {
+        let p = compact_plan(&listening("hello there my friend"));
+        assert_eq!(p.width, 380.0);
+        assert_eq!(p.height, 37.0);
+        let rs = rects(&p);
+        assert_eq!(rs.len(), 1, "only the pill");
+        assert_eq!(rs[0].radius, 37.0 / 2.0);
+        assert!(meter_bars(&p).is_empty());
+        assert!(!p.interactive());
+    }
+
+    #[test]
+    fn compact_newest_word_ends_at_the_right_padding() {
+        let p = compact_plan(&listening("hello there my friend"));
+        let last = texts(&p).into_iter().next_back().unwrap();
+        assert_eq!(last.text, "friend");
+        assert_eq!(last.rect.x + last.rect.w, 380.0 - 16.0);
+        assert_eq!(last.color.a, 140, "unsettled words are dim");
+    }
+
+    #[test]
+    fn compact_clips_and_fades_older_words_on_the_left() {
+        let long = (0..30)
+            .map(|i| format!("word{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let p = compact_plan(&listening(&long));
+        assert!(inside(
+            p.items.iter().map(item_rect).fold(None, union).unwrap(),
+            &p
+        ));
+        let ts = texts(&p);
+        assert!(ts.iter().all(|t| t.rect.x >= 0.0));
+        let newest = ts.last().unwrap();
+        assert_eq!(newest.text, "word29");
+        assert!(
+            ts.iter().all(|t| !t.text.starts_with("word0")),
+            "oldest dropped"
+        );
+        let faded: Vec<&&TextItem> = ts.iter().filter(|t| t.rect.x < 40.0).collect();
+        assert!(faded.len() > 1);
+        assert!(
+            faded
+                .iter()
+                .all(|t| t.text.chars().count() == 1 && t.color.a < 255)
+        );
+        let alphas: Vec<u8> = faded.iter().map(|t| t.color.a).collect();
+        assert!(alphas.windows(2).all(|w| w[0] <= w[1]), "{alphas:?}");
+        assert!(
+            ts.iter()
+                .filter(|t| t.rect.x >= 40.0)
+                .all(|t| t.color.a >= 140)
+        );
+    }
+
+    #[test]
+    fn compact_with_no_words_shows_a_dim_placeholder() {
+        let v = View::Listening {
+            elapsed: Duration::ZERO,
+            warming: false,
+            toggle: false,
+            shortcut: "fn".into(),
+            app: None,
+            caption: Caption::default(),
+            levels: [0; 5],
+        };
+        let p = compact_plan(&v);
+        let ts = texts(&p);
+        assert_eq!(ts.len(), 1);
+        assert_eq!(ts[0].text, "Listening");
+        assert!(ts[0].color.a < 255);
+    }
+
+    #[test]
+    fn compact_falls_back_to_the_normal_layout_for_other_states() {
+        for view in [review(), inserted(None), View::Notice(Notice::MicDenied)] {
+            let c = compact_cfg();
+            let vm = model::build(&view, &c, false, &Fixed);
+            assert!(vm.ticker.is_none(), "{view:?}");
+            let normal = Captions {
+                position: CaptionPosition::Bottom,
+                align: CaptionAlign::Center,
+                ..c.clone()
+            };
+            assert_eq!(
+                layout(&vm, &c, &Fixed),
+                layout(
+                    &model::build(&view, &normal, false, &Fixed),
+                    &normal,
+                    &Fixed
+                ),
+                "{view:?}"
+            );
+        }
+    }
+
+    fn item_rect(i: &Item) -> Rect {
+        match i {
+            Item::Rect(r) => r.rect,
+            Item::Text(t) => t.rect,
+            Item::Check(c) => c.rect,
+        }
+    }
+
+    fn union(a: Option<Rect>, b: Rect) -> Option<Rect> {
+        Some(a.map_or(b, |a| {
+            let x = a.x.min(b.x);
+            let y = a.y.min(b.y);
+            Rect {
+                x,
+                y,
+                w: (a.x + a.w).max(b.x + b.w) - x,
+                h: (a.y + a.h).max(b.y + b.h) - y,
+            }
+        }))
     }
 }

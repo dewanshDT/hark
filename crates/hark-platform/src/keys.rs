@@ -15,6 +15,8 @@ pub enum KeyEvent {
     FnUp,
     /// esc went down.
     Esc,
+    /// The paste-last chord went down while there was something to paste.
+    PasteLast,
     /// Another key was pressed while a modifier shortcut (fn, right ⌥...) was held (fn+arrow, fn+F-key...); sent once per hold.
     FnChord,
     /// The user pressed a shortcut while [`Hotkey::set_recording`](crate::Hotkey::set_recording) was on.
@@ -166,6 +168,16 @@ impl Recorder {
     }
 }
 
+fn hits(shortcut: Option<&Shortcut>, keycode: u16, flags: u64) -> bool {
+    match shortcut {
+        Some(Shortcut::Key(code)) => *code == keycode,
+        Some(Shortcut::Chord(mods, code)) => {
+            *code == keycode && flags & MODIFIERS == chord_flags(mods)
+        }
+        _ => false,
+    }
+}
+
 /// Turns raw tap callbacks into [`KeyEvent`]s for the configured shortcut and decides what to swallow.
 #[derive(Debug, Clone)]
 pub(crate) struct Tracker {
@@ -173,6 +185,9 @@ pub(crate) struct Tracker {
     held: bool,
     chorded: bool,
     esc_swallowed: bool,
+    paste: Option<Shortcut>,
+    can_paste: bool,
+    paste_swallowed: bool,
 }
 
 impl Default for Tracker {
@@ -188,7 +203,27 @@ impl Tracker {
             held: false,
             chorded: false,
             esc_swallowed: false,
+            paste: None,
+            can_paste: false,
+            paste_swallowed: false,
         }
+    }
+
+    pub(crate) fn set_shortcut(&mut self, shortcut: Shortcut) {
+        *self = Self {
+            paste: self.paste.take(),
+            can_paste: self.can_paste,
+            ..Self::new(shortcut)
+        };
+    }
+
+    pub(crate) fn set_paste_shortcut(&mut self, shortcut: Option<Shortcut>) {
+        self.paste = shortcut;
+        self.paste_swallowed = false;
+    }
+
+    pub(crate) fn set_can_paste(&mut self, can: bool) {
+        self.can_paste = can;
     }
 
     pub(crate) fn on_flags_changed(&mut self, flags: u64) -> Option<KeyEvent> {
@@ -223,14 +258,17 @@ impl Tracker {
             let event = (!autorepeat).then_some(KeyEvent::Esc);
             return (event, capture_esc);
         }
-        let hit = match &self.shortcut {
-            Shortcut::Key(code) => *code == keycode,
-            Shortcut::Chord(mods, code) => {
-                *code == keycode && flags & MODIFIERS == chord_flags(mods)
+        if hits(self.paste.as_ref(), keycode, flags) {
+            if autorepeat {
+                return (None, self.paste_swallowed);
             }
-            _ => false,
-        };
-        if hit {
+            self.paste_swallowed = self.can_paste;
+            return (
+                self.can_paste.then_some(KeyEvent::PasteLast),
+                self.can_paste,
+            );
+        }
+        if hits(Some(&self.shortcut), keycode, flags) {
             if autorepeat || self.held {
                 return (None, true);
             }
@@ -248,6 +286,12 @@ impl Tracker {
     pub(crate) fn on_key_up(&mut self, keycode: u16) -> (Option<KeyEvent>, bool) {
         if keycode == KEYCODE_ESCAPE && self.esc_swallowed {
             self.esc_swallowed = false;
+            return (None, true);
+        }
+        if self.paste_swallowed
+            && matches!(&self.paste, Some(Shortcut::Key(c) | Shortcut::Chord(_, c)) if *c == keycode)
+        {
+            self.paste_swallowed = false;
             return (None, true);
         }
         let code = match &self.shortcut {
@@ -319,6 +363,68 @@ mod tests {
         let mut t = Tracker::default();
         t.on_key_down(KEYCODE_ESCAPE, false, true, 0);
         assert!(t.on_key_up(KEYCODE_ESCAPE).1);
+    }
+
+    const KEY_V: u16 = 9;
+    const CTRL_OPT: u64 = FLAG_CTRL | FLAG_OPTION;
+
+    fn with_paste(can: bool) -> Tracker {
+        let mut t = Tracker::default();
+        t.set_paste_shortcut(Shortcut::parse("ctrl+option+v").ok());
+        t.set_can_paste(can);
+        t
+    }
+
+    #[test]
+    fn paste_chord_is_swallowed_only_when_there_is_something_to_paste() {
+        let mut t = with_paste(true);
+        assert_eq!(
+            t.on_key_down(KEY_V, false, false, CTRL_OPT),
+            (Some(KeyEvent::PasteLast), true)
+        );
+        assert_eq!(t.on_key_down(KEY_V, true, false, CTRL_OPT), (None, true));
+        assert_eq!(t.on_key_up(KEY_V), (None, true));
+        assert_eq!(t.on_key_up(KEY_V), (None, false));
+
+        let mut t = with_paste(false);
+        assert_eq!(t.on_key_down(KEY_V, false, false, CTRL_OPT), (None, false));
+        assert_eq!(t.on_key_up(KEY_V), (None, false));
+    }
+
+    #[test]
+    fn paste_chord_needs_exactly_its_modifiers() {
+        let mut t = with_paste(true);
+        assert_eq!(t.on_key_down(KEY_V, false, false, FLAG_CTRL), (None, false));
+        assert_eq!(t.on_key_down(KEY_V, false, false, 0), (None, false));
+        assert_eq!(
+            t.on_key_down(KEY_V, false, false, CTRL_OPT | FLAG_SHIFT),
+            (None, false)
+        );
+    }
+
+    #[test]
+    fn a_key_up_after_the_gate_closes_is_still_swallowed() {
+        let mut t = with_paste(true);
+        t.on_key_down(KEY_V, false, false, CTRL_OPT);
+        t.set_can_paste(false);
+        assert_eq!(t.on_key_up(KEY_V), (None, true));
+    }
+
+    #[test]
+    fn changing_the_dictation_key_keeps_the_paste_chord() {
+        let mut t = with_paste(true);
+        t.set_shortcut(Shortcut::parse("right_option").unwrap());
+        assert_eq!(
+            t.on_key_down(KEY_V, false, false, CTRL_OPT),
+            (Some(KeyEvent::PasteLast), true)
+        );
+    }
+
+    #[test]
+    fn no_paste_chord_means_no_paste_event() {
+        let mut t = Tracker::default();
+        t.set_can_paste(true);
+        assert_eq!(t.on_key_down(KEY_V, false, false, CTRL_OPT), (None, false));
     }
 
     fn tracker(s: &str) -> Tracker {
