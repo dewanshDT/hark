@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish = false
-description = "flutter_rust_bridge API for Hark Settings: config, history and models. Links no inference engine."
+description = "flutter_rust_bridge API for Hark Settings: config, history and models. Links the speech engines on Android only."
 
 [lib]
 crate-type = ["cdylib", "staticlib", "lib"]
@@ -23,6 +23,10 @@ serde_json = "1"
 time = "0.3"
 toml_edit = "0.25.21"
 tracing = "0.1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+hark-audio = { version = "0.4.0", path = "../hark-audio", default-features = false }
+hark-engines = { version = "0.4.0", path = "../hark-engines" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

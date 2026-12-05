@@ -50,6 +50,26 @@ class BuildGradle {
           File(lib.path).copySync(path.join(outputDir, lib.finalFileName));
         }
       }
+      _copySherpaLibs(target.android!, outputDir);
+    }
+  }
+
+  // sherpa-onnx-sys links the Android build shared, so its libraries must ship in the APK
+  // next to libhark_ffi.so. Its build script leaves them under the target dir.
+  void _copySherpaLibs(String abi, String outputDir) {
+    final marker = '${path.separator}sherpa-onnx-prebuilt${path.separator}';
+    final wanted = path.join('jniLibs', abi);
+    final dirs = Directory(Environment.targetTempDir)
+        .listSync(recursive: true, followLinks: false)
+        .whereType<Directory>()
+        .where((d) => d.path.contains(marker) && d.path.endsWith(wanted));
+    for (final dir in dirs) {
+      for (final file in dir.listSync().whereType<File>()) {
+        final name = path.basename(file.path);
+        if (name == 'libonnxruntime.so' || name == 'libsherpa-onnx-c-api.so') {
+          file.copySync(path.join(outputDir, name));
+        }
+      }
     }
   }
 }
