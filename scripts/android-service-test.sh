@@ -22,4 +22,5 @@ adb logcat -c
 set +e
 adb shell am instrument -w "$pkg.test/dev.dewansh.hark.service.HarkTestRunner" 2>&1 | tee "$out/instrument.log"
 set -e
+adb shell dumpsys accessibility >"$out/a11y.txt" 2>&1 || true
 grep -q "HARK_A1_OK" "$out/instrument.log" && grep -q "INSTRUMENTATION_CODE: -1" "$out/instrument.log"

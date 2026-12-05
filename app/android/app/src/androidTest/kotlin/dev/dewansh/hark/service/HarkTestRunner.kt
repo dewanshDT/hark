@@ -51,8 +51,12 @@ class HarkTestRunner : Instrumentation() {
     private fun enableAccessibility() {
         val ctx = targetContext
         val name = "${ctx.packageName}/${HarkAccessibilityService::class.java.name}"
-        Settings.Secure.putString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, name)
-        Settings.Secure.putInt(ctx.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        val cr = ctx.contentResolver
+        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 0)
+        Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, "")
+        Thread.sleep(1500)
+        Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, name)
+        Settings.Secure.putInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
     }
 
     private fun run(out: Bundle) {
