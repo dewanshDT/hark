@@ -1,0 +1,102 @@
+name: linux
+
+on:
+  push:
+    branches: [spike/linux]
+  pull_request:
+    paths:
+      - "crates/hark-linux/**"
+      - "crates/hark-overlay/**"
+      - "crates/hark-platform/**"
+      - "scripts/linux/**"
+      - ".github/workflows/linux.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-platform
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig1-dev libxkbcommon-dev dbus xvfb sway grim python3-pil jq
+      - name: Unit tests, D-Bus mocks (portal, tray) and the soft renderer
+        run: |
+          cargo test -p hark-linux
+          cargo test -p hark-overlay --features soft
+      - run: cargo build -p hark-linux --bin hark-linux-probe
+      - name: Overlay PNG without a display
+        run: |
+          target/debug/hark-linux-probe png overlay.png
+      - name: X11, hotkey edges and typed text read back (Xvfb)
+        run: |
+          P=$PWD/target/debug/hark-linux-probe
+          xvfb-run -a $P x11-selftest
+          xvfb-run -a bash -c "
+            $P x11-sink --seconds 8 --want 15 > x11-typed.txt &
+            sleep 1.5
+            $P type 'Héllo wörld 👋 日本語'
+            wait
+          "
+          cat x11-typed.txt
+          test "$(tr -d '\n' < x11-typed.txt | tail -n 1)" = "Héllo wörld 👋 日本語" || { echo "X11 read-back mismatch"; exit 1; }
+      - name: Wayland, headless sway (virtual keyboard insertion, layer-shell overlay)
+        run: |
+          P=$PWD/target/debug/hark-linux-probe
+          export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 $XDG_RUNTIME_DIR
+          unset DISPLAY WAYLAND_DISPLAY
+          cat > sway.conf <<'EOF'
+          output HEADLESS-1 resolution 1280x720 bg #ff8800 solid_color
+          default_border none
+          EOF
+          WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c sway.conf > sway.log 2>&1 &
+          for i in $(seq 50); do ls $XDG_RUNTIME_DIR/wayland-* >/dev/null 2>&1 && break; sleep 0.2; done
+          export WAYLAND_DISPLAY=$(basename $(ls $XDG_RUNTIME_DIR/wayland-[0-9] | head -1))
+          export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | head -1)
+
+          echo "--- insertion"
+          $P sink --seconds 10 --want 15 > wl-typed.txt &
+          SINK=$!
+          sleep 2
+          $P type 'Héllo wörld 👋 日本語'
+          wait $SINK
+          cat wl-typed.txt
+          test "$(tr -d '\n' < wl-typed.txt | tail -n 1)" = "Héllo wörld 👋 日本語" || { echo "Wayland read-back mismatch"; exit 1; }
+
+          echo "--- overlay"
+          $P overlay --seconds 8 --scale 1 > overlay.out &
+          OVL=$!
+          sleep 3
+          grim shot.png
+          swaymsg -t get_outputs -r | jq '.[0] | {layer_shell_surfaces}' | tee layers.json
+          wait $OVL
+          cat overlay.out
+          grep -q "Layer" overlay.out
+          jq -e '.layer_shell_surfaces[] | select(.layer == "overlay" and .keyboard_interactive == "none")' layers.json
+          python3 scripts/linux/overlay-check.py shot.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-spike
+          path: |
+            overlay.png
+            shot.png
+            layers.json
+            sway.log
+            wl-typed.txt
+            x11-typed.txt
+          retention-days: 14

@@ -24,3 +24,5 @@ flutter:
     platforms:
       macos:
         ffiPlugin: true
+      linux:
+        ffiPlugin: true

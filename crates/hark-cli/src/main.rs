@@ -5,6 +5,7 @@
 mod bench;
 mod bench_cleanup;
 mod common;
+mod dictate;
 mod misc;
 mod transcribe;
 mod wer;
@@ -109,6 +110,12 @@ enum Command {
         #[arg(long)]
         fast: bool,
     },
+    /// Drive the running agent's dictation from a compositor key binding (Wayland has no global
+    /// key grab): `press` on key down, `release` on key up, or `toggle` on a single bind.
+    Dictate {
+        #[arg(value_enum)]
+        action: dictate::Action,
+    },
     #[command(hide = true)]
     BenchCleanupChild {
         model: String,
@@ -173,6 +180,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         } => bench::child(&engine, &items, threads),
         Command::Models { action } => misc::models(action),
         Command::Devices => misc::devices(),
+        Command::Dictate { action } => dictate::run(action),
         Command::Config { action } => misc::config(config.as_deref(), action),
         Command::History { limit, action } => {
             misc::history(&common::load_config(config.as_deref())?, limit, action)

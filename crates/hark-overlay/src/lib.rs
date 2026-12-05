@@ -19,12 +19,16 @@ pub mod placement;
 mod platform;
 #[cfg(not(target_os = "macos"))]
 mod slint_surface;
+#[cfg(feature = "soft")]
+pub mod soft;
 mod surface;
 pub mod text;
 pub mod tokens;
 #[cfg(not(target_os = "macos"))]
 mod ui;
 pub mod view;
+#[cfg(all(windows, feature = "soft"))]
+pub mod winlayer;
 
 pub use frame::Frame;
 pub use overlay::{Overlay, OverlayError, OverlayHandle};
