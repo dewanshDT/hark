@@ -9,5 +9,5 @@ mod pipeline;
 mod ports;
 
 pub use controller::{Controller, Core, Input, Output, UiState};
-pub use pipeline::{PARTIAL_EVERY, Pipeline, Produced};
+pub use pipeline::{PARTIAL_EVERY, Pipeline, PipelineParams, Produced};
 pub use ports::{Backend, Recognizer, Record, Settings, Tidied, Tidier};

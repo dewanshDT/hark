@@ -20,6 +20,7 @@ hark-cleanup = { version = "0.4.0", path = "../hark-cleanup" }
 hark-core = { version = "0.4.0", path = "../hark-core" }
 hark-engines = { version = "0.4.0", path = "../hark-engines" }
 hark-ipc = { version = "0.4.0", path = "../hark-ipc" }
+hark-session = { version = "0.4.0", path = "../hark-session" }
 hark-worker-client = { version = "0.4.0", path = "../hark-worker-client" }
 thiserror = "2"
 tracing = "0.1"

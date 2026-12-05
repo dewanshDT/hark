@@ -15,7 +15,7 @@ use hark_core::session::{
 };
 use serde::Serialize;
 
-use crate::pipeline::{Pipeline, Produced};
+use crate::pipeline::{Pipeline, PipelineParams, Produced};
 use crate::ports::{Backend, Recognizer, Record, Settings, Tidier};
 
 /// Keeping audio for history stops after ten minutes.
@@ -126,6 +126,8 @@ pub struct Core {
     caption: String,
     stable_words: usize,
     last_active: Duration,
+    heard_speech: bool,
+    quiet_since: Option<Duration>,
 }
 
 fn now_ms() -> i64 {
@@ -172,6 +174,8 @@ impl Core {
             caption: String::new(),
             stable_words: 0,
             last_active: Duration::ZERO,
+            heard_speech: false,
+            quiet_since: None,
         }
     }
 
@@ -194,7 +198,7 @@ impl Core {
             }
             Input::Esc => self.dispatch(Event::Esc, now),
             Input::Failed(kind) => self.dispatch(Event::Failed(kind), now),
-            Input::Audio(samples) => self.audio(&samples),
+            Input::Audio(samples) => self.audio(&samples, now),
             Input::Inserted(ok) => self.inserted(ok, now),
             Input::Target(app) => self.target = app,
             Input::Preload => self.preload(),
@@ -223,6 +227,9 @@ impl Core {
         if let Some(deadline) = self.machine.next_deadline() {
             soonest(deadline.saturating_sub(now));
         }
+        if let Some(at) = self.auto_stop_at() {
+            soonest(at.saturating_sub(now));
+        }
         if let Some(at) = self.unload_at() {
             soonest(at.saturating_sub(now));
         }
@@ -235,8 +242,13 @@ impl Core {
             && let (Some(p), Some(e)) = (self.pipeline.as_mut(), self.engine.as_mut())
         {
             let mut out = Vec::new();
-            p.partial(&mut *e.rec, &mut out);
-            self.handle_produced(out);
+            p.partial(&mut *e.rec, &mut |x| out.push(x));
+            self.handle_produced(out, now);
+        }
+        if self.auto_stop_at().is_some_and(|at| now >= at) {
+            self.quiet_since = None;
+            tracing::info!("auto-stop after silence");
+            self.dispatch(Event::KeyDown, now);
         }
         if self.machine.next_deadline().is_some_and(|d| now >= d) {
             self.dispatch(Event::Tick, now);
@@ -245,6 +257,14 @@ impl Core {
             self.unload();
         }
         self.emit_ui();
+    }
+
+    fn auto_stop_at(&self) -> Option<Duration> {
+        let after = self.settings.as_ref()?.auto_stop?;
+        let State::Listening { warming: false } = self.machine.state() else {
+            return None;
+        };
+        Some(self.quiet_since? + after)
     }
 
     fn unload_at(&self) -> Option<Duration> {
@@ -387,7 +407,14 @@ impl Core {
 
     fn start_mic(&mut self) {
         let Some(s) = &self.settings else { return };
-        self.pipeline = Some(Pipeline::new(s, self.fillers));
+        self.pipeline = Some(Pipeline::new(PipelineParams {
+            engine: &s.engine,
+            replacements: &s.replacements,
+            vad: &s.vad,
+            fillers: self.fillers.filter(|_| s.remove_fillers),
+        }));
+        self.heard_speech = false;
+        self.quiet_since = None;
         self.meta = Some(Meta {
             started_at_ms: now_ms(),
             audio: Vec::new(),
@@ -408,8 +435,10 @@ impl Core {
             return String::new();
         };
         let mut out = Vec::new();
-        p.finish(&mut *e.rec, tidier_mut(&mut self.tidier), &mut out);
-        self.handle_produced(out);
+        p.finish(&mut *e.rec, tidier_mut(&mut self.tidier), &mut |x| {
+            out.push(x)
+        });
+        self.handle_produced(out, Duration::ZERO);
         let text = p.text();
         let clean_ms = p.clean_ms().to_vec();
         self.finished = Some(Finished {
@@ -420,7 +449,7 @@ impl Core {
         text
     }
 
-    fn handle_produced(&mut self, out: Vec<Produced>) {
+    fn handle_produced(&mut self, out: Vec<Produced>, now: Duration) {
         for p in out {
             match p {
                 Produced::Partial { text, stable_words } => {
@@ -428,12 +457,22 @@ impl Core {
                     self.stable_words = stable_words;
                 }
                 Produced::DecodeFailed(e) => tracing::warn!("decode failed: {e}"),
-                Produced::Segment(_) | Produced::Cleaned(_) => {}
+                Produced::Speech(true) => {
+                    self.heard_speech = true;
+                    self.quiet_since = None;
+                }
+                Produced::Speech(false) => {
+                    if self.heard_speech {
+                        self.quiet_since = Some(now);
+                    }
+                }
+                Produced::CleanFailed(e) => tracing::warn!("clean-up failed: {e}"),
+                Produced::Segment(_) | Produced::Cleaned { .. } => {}
             }
         }
     }
 
-    fn audio(&mut self, samples: &[f32]) {
+    fn audio(&mut self, samples: &[f32], now: Duration) {
         if self.machine.state().kind() != StateKind::Listening {
             return;
         }
@@ -448,8 +487,13 @@ impl Core {
             return;
         };
         let mut out = Vec::new();
-        p.push(samples, &mut *e.rec, tidier_mut(&mut self.tidier), &mut out);
-        self.handle_produced(out);
+        p.push(
+            samples,
+            &mut *e.rec,
+            tidier_mut(&mut self.tidier),
+            &mut |x| out.push(x),
+        );
+        self.handle_produced(out, now);
     }
 
     fn insert(&mut self, text: String) {

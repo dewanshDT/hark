@@ -3,17 +3,19 @@
 use std::time::{Duration, Instant};
 
 use hark_core::Segment;
-use hark_core::vad::{Chunk, Segmenter};
+use hark_core::vad::{Chunk, Segmenter, VadConfig};
 use hark_core::vocab::Replacer;
 
-use crate::ports::{Recognizer, Settings, Tidier};
+use crate::ports::{Recognizer, Tidier};
 
 /// How often the open chunk is re-decoded for a live partial caption.
 pub const PARTIAL_EVERY: Duration = Duration::from_millis(250);
 
-/// Something the pipeline produced.
+/// Something the pipeline produced, in the order it happened.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Produced {
+    /// Speech started or stopped.
+    Speech(bool),
     /// A live caption for the chunk in progress.
     Partial {
         /// Closed segments plus the open chunk.
@@ -21,12 +23,35 @@ pub enum Produced {
         /// Words that will not change any more.
         stable_words: usize,
     },
-    /// A chunk was transcribed.
-    Segment(usize),
+    /// A chunk was transcribed; clean-up, if any, follows.
+    Segment(Segment),
     /// Clean-up finished for a segment.
-    Cleaned(usize),
+    Cleaned {
+        /// Index of the segment.
+        index: usize,
+        /// The accepted rewrite.
+        clean: Option<String>,
+        /// A rewrite the guard rejected.
+        rejected: Option<String>,
+        /// How long it took.
+        clean_ms: u64,
+    },
+    /// Clean-up failed for a segment.
+    CleanFailed(String),
     /// A decode failed; the session goes on.
     DecodeFailed(String),
+}
+
+/// What a pipeline needs to know up front.
+pub struct PipelineParams<'a> {
+    /// Engine id, recorded on each segment.
+    pub engine: &'a str,
+    /// Heard -> meant replacements.
+    pub replacements: &'a [(String, String)],
+    /// Chunking.
+    pub vad: &'a VadConfig,
+    /// The filler pass, when fillers are to be removed.
+    pub fillers: Option<fn(&str) -> String>,
 }
 
 /// The state of one dictation's audio path.
@@ -40,38 +65,29 @@ pub struct Pipeline {
     last_partial: String,
     last_partial_at: Option<Instant>,
     last_open_samples: usize,
+    speaking: bool,
 }
 
 impl Pipeline {
-    /// A fresh pipeline. `fillers` is the deterministic filler pass, applied when
-    /// `settings.remove_fillers` is on.
-    pub fn new(settings: &Settings, fillers: Option<fn(&str) -> String>) -> Self {
+    /// A fresh pipeline.
+    pub fn new(p: PipelineParams<'_>) -> Self {
         Self {
-            engine_id: settings.engine.clone(),
-            replacer: Replacer::new(
-                settings
-                    .replacements
-                    .iter()
-                    .map(|(h, m)| (h.as_str(), m.as_str())),
-            ),
-            segmenter: Segmenter::new(&settings.vad),
-            fillers: fillers.filter(|_| settings.remove_fillers),
+            engine_id: p.engine.to_owned(),
+            replacer: Replacer::new(p.replacements.iter().map(|(h, m)| (h.as_str(), m.as_str()))),
+            segmenter: Segmenter::new(p.vad),
+            fillers: p.fillers,
             segments: Vec::new(),
             clean_ms: Vec::new(),
             last_partial: String::new(),
             last_partial_at: None,
             last_open_samples: 0,
+            speaking: false,
         }
     }
 
     /// Whether speech is in progress.
     pub fn in_speech(&self) -> bool {
         self.segmenter.in_speech()
-    }
-
-    /// Level of the latest frame in dB.
-    pub fn level_db(&self) -> f64 {
-        self.segmenter.level_db()
     }
 
     /// Time until the next live caption is due, or `None` outside speech.
@@ -108,12 +124,21 @@ impl Pipeline {
         &mut self,
         samples: &[f32],
         rec: &mut dyn Recognizer,
-        tidy: Option<&mut dyn Tidier>,
-        out: &mut Vec<Produced>,
+        mut tidy: Option<&mut dyn Tidier>,
+        out: &mut dyn FnMut(Produced),
     ) {
         let queued = Instant::now();
-        let mut tidy = tidy;
-        for chunk in self.segmenter.push(samples) {
+        let chunks = self.segmenter.push(samples);
+        let now = self.segmenter.in_speech();
+        if !chunks.is_empty() && !now && !self.speaking {
+            out(Produced::Speech(true));
+            self.speaking = true;
+        }
+        if now != self.speaking {
+            self.speaking = now;
+            out(Produced::Speech(now));
+        }
+        for chunk in chunks {
             self.process(
                 chunk,
                 queued,
@@ -129,14 +154,14 @@ impl Pipeline {
         &mut self,
         rec: &mut dyn Recognizer,
         tidy: Option<&mut dyn Tidier>,
-        out: &mut Vec<Produced>,
+        out: &mut dyn FnMut(Produced),
     ) {
         if let Some(chunk) = self.segmenter.flush() {
             self.process(chunk, Instant::now(), rec, tidy, out);
         }
     }
 
-    fn apply_text(&self, raw: &str) -> String {
+    fn normalise(&self, raw: &str) -> String {
         let replaced = self.replacer.apply(raw);
         match self.fillers {
             Some(f) => f(&replaced),
@@ -150,19 +175,19 @@ impl Pipeline {
         queued: Instant,
         rec: &mut dyn Recognizer,
         tidy: Option<&mut dyn Tidier>,
-        out: &mut Vec<Produced>,
+        out: &mut dyn FnMut(Produced),
     ) {
         self.last_open_samples = 0;
         let started = Instant::now();
         let raw = match rec.transcribe(&chunk.samples) {
             Ok(raw) => raw,
             Err(e) => {
-                out.push(Produced::DecodeFailed(e));
+                out(Produced::DecodeFailed(e));
                 return;
             }
         };
         let proc_s = started.elapsed().as_secs_f64();
-        let text = self.apply_text(&raw);
+        let text = self.normalise(&raw);
         if text.trim().is_empty() {
             return;
         }
@@ -172,25 +197,30 @@ impl Pipeline {
         seg.latency_s = queued.elapsed().as_secs_f64();
         let index = self.segments.len();
         let to_clean = seg.text.clone();
-        self.segments.push(seg);
+        self.segments.push(seg.clone());
         self.clean_ms.push(None);
-        out.push(Produced::Segment(index));
+        out(Produced::Segment(seg));
 
         let Some(tidy) = tidy else { return };
         match tidy.clean(&to_clean) {
             Ok(done) => {
                 let seg = &mut self.segments[index];
-                seg.clean = done.clean;
-                seg.clean_rejected = done.rejected;
+                seg.clean.clone_from(&done.clean);
+                seg.clean_rejected.clone_from(&done.rejected);
                 self.clean_ms[index] = Some(done.ms);
-                out.push(Produced::Cleaned(index));
+                out(Produced::Cleaned {
+                    index,
+                    clean: done.clean,
+                    rejected: done.rejected,
+                    clean_ms: done.ms,
+                });
             }
-            Err(e) => tracing::warn!("clean-up failed: {e}"),
+            Err(e) => out(Produced::CleanFailed(e)),
         }
     }
 
-    /// Re-decodes the open chunk when a caption is due and returns it if it changed.
-    pub fn partial(&mut self, rec: &mut dyn Recognizer, out: &mut Vec<Produced>) {
+    /// Re-decodes the open chunk when a caption is due and reports it if it changed.
+    pub fn partial(&mut self, rec: &mut dyn Recognizer, out: &mut dyn FnMut(Produced)) {
         if self
             .last_partial_at
             .is_some_and(|t| t.elapsed() < PARTIAL_EVERY)
@@ -213,23 +243,23 @@ impl Pipeline {
         };
         self.last_open_samples = open.samples.len();
         self.last_partial_at = Some(Instant::now());
-        let open_text = self.apply_text(&raw);
+        let open_text = self.normalise(&raw);
         let stable_words = self
             .segments
             .iter()
-            .map(|s| s.best().split_whitespace().count())
+            .map(|s| s.text.split_whitespace().count())
             .sum();
         let text = join(
             self.segments
                 .iter()
-                .map(Segment::best)
+                .map(|s| s.text.as_str())
                 .chain(std::iter::once(open_text.trim())),
         );
         if text.is_empty() || text == self.last_partial {
             return;
         }
         self.last_partial.clone_from(&text);
-        out.push(Produced::Partial { text, stable_words });
+        out(Produced::Partial { text, stable_words });
     }
 }
 

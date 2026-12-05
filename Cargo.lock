@@ -2597,6 +2597,7 @@ dependencies = [
  "hark-engines",
  "hark-ipc",
  "hark-models",
+ "hark-session",
  "hark-worker-client",
  "tempfile",
  "thiserror 2.0.21",

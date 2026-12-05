@@ -4,7 +4,8 @@ use std::time::Duration;
 use hark_core::session::{AfterMode, ErrorKind, SessionConfig, StateKind};
 use hark_core::vad::VadConfig;
 use hark_session::{
-    Backend, Core, Input, Output, Pipeline, Recognizer, Record, Settings, Tidied, Tidier,
+    Backend, Core, Input, Output, Pipeline, PipelineParams, Recognizer, Record, Settings, Tidied,
+    Tidier,
 };
 
 #[derive(Default)]
@@ -81,6 +82,7 @@ fn settings() -> Settings {
         remove_fillers: true,
         cleanup_key: None,
         unload_after: Some(Duration::from_secs(120)),
+        auto_stop: None,
         keep_audio: true,
     }
 }
@@ -365,13 +367,18 @@ fn a_model_that_fails_to_load_is_an_error() {
 #[test]
 fn partials_stream_while_speaking() {
     let s = settings();
-    let mut p = Pipeline::new(&s, None);
+    let mut p = Pipeline::new(PipelineParams {
+        engine: "fake",
+        replacements: &s.replacements,
+        vad: &s.vad,
+        fillers: None,
+    });
     let mut rec = Say("hello there");
     let mut out = Vec::new();
-    p.push(&silence(0.5), &mut rec, None, &mut out);
-    p.push(&speech(), &mut rec, None, &mut out);
+    p.push(&silence(0.5), &mut rec, None, &mut |x| out.push(x));
+    p.push(&speech(), &mut rec, None, &mut |x| out.push(x));
     assert!(p.in_speech());
-    p.partial(&mut rec, &mut out);
+    p.partial(&mut rec, &mut |x| out.push(x));
     assert!(out.iter().any(|e| matches!(
         e,
         hark_session::Produced::Partial { text, .. } if text == "hello there"
@@ -470,4 +477,56 @@ fn events_match_the_kotlin_fixture() {
         let expected: serde_json::Value = serde_json::from_str(line).unwrap();
         assert_eq!(serde_json::to_value(out).unwrap(), expected);
     }
+}
+
+#[test]
+fn tap_mode_finishes_after_the_quiet_time() {
+    let mut rig = Rig::new(|s, _| s.auto_stop = Some(Duration::from_secs(4)));
+    rig.step(Input::Key);
+    rig.step(Input::Audio(silence(0.5)));
+    rig.step(Input::Audio(speech()));
+    rig.step(Input::Audio(silence(1.0)));
+    let due = rig.core.next_wake(rig.t).expect("auto-stop is armed");
+    assert!(due <= Duration::from_secs(4));
+    rig.advance(3);
+    assert_eq!(rig.last_ui().state, StateKind::Listening);
+    rig.advance(2);
+    assert_eq!(rig.inserts().len(), 1);
+    assert_eq!(rig.count(&Output::StopMic), 1);
+    rig.advance(20);
+    assert_eq!(rig.count(&Output::StopMic), 1);
+}
+
+#[test]
+fn auto_stop_waits_for_the_first_speech() {
+    let mut rig = Rig::new(|s, _| s.auto_stop = Some(Duration::from_secs(4)));
+    rig.step(Input::Key);
+    rig.step(Input::Audio(silence(2.0)));
+    rig.advance(30);
+    assert_eq!(rig.last_ui().state, StateKind::Listening);
+}
+
+#[test]
+fn fillers_go_after_replacements() {
+    let s = settings();
+    let mut p = Pipeline::new(PipelineParams {
+        engine: "fake",
+        replacements: &[("divange".to_string(), "Dewansh".to_string())],
+        vad: &s.vad,
+        fillers: Some(hark_core::fillers::remove_fillers),
+    });
+    let mut rec = Say("Uh, tell divange I'll be, um, late");
+    let mut out = Vec::new();
+    p.push(&silence(0.5), &mut rec, None, &mut |x| out.push(x));
+    p.push(&speech(), &mut rec, None, &mut |x| out.push(x));
+    p.push(&silence(1.0), &mut rec, None, &mut |x| out.push(x));
+    assert_eq!(p.text(), "Tell Dewansh I'll be late");
+    assert!(
+        out.iter()
+            .any(|e| matches!(e, hark_session::Produced::Speech(true)))
+    );
+    assert!(
+        out.iter()
+            .any(|e| matches!(e, hark_session::Produced::Speech(false)))
+    );
 }

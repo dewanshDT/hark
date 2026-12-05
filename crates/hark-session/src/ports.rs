@@ -57,6 +57,8 @@ pub struct Settings {
     pub cleanup_key: Option<String>,
     /// Unload the models after this long idle; `None` keeps them.
     pub unload_after: Option<Duration>,
+    /// Finish a dictation after this much quiet once speech was heard; `None` never does.
+    pub auto_stop: Option<Duration>,
     /// Keep each dictation's audio in history.
     pub keep_audio: bool,
 }

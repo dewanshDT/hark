@@ -59,6 +59,8 @@ pub(crate) fn settings_from(cfg: &Config, models: &ModelStore) -> Result<Setting
         remove_fillers: cfg.cleanup.remove_fillers,
         cleanup_key: None,
         unload_after: unload_after(&cfg.memory),
+        auto_stop: (cfg.shortcut.auto_stop_s > 0)
+            .then(|| Duration::from_secs(u64::from(cfg.shortcut.auto_stop_s))),
         keep_audio: cfg.history.keep_audio && cfg.history.keep_days != 0,
     })
 }
