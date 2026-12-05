@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 
-enum CaptionAnchor { bottom, top, corner }
+enum CaptionAnchor { bottom, top, corner, compact }
 
 TextStyle captionTextStyle(double size) => TextStyle(
   fontFamily: HarkType.family,
@@ -153,6 +153,72 @@ class CaptionBand extends StatelessWidget {
   }
 }
 
+/// The compact caption: one pill line, newest words at the right, older words fading out on
+/// the left.
+class CaptionTicker extends StatelessWidget {
+  const CaptionTicker({
+    super.key,
+    required this.text,
+    this.size = 20,
+    this.background = 0.8,
+    this.textColor,
+    this.bandColor,
+  });
+
+  final String text;
+  final int size;
+  final double background;
+  final Color? textColor;
+  final Color? bandColor;
+
+  static const fade = 40.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = captionTextStyle(
+      size.toDouble(),
+    ).copyWith(color: textColor ?? HarkColors.captionText);
+    return Semantics(
+      label: 'Caption: $text',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        decoration: BoxDecoration(
+          color: (bandColor ?? HarkColors.captionBandSolid).withValues(
+            alpha: background,
+          ),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final stop = (fade / box.maxWidth).clamp(0.0, 1.0);
+            return ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (r) => LinearGradient(
+                colors: const [Color(0x00000000), Color(0xFF000000)],
+                stops: [0, stop],
+              ).createShader(r),
+              child: ClipRect(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    text,
+                    style: style,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.visible,
+                    textScaler: TextScaler.noScaling,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 /// A miniature desktop with the caption band placed as the settings say.
 class CaptionStage extends StatelessWidget {
   const CaptionStage({
@@ -198,22 +264,34 @@ class CaptionStage extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, box) {
             final corner = placement == CaptionAnchor.corner;
+            final compact = placement == CaptionAnchor.compact;
             final width = box.maxWidth * (corner ? 0.48 : 0.88);
-            final band = SizedBox(
-              width: width,
-              child: CaptionBand(
-                text: text,
-                size: size,
-                lines: lines,
-                background: background,
-                lineGap: lineGap,
-                textColor: textColor,
-                bandColor: bandColor,
-                textAlign: corner
-                    ? (cornerRight ? TextAlign.right : TextAlign.left)
-                    : textAlign,
-              ),
-            );
+            final band = compact
+                ? SizedBox(
+                    width: (box.maxWidth * 0.5).clamp(220.0, 380.0),
+                    child: CaptionTicker(
+                      text: text,
+                      size: size,
+                      background: background,
+                      textColor: textColor,
+                      bandColor: bandColor,
+                    ),
+                  )
+                : SizedBox(
+                    width: width,
+                    child: CaptionBand(
+                      text: text,
+                      size: size,
+                      lines: lines,
+                      background: background,
+                      lineGap: lineGap,
+                      textColor: textColor,
+                      bandColor: bandColor,
+                      textAlign: corner
+                          ? (cornerRight ? TextAlign.right : TextAlign.left)
+                          : textAlign,
+                    ),
+                  );
             return Stack(
               children: [
                 Positioned(
@@ -254,7 +332,7 @@ class CaptionStage extends StatelessWidget {
                     right: 0,
                     child: Center(child: band),
                   ),
-                  CaptionAnchor.bottom => Positioned(
+                  CaptionAnchor.bottom || CaptionAnchor.compact => Positioned(
                     bottom: 36,
                     left: 0,
                     right: 0,

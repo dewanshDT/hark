@@ -86,6 +86,12 @@ fn integers_are_accepted_for_vad_floats_and_device() {
 }
 
 #[test]
+fn compact_caption_position_parses() {
+    let c = Config::parse("[captions]\nposition = \"compact\"\n").unwrap();
+    assert_eq!(c.captions.position, CaptionPosition::Compact);
+}
+
+#[test]
 fn errors_name_the_key() {
     assert_eq!(
         invalid_key("[shortcut]\nmode = \"press\"\n"),
