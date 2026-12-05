@@ -69,6 +69,8 @@ jobs:
           export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | head -1)
 
           echo "--- insertion"
+          $P hold --seconds 25 &
+          sleep 1
           $P sink --seconds 10 --want 17 > wl-typed.txt 2> wl-sink.err &
           SINK=$!
           sleep 2
@@ -76,6 +78,7 @@ jobs:
           wait $SINK
           cat wl-typed.txt wl-sink.err
           swaymsg -t get_seats -r | jq -c '.[0]|{name,capabilities,focus}'
+          swaymsg -t get_tree -r | jq -c '[.. | objects | select(.app_id? != null) | {app_id, focused}]'
           test "$(tr -d '\n' < wl-typed.txt | tail -n 1)" = "Héllo wörld 👋 日本語" || { echo "Wayland read-back mismatch"; exit 1; }
 
           echo "--- overlay"

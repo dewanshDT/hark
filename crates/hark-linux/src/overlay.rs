@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use hark_overlay::layout::Plan;
 use hark_overlay::soft;
+use rustix::event::{PollFd, PollFlags, poll};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, Region};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
@@ -331,13 +332,7 @@ pub fn show(plan: &Plan, scale: u32, hold: Duration) -> Result<Surface> {
     let (mut app, mut queue, surface) = connect(size, pixels, regions, false, scale)?;
     let until = Instant::now() + hold;
     while Instant::now() < until {
-        queue.dispatch_pending(&mut app).map_err(Error::sys)?;
-        queue.flush().map_err(Error::sys)?;
-        if let Some(guard) = queue.prepare_read() {
-            let _ = guard.read();
-        }
-        queue.dispatch_pending(&mut app).map_err(Error::sys)?;
-        std::thread::sleep(Duration::from_millis(10));
+        pump(&mut queue, &mut app)?;
     }
     Ok(surface)
 }
@@ -349,15 +344,27 @@ pub fn run_sink(timeout: Duration, want: usize) -> Result<String> {
         connect((320, 120), vec![0xE0; 320 * 120 * 4], Vec::new(), true, 1)?;
     let until = Instant::now() + timeout;
     while Instant::now() < until && app.typed.chars().count() < want {
-        queue.dispatch_pending(&mut app).map_err(Error::sys)?;
-        queue.flush().map_err(Error::sys)?;
-        if let Some(guard) = queue.prepare_read() {
-            let _ = guard.read();
-        }
-        queue.dispatch_pending(&mut app).map_err(Error::sys)?;
-        std::thread::sleep(Duration::from_millis(10));
+        pump(&mut queue, &mut app)?;
     }
     Ok(app.typed)
+}
+
+fn pump(queue: &mut wayland_client::EventQueue<App>, app: &mut App) -> Result<()> {
+    queue.dispatch_pending(app).map_err(Error::sys)?;
+    queue.flush().map_err(Error::sys)?;
+    if let Some(guard) = queue.prepare_read() {
+        let fd = guard.connection_fd();
+        let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+        let wait = rustix::time::Timespec {
+            tv_sec: 0,
+            tv_nsec: 20_000_000,
+        };
+        if poll(&mut fds, Some(&wait)).is_ok_and(|n| n > 0) {
+            let _ = guard.read();
+        }
+    }
+    queue.dispatch_pending(app).map_err(Error::sys)?;
+    Ok(())
 }
 
 #[allow(clippy::type_complexity)]

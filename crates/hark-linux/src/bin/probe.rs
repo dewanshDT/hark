@@ -31,6 +31,11 @@ enum Cmd {
         #[arg(long, default_value_t = 0)]
         settle_ms: u64,
     },
+    /// Hold a virtual keyboard open, so the seat has one before clients bind (headless tests).
+    Hold {
+        #[arg(long, default_value_t = 20)]
+        seconds: u64,
+    },
     /// Open a focusable window and print what is typed into it.
     Sink {
         #[arg(long, default_value_t = 10)]
@@ -177,6 +182,11 @@ fn main() -> Result<()> {
             println!("session: {:?}", Session::detect());
             println!("portal GlobalShortcuts: {:?}", portal::version());
             println!("hyprland focus: {:?}", focus::hyprland());
+        }
+        Cmd::Hold { seconds } => {
+            let mut kb = vkbd::VirtualKeyboard::connect()?;
+            kb.prime()?;
+            std::thread::sleep(Duration::from_secs(seconds));
         }
         Cmd::Type { text, settle_ms } => type_text(&text, settle_ms)?,
         Cmd::Sink { seconds, want } => {

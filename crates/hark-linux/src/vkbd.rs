@@ -94,18 +94,30 @@ impl VirtualKeyboard {
         Ok(())
     }
 
+    /// Uploads a keymap without pressing anything, so a compositor that had no keyboard has one
+    /// ready for the clients that bind to it.
+    pub fn prime(&mut self) -> Result<()> {
+        if let Some(chunk) = keymap::chunks("a").first() {
+            self.upload(&chunk.keymap)?;
+        }
+        Ok(())
+    }
+
+    fn upload(&mut self, keymap: &str) -> Result<()> {
+        let fd = memfd_create("hark-keymap", MemfdFlags::CLOEXEC).map_err(Error::sys)?;
+        let mut file = std::fs::File::from(fd);
+        file.write_all(keymap.as_bytes()).map_err(Error::sys)?;
+        file.write_all(&[0]).map_err(Error::sys)?;
+        self.keyboard
+            .keymap(XKB_V1, file.as_fd(), keymap.len() as u32 + 1);
+        self.keyboard.modifiers(0, 0, 0, 0);
+        self.flush()
+    }
+
     /// Types `text` into the focused client.
     pub fn type_text(&mut self, text: &str) -> Result<()> {
         for chunk in keymap::chunks(text) {
-            let fd = memfd_create("hark-keymap", MemfdFlags::CLOEXEC).map_err(Error::sys)?;
-            let mut file = std::fs::File::from(fd);
-            file.write_all(chunk.keymap.as_bytes())
-                .map_err(Error::sys)?;
-            file.write_all(&[0]).map_err(Error::sys)?;
-            self.keyboard
-                .keymap(XKB_V1, file.as_fd(), chunk.keymap.len() as u32 + 1);
-            self.keyboard.modifiers(0, 0, 0, 0);
-            self.flush()?;
+            self.upload(&chunk.keymap)?;
             std::thread::sleep(SETTLE);
             for key in &chunk.keys {
                 self.keyboard.key(self.now(), *key, KEY_PRESSED);
