@@ -82,6 +82,15 @@ class FfiSettings {
   /// Caption background opacity, 0 to 1.
   final double captionBackground;
 
+  /// Points between caption lines, 0 to 16.
+  final int captionLineGap;
+
+  /// Caption text colour, `#RRGGBB`.
+  final String captionTextColor;
+
+  /// Caption band colour, `#RRGGBB`.
+  final String captionBackgroundColor;
+
   /// Speech model id.
   final String speechModelId;
 
@@ -131,6 +140,9 @@ class FfiSettings {
     required this.captionSize,
     required this.captionLines,
     required this.captionBackground,
+    required this.captionLineGap,
+    required this.captionTextColor,
+    required this.captionBackgroundColor,
     required this.speechModelId,
     required this.cleanupEnabled,
     required this.cleanupModelId,
@@ -159,6 +171,9 @@ class FfiSettings {
       captionSize.hashCode ^
       captionLines.hashCode ^
       captionBackground.hashCode ^
+      captionLineGap.hashCode ^
+      captionTextColor.hashCode ^
+      captionBackgroundColor.hashCode ^
       speechModelId.hashCode ^
       cleanupEnabled.hashCode ^
       cleanupModelId.hashCode ^
@@ -189,6 +204,9 @@ class FfiSettings {
           captionSize == other.captionSize &&
           captionLines == other.captionLines &&
           captionBackground == other.captionBackground &&
+          captionLineGap == other.captionLineGap &&
+          captionTextColor == other.captionTextColor &&
+          captionBackgroundColor == other.captionBackgroundColor &&
           speechModelId == other.speechModelId &&
           cleanupEnabled == other.cleanupEnabled &&
           cleanupModelId == other.cleanupModelId &&

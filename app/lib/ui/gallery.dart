@@ -515,11 +515,30 @@ final galleryEntries = <GalleryEntry>[
   GalleryEntry(
     'Caption preview',
     'CaptionStage',
-    'The Captions page preview: placement, alignment, size, lines and background update live.',
+    'The Captions page preview: placement, alignment, size, lines, spacing and colours update live.',
     (_) => const CaptionStage(
       text: 'Can you ping Dewansh about the release?',
       size: 16,
       height: 200,
+    ),
+  ),
+  GalleryEntry(
+    'Colour swatches',
+    'HarkSwatchPicker',
+    'Preset colour dots plus a Custom entry that takes and validates a #RRGGBB value.',
+    (_) => _state<String>(
+      '#FFD60A',
+      (v, set) => HarkSwatchPicker(
+        semanticLabel: 'Text colour',
+        value: v,
+        options: const [
+          SwatchOption('White', '#FFFFFF'),
+          SwatchOption('Yellow', '#FFD60A'),
+          SwatchOption('Cyan', '#64D2FF'),
+          SwatchOption('Green', '#30D158'),
+        ],
+        onChanged: set,
+      ),
     ),
   ),
   GalleryEntry(

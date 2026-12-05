@@ -53,6 +53,28 @@ impl Rgba {
     };
 }
 
+/// The caption text colour of `cfg`, opaque.
+pub fn text_color(cfg: &Captions) -> Rgba {
+    let [r, g, b] = hark_config::parse_hex_color(&cfg.text_color).unwrap_or([255; 3]);
+    Rgba { r, g, b, a: 255 }
+}
+
+/// The caption band fill of `cfg`: its colour at its opacity.
+pub fn band_fill(cfg: &Captions) -> Rgba {
+    let [r, g, b] = hark_config::parse_hex_color(&cfg.background_color).unwrap_or([8; 3]);
+    Rgba {
+        r,
+        g,
+        b,
+        a: (cfg.background.clamp(0.4, 1.0) * 255.0).round() as u8,
+    }
+}
+
+/// Points between caption lines.
+pub fn line_gap(cfg: &Captions) -> f32 {
+    cfg.line_gap.min(16) as f32
+}
+
 /// A repeating opacity animation.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Pulse {
@@ -331,7 +353,7 @@ fn push_band(
     x: f32,
     y: f32,
     size: f32,
-    fill: Rgba,
+    (fill, ink): (Rgba, Rgba),
     m: &dyn Measure,
 ) {
     let h = size * t::BAND_LINE_HEIGHT;
@@ -343,8 +365,8 @@ fn push_band(
         cx += word.gap;
         let ww = m.width(&word.text, size, Weight::Medium);
         let color = match word.style {
-            SegStyle::Normal => Rgba::hex(t::TEXT),
-            SegStyle::Dim => Rgba::hex(t::TEXT).scaled(t::DIM_OPACITY),
+            SegStyle::Normal => ink,
+            SegStyle::Dim => ink.scaled(t::DIM_OPACITY),
             SegStyle::Struck => Rgba::hex(t::STRUCK),
         };
         items.push(Item::Text(TextItem {
@@ -552,10 +574,9 @@ enum Row<'a> {
 pub fn layout(vm: &ViewModel, cfg: &Captions, m: &dyn Measure) -> Plan {
     let size = text_size(cfg);
     let align = Placement::from_config(cfg).align;
-    let band_fill = Rgba {
-        a: (cfg.background.clamp(0.4, 1.0) * 255.0).round() as u8,
-        ..Rgba::hex(t::INK)
-    };
+    let band_fill = band_fill(cfg);
+    let ink = text_color(cfg);
+    let line_gap = line_gap(cfg);
 
     // (row, gap above it, width, height)
     let mut rows: Vec<(Row, f32, f32, f32)> = Vec::new();
@@ -568,7 +589,11 @@ pub fn layout(vm: &ViewModel, cfg: &Captions, m: &dyn Measure) -> Plan {
     }
     let mut group_start = !vm.lines.is_empty();
     for line in &vm.lines {
-        let gap = if group_start { t::SECTION_GAP } else { 0.0 };
+        let gap = if group_start {
+            t::SECTION_GAP
+        } else {
+            line_gap
+        };
         group_start = false;
         rows.push_row(Row::Band(line), gap, band_width(line, size, m), band_h);
     }
@@ -582,7 +607,7 @@ pub fn layout(vm: &ViewModel, cfg: &Captions, m: &dyn Measure) -> Plan {
         );
         let mut first = true;
         for line in &toast.note {
-            let gap = if first { t::SECTION_GAP } else { 0.0 };
+            let gap = if first { t::SECTION_GAP } else { line_gap };
             first = false;
             rows.push_row(Row::Band(line), gap, band_width(line, size, m), band_h);
         }
@@ -614,7 +639,7 @@ pub fn layout(vm: &ViewModel, cfg: &Captions, m: &dyn Measure) -> Plan {
                     cx += chip_width(c, m) + t::CHIP_ROW_GAP;
                 }
             }
-            Row::Band(line) => push_band(&mut items, line, x, y, size, band_fill, m),
+            Row::Band(line) => push_band(&mut items, line, x, y, size, (band_fill, ink), m),
             Row::Toast(label, buttons) => {
                 push_toast(&mut items, &mut hits, label, buttons, x, y, m)
             }
@@ -655,6 +680,9 @@ mod tests {
             size: 20,
             lines: 2,
             background: 0.8,
+            line_gap: 0,
+            text_color: "#FFFFFF".into(),
+            background_color: "#080808".into(),
         }
     }
 
@@ -911,6 +939,69 @@ mod tests {
         let long = View::Notice(Notice::MicDenied);
         let vm = model::build_with(&long, &c, false, &Fixed, placement);
         assert!(layout(&vm, &c, &Fixed).width <= 1024.0 - 96.0);
+    }
+
+    fn plan_with(view: &View, c: &Captions) -> Plan {
+        layout(&model::build(view, c, false, &Fixed), c, &Fixed)
+    }
+
+    fn band_ys(p: &Plan) -> Vec<f32> {
+        rects(p)
+            .iter()
+            .filter(|r| (r.rect.h - 30.0).abs() < 0.01)
+            .map(|r| r.rect.y)
+            .collect()
+    }
+
+    #[test]
+    fn line_gap_spaces_bands_apart() {
+        let text = &"word ".repeat(60);
+        let mut c = cfg(CaptionAlign::Left);
+        let flat = band_ys(&plan_with(&listening(text), &c));
+        assert!(flat.len() >= 2);
+        assert_eq!(flat[1] - flat[0], 30.0);
+        c.line_gap = 7;
+        let p = plan_with(&listening(text), &c);
+        let ys = band_ys(&p);
+        assert_eq!(ys.len(), flat.len());
+        assert_eq!(ys[1] - ys[0], 37.0);
+        assert_eq!(
+            p.height,
+            plan_with(&listening(text), &cfg(CaptionAlign::Left)).height
+                + 7.0 * (ys.len() - 1) as f32
+        );
+    }
+
+    #[test]
+    fn colours_come_from_the_config() {
+        let mut c = cfg(CaptionAlign::Left);
+        c.text_color = "#FFD60A".into();
+        c.background_color = "#0A1F44".into();
+        let p = plan_with(&listening("hello there friend and more"), &c);
+        let band = rects(&p)
+            .into_iter()
+            .find(|r| (r.rect.h - 30.0).abs() < 0.01)
+            .unwrap();
+        assert_eq!(
+            band.fill,
+            Rgba {
+                r: 0x0A,
+                g: 0x1F,
+                b: 0x44,
+                a: 204
+            }
+        );
+        let words: Vec<_> = texts(&p).into_iter().filter(|t| t.word.is_some()).collect();
+        let ink = Rgba {
+            r: 0xFF,
+            g: 0xD6,
+            b: 0x0A,
+            a: 255,
+        };
+        assert_eq!(words[0].color, ink);
+        let dim = words.iter().find(|w| w.color.a < 255).unwrap();
+        assert_eq!((dim.color.r, dim.color.g, dim.color.b), (0xFF, 0xD6, 0x0A));
+        assert_eq!(dim.color.a, (255.0 * t::DIM_OPACITY).round() as u8);
     }
 
     #[test]

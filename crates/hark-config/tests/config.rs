@@ -32,6 +32,14 @@ fn defaults_match_the_brief() {
         (20, 2, 0.8)
     );
     assert_eq!(
+        (
+            c.captions.line_gap,
+            c.captions.text_color.as_str(),
+            c.captions.background_color.as_str()
+        ),
+        (0, "#FFFFFF", "#080808")
+    );
+    assert_eq!(
         (c.memory.load, c.memory.unload_after_s),
         (MemoryLoad::OnTalk, 120)
     );
@@ -87,6 +95,18 @@ fn errors_name_the_key() {
     assert_eq!(
         invalid_key("[captions]\nbackground = 1.5\n"),
         "captions.background"
+    );
+    assert_eq!(
+        invalid_key("[captions]\nline_gap = 17\n"),
+        "captions.line_gap"
+    );
+    assert_eq!(
+        invalid_key("[captions]\ntext_color = \"red\"\n"),
+        "captions.text_color"
+    );
+    assert_eq!(
+        invalid_key("[captions]\nbackground_color = \"#12345\"\n"),
+        "captions.background_color"
     );
     assert_eq!(
         invalid_key("[captions]\nposition = \"middle\"\n"),
@@ -198,4 +218,13 @@ fn shortcut_key_is_validated() {
             "shortcut.key"
         );
     }
+}
+
+#[test]
+fn caption_colours_are_normalised_to_upper_case() {
+    let c = Config::parse("[captions]\ntext_color = \"#ffd60a\"\nline_gap = 6\n").unwrap();
+    assert_eq!(
+        (c.captions.text_color.as_str(), c.captions.line_gap),
+        ("#FFD60A", 6)
+    );
 }

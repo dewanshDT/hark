@@ -169,6 +169,22 @@ pub struct Captions {
     pub lines: u32,
     /// Backdrop opacity, 0 to 1.
     pub background: f64,
+    /// Points between caption lines, 0 to 16.
+    pub line_gap: u32,
+    /// Caption text colour, `#RRGGBB`.
+    pub text_color: String,
+    /// Caption band colour, `#RRGGBB`.
+    pub background_color: String,
+}
+
+/// Parses `#RRGGBB` (case-insensitive) into its channels.
+pub fn parse_hex_color(s: &str) -> Option<[u8; 3]> {
+    let h = s.strip_prefix('#')?;
+    if h.len() != 6 || !h.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(h, 16).ok()?;
+    Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
 
 /// `[memory]`
@@ -345,6 +361,9 @@ impl Config {
                 size: captions.int_in("size", 20, 8, 120)? as u32,
                 lines: captions.int_in("lines", 2, 1, 8)? as u32,
                 background: captions.float_in("background", 0.8, 0.0, 1.0)?,
+                line_gap: captions.int_in("line_gap", 0, 0, 16)? as u32,
+                text_color: captions.hex_color("text_color", "#FFFFFF")?,
+                background_color: captions.hex_color("background_color", "#080808")?,
             },
             memory: MemoryConfig {
                 load: memory.choice("load", MemoryLoad::OnTalk, MemoryLoad::OPTIONS)?,

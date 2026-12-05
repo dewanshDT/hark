@@ -86,6 +86,44 @@ void main() {
       expect(s.captionBackground, closeTo(0.6, 1e-9));
     });
 
+    testWidgets('spacing and colours reach the preview and the config', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/captions');
+      CaptionStage stage() => t.widget<CaptionStage>(find.byType(CaptionStage));
+      expect(find.text('Text may be hard to read'), findsNothing);
+      await _slide(t, 'Line spacing', 8);
+      await t.tap(find.bySemanticsLabel('Yellow'));
+      await t.tap(find.bySemanticsLabel('Navy'));
+      await t.pumpAndSettle();
+      expect(stage().lineGap, 8);
+      expect(stage().textColor, const Color(0xFFFFD60A));
+      expect(stage().bandColor, const Color(0xFF0A1F44));
+      final s = await rig.settings;
+      expect(s.captionLineGap, 8);
+      expect(s.captionTextColor, '#FFD60A');
+      expect(s.captionBackgroundColor, '#0A1F44');
+    });
+
+    testWidgets('a custom hex is validated and low contrast is flagged', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/captions');
+      await t.tap(find.bySemanticsLabel('Text colour: Custom'));
+      await t.pumpAndSettle();
+      final field = find.byType(TextFormField);
+      await t.enterText(field, '#12');
+      await t.pumpAndSettle();
+      expect(find.textContaining('six hex digits'), findsOneWidget);
+      expect((await rig.settings).captionTextColor, '#FFFFFF');
+      await t.enterText(field, '#111111');
+      await t.pumpAndSettle();
+      expect((await rig.settings).captionTextColor, '#111111');
+      expect(find.text('Text may be hard to read'), findsOneWidget);
+    });
+
     testWidgets('the corner side shows only for Corner', (t) async {
       final rig = Rig(settings: _done);
       await rig.pump(t, '/settings/captions');
@@ -116,6 +154,8 @@ void main() {
       expect((size.min, size.max), (14, 40));
       final bg = t.widget<Slider>(_slider('Background'));
       expect((bg.min, bg.max), (40, 100));
+      final gap = t.widget<Slider>(_slider('Line spacing'));
+      expect((gap.min, gap.max), (0, 16));
     });
   });
 

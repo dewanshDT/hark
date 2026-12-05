@@ -53,6 +53,9 @@ class CaptionBand extends StatelessWidget {
     this.size = 20,
     this.lines = 2,
     this.background = 0.8,
+    this.lineGap = 0,
+    this.textColor,
+    this.bandColor,
     this.textAlign = TextAlign.center,
     this.settling = 2,
   });
@@ -63,6 +66,15 @@ class CaptionBand extends StatelessWidget {
 
   /// Band opacity, 0.4 to 1.
   final double background;
+
+  /// Points between lines.
+  final int lineGap;
+
+  /// Caption text colour; the design-system white when null.
+  final Color? textColor;
+
+  /// Band colour before opacity; the design-system ink when null.
+  final Color? bandColor;
   final TextAlign textAlign;
 
   /// How many of the newest words show dim.
@@ -73,7 +85,9 @@ class CaptionBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = captionTextStyle(size.toDouble());
+    final style = captionTextStyle(
+      size.toDouble(),
+    ).copyWith(color: textColor ?? HarkColors.captionText);
     final words = text
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
@@ -100,6 +114,7 @@ class CaptionBand extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: cross,
+            spacing: lineGap.toDouble(),
             children: bands,
           ),
         );
@@ -109,12 +124,14 @@ class CaptionBand extends StatelessWidget {
 
   Widget _band(List<String> line, int start, int total, TextStyle style) {
     final dim = style.copyWith(
-      color: HarkColors.captionText.withValues(alpha: 0.55),
+      color: (textColor ?? HarkColors.captionText).withValues(alpha: 0.55),
     );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: padH, vertical: padV),
       decoration: BoxDecoration(
-        color: HarkColors.captionBandSolid.withValues(alpha: background),
+        color: (bandColor ?? HarkColors.captionBandSolid).withValues(
+          alpha: background,
+        ),
         borderRadius: BorderRadius.circular(HarkRadius.caption),
       ),
       child: Text.rich(
@@ -147,6 +164,9 @@ class CaptionStage extends StatelessWidget {
     this.size = 20,
     this.lines = 2,
     this.background = 0.8,
+    this.lineGap = 0,
+    this.textColor,
+    this.bandColor,
     this.height = 270,
   });
 
@@ -157,6 +177,9 @@ class CaptionStage extends StatelessWidget {
   final int size;
   final int lines;
   final double background;
+  final int lineGap;
+  final Color? textColor;
+  final Color? bandColor;
   final double height;
 
   @override
@@ -183,6 +206,9 @@ class CaptionStage extends StatelessWidget {
                 size: size,
                 lines: lines,
                 background: background,
+                lineGap: lineGap,
+                textColor: textColor,
+                bandColor: bandColor,
                 textAlign: corner
                     ? (cornerRight ? TextAlign.right : TextAlign.left)
                     : textAlign,

@@ -9,6 +9,26 @@ import '../section_page.dart';
 const captionSample =
     'so the Mac pass has time to finish. Can you ping Dewansh about the release and the notes from today?';
 
+const captionTextSwatches = [
+  SwatchOption('White', '#FFFFFF'),
+  SwatchOption('Yellow', '#FFD60A'),
+  SwatchOption('Cyan', '#64D2FF'),
+  SwatchOption('Green', '#30D158'),
+];
+
+const captionBackgroundSwatches = [
+  SwatchOption('Black', '#080808'),
+  SwatchOption('Graphite', '#2C2C2E'),
+  SwatchOption('Navy', '#0A1F44'),
+];
+
+/// Text on band contrast under WCAG AA (4.5:1).
+bool lowContrast(String text, String background) {
+  final t = parseHexColor(text);
+  final b = parseHexColor(background);
+  return t != null && b != null && contrastRatio(t, b) < 4.5;
+}
+
 CaptionAnchor anchorOf(CaptionPlacement p) => switch (p) {
   CaptionPlacement.bottom => CaptionAnchor.bottom,
   CaptionPlacement.top => CaptionAnchor.top,
@@ -43,6 +63,9 @@ class CaptionsSection extends ConsumerWidget {
           size: s.captionSize,
           lines: s.captionLines,
           background: s.captionBackground,
+          lineGap: s.captionLineGap,
+          textColor: parseHexColor(s.captionTextColor),
+          bandColor: parseHexColor(s.captionBackgroundColor),
         ),
         SettingGroup(
           children: [
@@ -119,6 +142,19 @@ class CaptionsSection extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: HarkSlider(
+                label: 'Line spacing',
+                value: s.captionLineGap.toDouble(),
+                min: 0,
+                max: 16,
+                divisions: 16,
+                valueText: '${s.captionLineGap} px',
+                onChanged: (v) =>
+                    ctl.change((s) => s.copyWith(captionLineGap: v.round())),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: HarkSlider(
                 label: 'Background',
                 value: (s.captionBackground * 100).roundToDouble(),
                 min: 40,
@@ -130,6 +166,36 @@ class CaptionsSection extends ConsumerWidget {
                 ),
               ),
             ),
+            SettingRow(
+              title: 'Text colour',
+              trailing: HarkSwatchPicker(
+                semanticLabel: 'Text colour',
+                value: s.captionTextColor,
+                options: captionTextSwatches,
+                onChanged: (v) =>
+                    ctl.change((s) => s.copyWith(captionTextColor: v)),
+              ),
+            ),
+            SettingRow(
+              title: 'Background colour',
+              trailing: HarkSwatchPicker(
+                semanticLabel: 'Background colour',
+                value: s.captionBackgroundColor,
+                options: captionBackgroundSwatches,
+                onChanged: (v) =>
+                    ctl.change((s) => s.copyWith(captionBackgroundColor: v)),
+              ),
+            ),
+            if (lowContrast(s.captionTextColor, s.captionBackgroundColor))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  'Text may be hard to read',
+                  style: HarkType.small.copyWith(
+                    color: HarkColors.of(context).attention,
+                  ),
+                ),
+              ),
           ],
         ),
       ],

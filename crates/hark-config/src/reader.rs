@@ -63,6 +63,14 @@ impl<'a> Section<'a> {
         }
     }
 
+    pub(crate) fn hex_color(&self, key: &str, default: &str) -> Result<String, ConfigError> {
+        let v = self.string(key, default)?;
+        match crate::model::parse_hex_color(&v) {
+            Some(_) => Ok(v.to_ascii_uppercase()),
+            None => Err(self.bad(key, format!("expected a colour like #RRGGBB, got {v:?}"))),
+        }
+    }
+
     pub(crate) fn string_or_int(&self, key: &str, default: &str) -> Result<String, ConfigError> {
         match self.item(key).and_then(Item::as_integer) {
             Some(n) => Ok(n.to_string()),

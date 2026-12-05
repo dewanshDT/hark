@@ -1601,8 +1601,8 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiSettings dco_decode_ffi_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 24)
-      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
+    if (arr.length != 27)
+      throw Exception('unexpected arr length: expect 27 but see ${arr.length}');
     return FfiSettings(
       shortcut: dco_decode_list_String(arr[0]),
       startMode: dco_decode_String(arr[1]),
@@ -1616,18 +1616,21 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       captionSize: dco_decode_i_32(arr[9]),
       captionLines: dco_decode_i_32(arr[10]),
       captionBackground: dco_decode_f_64(arr[11]),
-      speechModelId: dco_decode_String(arr[12]),
-      cleanupEnabled: dco_decode_bool(arr[13]),
-      cleanupModelId: dco_decode_String(arr[14]),
-      vocabulary: dco_decode_list_String(arr[15]),
-      replacements: dco_decode_list_ffi_replacement(arr[16]),
-      retentionDays: dco_decode_i_32(arr[17]),
-      loadPolicy: dco_decode_String(arr[18]),
-      unloadAfterSeconds: dco_decode_i_32(arr[19]),
-      keepRecordings: dco_decode_bool(arr[20]),
-      firstRunDone: dco_decode_bool(arr[21]),
-      firstRunStep: dco_decode_i_32(arr[22]),
-      autoCheckUpdates: dco_decode_bool(arr[23]),
+      captionLineGap: dco_decode_i_32(arr[12]),
+      captionTextColor: dco_decode_String(arr[13]),
+      captionBackgroundColor: dco_decode_String(arr[14]),
+      speechModelId: dco_decode_String(arr[15]),
+      cleanupEnabled: dco_decode_bool(arr[16]),
+      cleanupModelId: dco_decode_String(arr[17]),
+      vocabulary: dco_decode_list_String(arr[18]),
+      replacements: dco_decode_list_ffi_replacement(arr[19]),
+      retentionDays: dco_decode_i_32(arr[20]),
+      loadPolicy: dco_decode_String(arr[21]),
+      unloadAfterSeconds: dco_decode_i_32(arr[22]),
+      keepRecordings: dco_decode_bool(arr[23]),
+      firstRunDone: dco_decode_bool(arr[24]),
+      firstRunStep: dco_decode_i_32(arr[25]),
+      autoCheckUpdates: dco_decode_bool(arr[26]),
     );
   }
 
@@ -2135,6 +2138,9 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     var var_captionSize = sse_decode_i_32(deserializer);
     var var_captionLines = sse_decode_i_32(deserializer);
     var var_captionBackground = sse_decode_f_64(deserializer);
+    var var_captionLineGap = sse_decode_i_32(deserializer);
+    var var_captionTextColor = sse_decode_String(deserializer);
+    var var_captionBackgroundColor = sse_decode_String(deserializer);
     var var_speechModelId = sse_decode_String(deserializer);
     var var_cleanupEnabled = sse_decode_bool(deserializer);
     var var_cleanupModelId = sse_decode_String(deserializer);
@@ -2160,6 +2166,9 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       captionSize: var_captionSize,
       captionLines: var_captionLines,
       captionBackground: var_captionBackground,
+      captionLineGap: var_captionLineGap,
+      captionTextColor: var_captionTextColor,
+      captionBackgroundColor: var_captionBackgroundColor,
       speechModelId: var_speechModelId,
       cleanupEnabled: var_cleanupEnabled,
       cleanupModelId: var_cleanupModelId,
@@ -2762,6 +2771,9 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_i_32(self.captionSize, serializer);
     sse_encode_i_32(self.captionLines, serializer);
     sse_encode_f_64(self.captionBackground, serializer);
+    sse_encode_i_32(self.captionLineGap, serializer);
+    sse_encode_String(self.captionTextColor, serializer);
+    sse_encode_String(self.captionBackgroundColor, serializer);
     sse_encode_String(self.speechModelId, serializer);
     sse_encode_bool(self.cleanupEnabled, serializer);
     sse_encode_String(self.cleanupModelId, serializer);
