@@ -48,6 +48,9 @@ mod imp {
             size: 20,
             lines: 2,
             background: 0.8,
+            line_gap: 0,
+            text_color: "#FFFFFF".into(),
+            background_color: "#000000".into(),
         }
     }
 

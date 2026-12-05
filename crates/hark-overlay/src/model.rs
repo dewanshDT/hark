@@ -616,6 +616,9 @@ mod tests {
             size: 20,
             lines,
             background: 0.8,
+            line_gap: 0,
+            text_color: "#FFFFFF".into(),
+            background_color: "#000000".into(),
         }
     }
 

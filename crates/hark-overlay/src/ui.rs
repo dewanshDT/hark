@@ -5,6 +5,7 @@ use std::rc::Rc;
 use hark_config::{CaptionAlign, Captions};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
+use crate::layout;
 use crate::model::{self, ButtonKind, ChipPart, Line, Pill, SegStyle, ViewModel};
 
 slint::include_modules!();
@@ -127,8 +128,11 @@ pub fn apply(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions, alpha: &dyn Fn(
         CaptionAlign::Right => 2,
     });
     ui.set_caption_size(model::text_size(cfg));
-    let a = (cfg.background.clamp(0.4, 1.0) * 255.0).round() as u8;
-    ui.set_band_fill(Color::from_argb_u8(a, 8, 8, 8));
+    let fill = layout::band_fill(cfg);
+    ui.set_band_fill(Color::from_argb_u8(fill.a, fill.r, fill.g, fill.b));
+    let ink = layout::text_color(cfg);
+    ui.set_text_color(Color::from_rgb_u8(ink.r, ink.g, ink.b));
+    ui.set_line_gap(layout::line_gap(cfg));
 }
 
 /// Size the window to its content. Returns the logical size.

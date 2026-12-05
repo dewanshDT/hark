@@ -63,6 +63,7 @@ component Keycap inherits Rectangle {
 component WordText inherits HorizontalLayout {
     in property <WordData> word;
     in property <length> size;
+    in property <color> ink: white;
     spacing: 0;
     alignment: start;
     if root.word.gap > 0: Rectangle {
@@ -74,7 +75,7 @@ component WordText inherits HorizontalLayout {
         font-size: root.size;
         font-weight: 500;
         color: root.word.style == 2 ? Tokens.struck
-            : white.with-alpha((root.word.style == 1 ? 0.55 : 1.0) * root.word.alpha);
+            : root.ink.with-alpha((root.word.style == 1 ? 0.55 : 1.0) * root.word.alpha);
         vertical-alignment: center;
         if root.word.style == 2: Rectangle {
             y: parent.height / 2;
@@ -89,6 +90,7 @@ component Band inherits Rectangle {
     in property <[WordData]> words;
     in property <length> size;
     in property <color> fill;
+    in property <color> ink: white;
     background: root.fill;
     border-radius: 4px;
     height: root.size * 1.5;
@@ -100,6 +102,7 @@ component Band inherits Rectangle {
         for w in root.words: WordText {
             word: w;
             size: root.size;
+            ink: root.ink;
         }
     }
 }
@@ -255,6 +258,8 @@ export component OverlayWindow inherits Window {
     in property <int> align: 1;
     in property <length> caption-size: 20px;
     in property <color> band-fill: Tokens.band;
+    in property <color> text-color: white;
+    in property <length> line-gap: 0px;
     in property <bool> fading;
     in property <length> window-width: 100px;
     in property <length> window-height: 100px;
@@ -283,6 +288,7 @@ export component OverlayWindow inherits Window {
                 }
             }
             if root.lines.length > 0: VerticalLayout {
+                spacing: root.line-gap;
                 for line in root.lines: HorizontalLayout {
                     alignment: root.align == 0 ? LayoutAlignment.start
                         : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
@@ -290,6 +296,7 @@ export component OverlayWindow inherits Window {
                         words: line.words;
                         size: root.caption-size;
                         fill: root.band-fill;
+                        ink: root.text-color;
                     }
                 }
             }
@@ -324,6 +331,7 @@ export component OverlayWindow inherits Window {
                 }
             }
             if root.toast-note.length > 0: VerticalLayout {
+                spacing: root.line-gap;
                 for line in root.toast-note: HorizontalLayout {
                     alignment: root.align == 0 ? LayoutAlignment.start
                         : root.align == 1 ? LayoutAlignment.center : LayoutAlignment.end;
@@ -331,6 +339,7 @@ export component OverlayWindow inherits Window {
                         words: line.words;
                         size: root.caption-size;
                         fill: root.band-fill;
+                        ink: root.text-color;
                     }
                 }
             }

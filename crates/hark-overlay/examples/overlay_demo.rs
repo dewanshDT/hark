@@ -1,6 +1,6 @@
 //! Cycles through every overlay state with fake data so the overlay can be judged over real apps.
 //! Usage: `overlay_demo [--position bottom|top|corner-left|corner-right] [--lines N]
-//! [--align left|center|right] [--size PX] [--background 0..1] [--cycle-placements] [--smoke] [--backdrop]`.
+//! [--align left|center|right] [--size PX] [--background 0..1] [--line-gap 0..16] [--text-color #RRGGBB] [--background-color #RRGGBB] [--cycle-placements] [--smoke] [--backdrop]`.
 //! Ctrl-C quits. On macOS `--snapshots DIR` instead renders every state with Core Animation to
 //! PNGs (no window) and exits. `--smoke` runs one fast pass of every state and quits.
 
@@ -42,6 +42,9 @@ fn config() -> Captions {
         background: arg("--background")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.8),
+        line_gap: arg("--line-gap").and_then(|v| v.parse().ok()).unwrap_or(0),
+        text_color: arg("--text-color").unwrap_or_else(|| "#FFFFFF".into()),
+        background_color: arg("--background-color").unwrap_or_else(|| "#000000".into()),
     }
 }
 
