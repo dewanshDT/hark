@@ -84,7 +84,7 @@ mod imp {
     pub fn run() {
         let out = std::env::args().nth(1).unwrap_or_else(|| "win-overlay.png".into());
         // SAFETY: creates a full-screen bright orange backdrop window.
-        let (sw, sh, backdrop) = unsafe {
+        let (sw, sh, _backdrop) = unsafe {
             let hi = GetModuleHandleW(None).unwrap();
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(proc),

@@ -64,3 +64,30 @@ jobs:
       - name: Test workspace
         shell: bash
         run: cargo test --workspace
+      - name: Worker speed, moonshine-base on jfk.wav
+        shell: bash
+        run: |
+          target/release/hark-rs.exe models download moonshine-base
+          curl -sSL -o jfk.wav https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
+          target/release/hark-rs.exe transcribe jfk.wav --engine moonshine-base --no-store | tee rtf.txt
+      - name: Agent idle memory after 20 s
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath target/release/hark-agent.exe -PassThru -RedirectStandardError agent-err.txt -RedirectStandardOutput agent-out.txt
+          Start-Sleep -Seconds 20
+          $p.Refresh()
+          if ($p.HasExited) { "agent exited with $($p.ExitCode)" } else {
+            "working set MB: {0:N1}" -f ($p.WorkingSet64/1MB)
+            "private MB: {0:N1}" -f ($p.PrivateMemorySize64/1MB)
+            "threads: $($p.Threads.Count)  handles: $($p.HandleCount)"
+            Stop-Process -Id $p.Id
+          }
+          Get-Content agent-err.txt, agent-out.txt -ErrorAction SilentlyContinue | Select-Object -First 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-windows-bins
+          path: |
+            target/release/hark-agent.exe
+            target/release/hark-worker.exe
+            target/release/hark-rs.exe
+          retention-days: 14
