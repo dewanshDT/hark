@@ -15,6 +15,7 @@ on:
       - "crates/hark-session/**"
       - "design/tokens.toml"
       - "scripts/android-service-test.sh"
+      - "scripts/android-reset-sherpa.sh"
       - "crates/hark-engines/**"
       - "crates/hark-cleanup/**"
       - "scripts/android-emulator-test.sh"
@@ -55,9 +56,7 @@ jobs:
           cargo test -p hark-ffi --features android-host --lib
           cargo clippy -p hark-session -p hark-ffi --features hark-ffi/android-host --all-targets -- -D warnings
       - name: Reset the sherpa cache (the host build and the Android builds share it)
-        run: |
-          rm -rf target/sherpa-onnx-prebuilt
-          cargo clean -p sherpa-onnx-sys
+        run: bash scripts/android-reset-sherpa.sh
       - run: cargo install cargo-ndk --locked
       - name: Per-crate cross builds (cargo-ndk)
         run: |
@@ -133,6 +132,7 @@ jobs:
         run: |
           NDK=$(grep -o 'ndkVersion: String = "[^"]*"' "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | cut -d'"' -f2)
           echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" >/dev/null
+      - run: bash scripts/android-reset-sherpa.sh
       - run: cd app && flutter pub get
       - uses: reactivecircus/android-emulator-runner@v2
         with:
