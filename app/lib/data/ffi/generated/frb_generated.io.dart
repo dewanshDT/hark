@@ -105,6 +105,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiDownloadEvent dco_decode_ffi_download_event(dynamic raw);
 
   @protected
+  FfiFnKey dco_decode_ffi_fn_key(dynamic raw);
+
+  @protected
   FfiHistoryEntry dco_decode_ffi_history_entry(dynamic raw);
 
   @protected
@@ -283,6 +286,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiDownloadEvent sse_decode_ffi_download_event(SseDeserializer deserializer);
+
+  @protected
+  FfiFnKey sse_decode_ffi_fn_key(SseDeserializer deserializer);
 
   @protected
   FfiHistoryEntry sse_decode_ffi_history_entry(SseDeserializer deserializer);
@@ -503,6 +509,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
     FfiDownloadEvent self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_ffi_fn_key(FfiFnKey self, SseSerializer serializer);
 
   @protected
   void sse_encode_ffi_history_entry(
