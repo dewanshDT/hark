@@ -1,0 +1,13 @@
+[Unit]
+Description=Hark dictation agent
+Documentation=https://github.com/dewanshDT/hark
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/hark-agent
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
