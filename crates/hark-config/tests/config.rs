@@ -263,3 +263,26 @@ fn caption_colours_are_normalised_to_upper_case() {
         ("#FFD60A", 6)
     );
 }
+
+#[test]
+fn auto_stop_defaults_to_four_seconds_and_is_bounded() {
+    assert_eq!(Config::default().shortcut.auto_stop_s, 4);
+    assert_eq!(
+        Config::parse("[shortcut]\nmode = \"toggle\"\n")
+            .unwrap()
+            .shortcut
+            .auto_stop_s,
+        4
+    );
+    assert_eq!(
+        Config::parse("[shortcut]\nauto_stop_s = 0\n")
+            .unwrap()
+            .shortcut
+            .auto_stop_s,
+        0
+    );
+    assert_eq!(
+        invalid_key("[shortcut]\nauto_stop_s = 61\n"),
+        "shortcut.auto_stop_s"
+    );
+}
