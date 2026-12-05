@@ -14,3 +14,6 @@ warning: unused import: `ToFsName`
    |
    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
+warning: `hark-ipc` (lib) generated 1 warning (run `cargo fix --lib -p hark-ipc` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3m 58s
+done

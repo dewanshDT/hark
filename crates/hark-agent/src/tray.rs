@@ -60,9 +60,15 @@ mod mac {
 
     fn set_icon(st: &State) {
         let (icon, template) = icon(st.icon, st.frame);
+        #[cfg(target_os = "macos")]
         let result = if template {
             st.tray.set_icon_templated(Some(icon))
         } else {
+            st.tray.set_icon(Some(icon))
+        };
+        #[cfg(not(target_os = "macos"))]
+        let result = {
+            let _ = template;
             st.tray.set_icon(Some(icon))
         };
         if let Err(e) = result {
@@ -81,11 +87,14 @@ mod mac {
                 });
             MenuEvent::set_event_handler(Some(handler));
             let (first, _) = icon(IconState::Ready, 0);
-            let tray = TrayIconBuilder::new()
+            let builder = TrayIconBuilder::new()
                 .with_menu(Box::new(Menu::new()))
-                .with_icon_templated(first)
-                .with_tooltip("Hark")
-                .build();
+                .with_tooltip("Hark");
+            #[cfg(target_os = "macos")]
+            let builder = builder.with_icon_templated(first);
+            #[cfg(not(target_os = "macos"))]
+            let builder = builder.with_icon(first);
+            let tray = builder.build();
             match tray {
                 Ok(tray) => STATE.with(|s| {
                     *s.borrow_mut() = Some(State {
