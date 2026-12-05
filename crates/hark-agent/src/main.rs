@@ -10,6 +10,7 @@ mod host;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod icons;
 mod launch;
+mod level;
 mod logging;
 mod mem;
 mod menu;
