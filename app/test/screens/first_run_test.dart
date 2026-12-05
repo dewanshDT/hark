@@ -110,11 +110,21 @@ void main() {
   });
 
   group('accessibility', () {
-    testWidgets('is required: no skip, Open System Settings works', (t) async {
+    testWidgets('can be skipped, and Open System Settings works', (t) async {
+      final agent = FakeAgentRepository();
+      final rig = Rig(agent: agent);
+      await rig.pump(t, '/welcome/accessibility');
+      expect(enabled(t, 'Continue'), isFalse);
+      expect(find.text("Skip, I'll paste myself"), findsOneWidget);
+      await t.tap(find.text("Skip, I'll paste myself"));
+      await t.pumpAndSettle();
+      expect(find.text('Hold fn'), findsOneWidget);
+      expect((await rig.settings).firstRunStep, 3);
+    });
+
+    testWidgets('Open System Settings opens the pane', (t) async {
       final agent = FakeAgentRepository();
       await Rig(agent: agent).pump(t, '/welcome/accessibility');
-      expect(enabled(t, 'Continue'), isFalse);
-      expect(find.text("I'll paste myself"), findsNothing);
       await t.tap(find.text('Open System Settings').first);
       await t.pumpAndSettle();
       expect(agent.openedPanes, [HarkPermission.accessibility]);
@@ -128,7 +138,7 @@ void main() {
         PermissionStatus.granted,
       );
       await t.pumpAndSettle();
-      expect(find.text("I'll paste myself"), findsNothing);
+      expect(find.text("Skip, I'll paste myself"), findsNothing);
       expect(find.text('Turn on Hark.'), findsNothing);
       expect(enabled(t, 'Continue'), isTrue);
     });
@@ -150,9 +160,41 @@ void main() {
     testWidgets('offers to free fn from the emoji picker', (t) async {
       final agent = FakeAgentRepository();
       await Rig(agent: agent).pump(t, '/welcome/start-mode');
+      await t.ensureVisible(find.text('Open Keyboard Settings'));
       await t.tap(find.text('Open Keyboard Settings'));
       await t.pumpAndSettle();
       expect(agent.keyboardSettingsOpened, 1);
+    });
+
+    testWidgets('Use fn for Hark frees fn and shows done', (t) async {
+      final rig = Rig();
+      await rig.pump(t, '/welcome/start-mode');
+      expect(find.text('Done'), findsNothing);
+      await t.ensureVisible(find.text('Use fn for Hark'));
+      await t.tap(find.text('Use fn for Hark'));
+      await t.pumpAndSettle();
+      expect(rig.system.fnKeyFreed, 1);
+      expect(find.text('fn is free for Hark'), findsOneWidget);
+      expect(find.text('Use fn for Hark'), findsNothing);
+    });
+
+    testWidgets('shows done at once when fn is already free', (t) async {
+      final rig = Rig(system: FakeSystemRepository(fnKey: FnKeyState.free));
+      await rig.pump(t, '/welcome/start-mode');
+      expect(find.text('fn is free for Hark'), findsOneWidget);
+      expect(find.text('Open Keyboard Settings'), findsNothing);
+    });
+
+    testWidgets('a failed change keeps the Keyboard Settings fallback', (
+      t,
+    ) async {
+      final rig = Rig(system: FakeSystemRepository(fnKeyFails: true));
+      await rig.pump(t, '/welcome/start-mode');
+      await t.ensureVisible(find.text('Use fn for Hark'));
+      await t.tap(find.text('Use fn for Hark'));
+      await t.pumpAndSettle();
+      expect(find.textContaining("couldn't change it"), findsOneWidget);
+      expect(find.text('Open Keyboard Settings'), findsOneWidget);
     });
 
     testWidgets('does not mention fn for another shortcut', (t) async {
@@ -326,7 +368,7 @@ void main() {
     testWidgets('Finish marks first run done and opens settings', (t) async {
       final rig = Rig(settings: const HarkSettings(firstRunStep: 5));
       await rig.pump(t, '/');
-      await t.tap(find.text('Finish'));
+      await t.tap(find.text('Done'));
       await t.pumpAndSettle();
       final s = await rig.settings;
       expect(s.firstRunDone, isTrue);

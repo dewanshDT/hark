@@ -7,6 +7,7 @@ import '../../data/providers.dart';
 import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
+import '../fn_key_row.dart';
 import '../settings/models.dart';
 import '../welcome_frame.dart';
 
@@ -57,6 +58,7 @@ class FirstRunStep extends ConsumerWidget {
       WelcomeStep.accessibility => WelcomeFrame(
         step: step,
         canContinue: ax == PermissionStatus.granted,
+        skipLabel: "Skip, I'll paste myself",
         child: _AccessibilityBody(status: ax),
       ),
       WelcomeStep.startMode => WelcomeFrame(
@@ -207,6 +209,9 @@ class _AccessibilityBody extends ConsumerWidget {
         const _Body(
           "This screen notices by itself, so there's no need to come back and click.",
         ),
+        const _Body(
+          "Prefer not to? Skip it and Hark copies your words to the clipboard for you to paste. Settings and the menu will keep reminding you.",
+        ),
       ],
     ]);
   }
@@ -240,21 +245,7 @@ class _StartModeBody extends ConsumerWidget {
         onSelect: () =>
             ctl.change((s) => s.copyWith(startMode: StartMode.toggle)),
       ),
-      if (usesFn)
-        SettingGroup(
-          children: [
-            SettingRow(
-              title: 'macOS opens the emoji picker when you press fn',
-              description:
-                  'Set "Press fn key to" to "Do Nothing" in Keyboard settings so fn is yours, or pick another shortcut later in settings.',
-              trailing: HarkButton(
-                label: 'Open Keyboard Settings',
-                onPressed: () =>
-                    ref.read(agentRepositoryProvider).openKeyboardSettings(),
-              ),
-            ),
-          ],
-        ),
+      if (usesFn) const FnKeyRow(),
     ]);
   }
 }
