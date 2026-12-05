@@ -13,14 +13,13 @@ echo "test apk: $test_apk"
 
 adb install -r -t build/app/outputs/flutter-apk/app-debug.apk
 adb install -r -t "$test_apk"
-adb shell pm grant "$pkg" android.permission.WRITE_SECURE_SETTINGS
+for perm in WRITE_SECURE_SETTINGS RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant "$pkg" "android.permission.$perm" || true; done
 adb shell settings put secure enabled_accessibility_services "$pkg/dev.dewansh.hark.service.HarkAccessibilityService"
 adb shell settings put secure accessibility_enabled 1
 adb shell input keyevent 82 || true
 adb logcat -c
 (adb logcat -v time >"$out/logcat.txt" 2>&1 &)
 set +e
-adb shell am instrument -w -e class dev.dewansh.hark.service.ServiceDictationTest \
-  "$pkg.test/androidx.test.runner.AndroidJUnitRunner" 2>&1 | tee "$out/instrument.log"
+adb shell am instrument -w "$pkg.test/dev.dewansh.hark.service.HarkTestRunner" 2>&1 | tee "$out/instrument.log"
 set -e
-grep -q "^OK (1 test)" "$out/instrument.log"
+grep -q "HARK_A1_OK" "$out/instrument.log" && grep -q "INSTRUMENTATION_CODE: -1" "$out/instrument.log"
