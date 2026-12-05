@@ -30,6 +30,15 @@ jobs:
         with:
           targets: aarch64-linux-android,x86_64-linux-android,i686-linux-android
       - uses: Swatinem/rust-cache@v2
+      - name: Drop cached sherpa-onnx build state when its libs are missing
+        run: |
+          # rust-cache restores sherpa-onnx-sys's build output but not the downloaded libs it points at
+          for t in aarch64-linux-android x86_64-linux-android i686-linux-android; do
+            if [ ! -d target/sherpa-onnx-prebuilt/jniLibs ]; then
+              cargo clean -p sherpa-onnx-sys --release --target "$t" || true
+              cargo clean -p sherpa-onnx-sys --target "$t" || true
+            fi
+          done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -98,6 +107,15 @@ jobs:
         with:
           targets: aarch64-linux-android,x86_64-linux-android,i686-linux-android
       - uses: Swatinem/rust-cache@v2
+      - name: Drop cached sherpa-onnx build state when its libs are missing
+        run: |
+          # rust-cache restores sherpa-onnx-sys's build output but not the downloaded libs it points at
+          for t in aarch64-linux-android x86_64-linux-android i686-linux-android; do
+            if [ ! -d target/sherpa-onnx-prebuilt/jniLibs ]; then
+              cargo clean -p sherpa-onnx-sys --release --target "$t" || true
+              cargo clean -p sherpa-onnx-sys --target "$t" || true
+            fi
+          done
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
