@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf target/sherpa-onnx-prebuilt
-find target -maxdepth 4 -type d -name 'sherpa-onnx-sys-*' -prune -exec rm -rf {} +
+find target -maxdepth 4 -type d -name 'sherpa-onnx-sys*' -prune -exec rm -rf {} +
