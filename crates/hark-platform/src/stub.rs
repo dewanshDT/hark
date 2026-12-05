@@ -14,6 +14,10 @@ impl HotkeyInner {
     pub(crate) fn set_shortcut(&self, _: Shortcut) {}
 
     pub(crate) fn set_recording(&self, _: bool) {}
+
+    pub(crate) fn set_paste_shortcut(&self, _: Option<Shortcut>) {}
+
+    pub(crate) fn set_can_paste(&self, _: bool) {}
 }
 
 pub(crate) fn permissions() -> Permissions {

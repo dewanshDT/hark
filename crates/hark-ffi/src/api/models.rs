@@ -13,6 +13,7 @@ use crate::paths;
 
 const MEASURE_CLIP: &[u8] = include_bytes!("../../assets/measure-clip.wav");
 const SPEED_FILE: &str = "model-speed.json";
+const CHECK_FILE: &str = "cleanup-check.json";
 
 /// A model the app can offer.
 pub struct FfiModel {
@@ -30,6 +31,8 @@ pub struct FfiModel {
     pub accuracy: f64,
     /// Times real time on this device, if measured.
     pub speed: Option<f64>,
+    /// Clean-up models: seconds per sentence from the last check on this device.
+    pub seconds_per_segment: Option<f64>,
     /// Memory while working.
     pub memory_mb: u32,
     /// Download size.
@@ -78,6 +81,23 @@ fn save_speed(id: &str, speed: f64) -> Result<()> {
     Ok(())
 }
 
+fn checks() -> HashMap<String, f64> {
+    paths::data_dir()
+        .ok()
+        .and_then(|d| std::fs::read(d.join(CHECK_FILE)).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+fn save_check(id: &str, seconds: f64) -> Result<()> {
+    let dir = paths::data_dir()?;
+    std::fs::create_dir_all(&dir)?;
+    let mut all = checks();
+    all.insert(id.to_owned(), seconds);
+    std::fs::write(dir.join(CHECK_FILE), serde_json::to_vec_pretty(&all)?)?;
+    Ok(())
+}
+
 fn model_of(store: &ModelStore, s: &Spec, speeds: &HashMap<String, f64>) -> Result<FfiModel> {
     let ready = matches!(store.status(s.manifest_id)?, Status::Ready { .. });
     let downloading = active(|a| a.contains_key(s.id)) || store.is_downloading(s.manifest_id);
@@ -106,6 +126,9 @@ fn model_of(store: &ModelStore, s: &Spec, speeds: &HashMap<String, f64>) -> Resu
         .into(),
         accuracy: 100.0 - s.wer_pct,
         speed: speeds.get(s.id).copied(),
+        seconds_per_segment: (s.kind == Kind::Llm)
+            .then(|| checks().get(s.id).copied())
+            .flatten(),
         memory_mb: s.memory_mb,
         disk_mb: size.div_ceil(1_000_000) as u32,
         recommended: s.recommended,
@@ -300,9 +323,13 @@ pub fn models_check_cleanup(id: String) -> Result<FfiCleanupCheck> {
         .find(|l| l.starts_with('{'))
         .and_then(|l| serde_json::from_str(l).ok())
         .ok_or_else(|| anyhow!("the check returned no result"))?;
+    let seconds_per_segment = row["mean_s"].as_f64().unwrap_or(f64::MAX);
+    if seconds_per_segment.is_finite() {
+        save_check(s.id, seconds_per_segment)?;
+    }
     Ok(FfiCleanupCheck {
         model_id: id,
-        seconds_per_segment: row["mean_s"].as_f64().unwrap_or(f64::MAX),
+        seconds_per_segment,
         keep_changed_pct: row["keep_wer"].as_f64().unwrap_or(100.0),
     })
 }

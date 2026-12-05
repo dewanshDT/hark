@@ -8,6 +8,7 @@ import 'api/config.dart';
 import 'api/history.dart';
 import 'api/models.dart';
 import 'api/setup.dart';
+import 'api/speech.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -71,7 +72,7 @@ class HarkNative
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -15154392;
+  int get rustContentHash => 1345776922;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -178,6 +179,12 @@ abstract class HarkNativeApi extends BaseApi {
   Future<List<FfiModel>> crateApiModelsModelsList({required String kind});
 
   Future<FfiModel> crateApiModelsModelsMeasure({required String id});
+
+  Future<FfiTranscription> crateApiSpeechSpeechTranscribeFile({
+    required String modelId,
+    required String wavPath,
+    required int threads,
+  });
 
   Future<FfiStorage> crateApiModelsStorageFigures();
 }
@@ -1321,6 +1328,43 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "models_measure", argNames: ["id"]);
 
   @override
+  Future<FfiTranscription> crateApiSpeechSpeechTranscribeFile({
+    required String modelId,
+    required String wavPath,
+    required int threads,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(modelId, serializer);
+          sse_encode_String(wavPath, serializer);
+          sse_encode_u_32(threads, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 40,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_transcription,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiSpeechSpeechTranscribeFileConstMeta,
+        argValues: [modelId, wavPath, threads],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSpeechSpeechTranscribeFileConstMeta =>
+      const TaskConstMeta(
+        debugName: "speech_transcribe_file",
+        argNames: ["modelId", "wavPath", "threads"],
+      );
+
+  @override
   Future<FfiStorage> crateApiModelsStorageFigures() {
     return handler.executeNormal(
       NormalTask(
@@ -1329,7 +1373,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1619,8 +1663,8 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiModel dco_decode_ffi_model(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return FfiModel(
       id: dco_decode_String(arr[0]),
       kind: dco_decode_String(arr[1]),
@@ -1629,9 +1673,10 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       status: dco_decode_String(arr[4]),
       accuracy: dco_decode_f_64(arr[5]),
       speed: dco_decode_opt_box_autoadd_f_64(arr[6]),
-      memoryMb: dco_decode_u_32(arr[7]),
-      diskMb: dco_decode_u_32(arr[8]),
-      recommended: dco_decode_bool(arr[9]),
+      secondsPerSegment: dco_decode_opt_box_autoadd_f_64(arr[7]),
+      memoryMb: dco_decode_u_32(arr[8]),
+      diskMb: dco_decode_u_32(arr[9]),
+      recommended: dco_decode_bool(arr[10]),
     );
   }
 
@@ -1665,8 +1710,8 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiSettings dco_decode_ffi_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 28)
-      throw Exception('unexpected arr length: expect 28 but see ${arr.length}');
+    if (arr.length != 29)
+      throw Exception('unexpected arr length: expect 29 but see ${arr.length}');
     return FfiSettings(
       shortcut: dco_decode_list_String(arr[0]),
       startMode: dco_decode_String(arr[1]),
@@ -1687,15 +1732,16 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       speechModelId: dco_decode_String(arr[16]),
       cleanupEnabled: dco_decode_bool(arr[17]),
       cleanupModelId: dco_decode_String(arr[18]),
-      vocabulary: dco_decode_list_String(arr[19]),
-      replacements: dco_decode_list_ffi_replacement(arr[20]),
-      retentionDays: dco_decode_i_32(arr[21]),
-      loadPolicy: dco_decode_String(arr[22]),
-      unloadAfterSeconds: dco_decode_i_32(arr[23]),
-      keepRecordings: dco_decode_bool(arr[24]),
-      firstRunDone: dco_decode_bool(arr[25]),
-      firstRunStep: dco_decode_i_32(arr[26]),
-      autoCheckUpdates: dco_decode_bool(arr[27]),
+      removeFillers: dco_decode_bool(arr[19]),
+      vocabulary: dco_decode_list_String(arr[20]),
+      replacements: dco_decode_list_ffi_replacement(arr[21]),
+      retentionDays: dco_decode_i_32(arr[22]),
+      loadPolicy: dco_decode_String(arr[23]),
+      unloadAfterSeconds: dco_decode_i_32(arr[24]),
+      keepRecordings: dco_decode_bool(arr[25]),
+      firstRunDone: dco_decode_bool(arr[26]),
+      firstRunStep: dco_decode_i_32(arr[27]),
+      autoCheckUpdates: dco_decode_bool(arr[28]),
     );
   }
 
@@ -1710,6 +1756,24 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       modelCount: dco_decode_u_32(arr[1]),
       recordingsMb: dco_decode_f_64(arr[2]),
       recordingCount: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  FfiTranscription dco_decode_ffi_transcription(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return FfiTranscription(
+      text: dco_decode_String(arr[0]),
+      audioS: dco_decode_f_64(arr[1]),
+      loadMs: dco_decode_f_64(arr[2]),
+      decodeMs: dco_decode_f_64(arr[3]),
+      rtf: dco_decode_f_64(arr[4]),
+      rssBeforeKb: dco_decode_u_64(arr[5]),
+      rssAfterKb: dco_decode_u_64(arr[6]),
+      rssPeakKb: dco_decode_u_64(arr[7]),
     );
   }
 
@@ -2155,6 +2219,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     var var_status = sse_decode_String(deserializer);
     var var_accuracy = sse_decode_f_64(deserializer);
     var var_speed = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_secondsPerSegment = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_memoryMb = sse_decode_u_32(deserializer);
     var var_diskMb = sse_decode_u_32(deserializer);
     var var_recommended = sse_decode_bool(deserializer);
@@ -2166,6 +2231,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       status: var_status,
       accuracy: var_accuracy,
       speed: var_speed,
+      secondsPerSegment: var_secondsPerSegment,
       memoryMb: var_memoryMb,
       diskMb: var_diskMb,
       recommended: var_recommended,
@@ -2217,6 +2283,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     var var_speechModelId = sse_decode_String(deserializer);
     var var_cleanupEnabled = sse_decode_bool(deserializer);
     var var_cleanupModelId = sse_decode_String(deserializer);
+    var var_removeFillers = sse_decode_bool(deserializer);
     var var_vocabulary = sse_decode_list_String(deserializer);
     var var_replacements = sse_decode_list_ffi_replacement(deserializer);
     var var_retentionDays = sse_decode_i_32(deserializer);
@@ -2246,6 +2313,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       speechModelId: var_speechModelId,
       cleanupEnabled: var_cleanupEnabled,
       cleanupModelId: var_cleanupModelId,
+      removeFillers: var_removeFillers,
       vocabulary: var_vocabulary,
       replacements: var_replacements,
       retentionDays: var_retentionDays,
@@ -2270,6 +2338,29 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       modelCount: var_modelCount,
       recordingsMb: var_recordingsMb,
       recordingCount: var_recordingCount,
+    );
+  }
+
+  @protected
+  FfiTranscription sse_decode_ffi_transcription(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_text = sse_decode_String(deserializer);
+    var var_audioS = sse_decode_f_64(deserializer);
+    var var_loadMs = sse_decode_f_64(deserializer);
+    var var_decodeMs = sse_decode_f_64(deserializer);
+    var var_rtf = sse_decode_f_64(deserializer);
+    var var_rssBeforeKb = sse_decode_u_64(deserializer);
+    var var_rssAfterKb = sse_decode_u_64(deserializer);
+    var var_rssPeakKb = sse_decode_u_64(deserializer);
+    return FfiTranscription(
+      text: var_text,
+      audioS: var_audioS,
+      loadMs: var_loadMs,
+      decodeMs: var_decodeMs,
+      rtf: var_rtf,
+      rssBeforeKb: var_rssBeforeKb,
+      rssAfterKb: var_rssAfterKb,
+      rssPeakKb: var_rssPeakKb,
     );
   }
 
@@ -2812,6 +2903,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_String(self.status, serializer);
     sse_encode_f_64(self.accuracy, serializer);
     sse_encode_opt_box_autoadd_f_64(self.speed, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.secondsPerSegment, serializer);
     sse_encode_u_32(self.memoryMb, serializer);
     sse_encode_u_32(self.diskMb, serializer);
     sse_encode_bool(self.recommended, serializer);
@@ -2858,6 +2950,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_String(self.speechModelId, serializer);
     sse_encode_bool(self.cleanupEnabled, serializer);
     sse_encode_String(self.cleanupModelId, serializer);
+    sse_encode_bool(self.removeFillers, serializer);
     sse_encode_list_String(self.vocabulary, serializer);
     sse_encode_list_ffi_replacement(self.replacements, serializer);
     sse_encode_i_32(self.retentionDays, serializer);
@@ -2876,6 +2969,22 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_u_32(self.modelCount, serializer);
     sse_encode_f_64(self.recordingsMb, serializer);
     sse_encode_u_32(self.recordingCount, serializer);
+  }
+
+  @protected
+  void sse_encode_ffi_transcription(
+    FfiTranscription self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.text, serializer);
+    sse_encode_f_64(self.audioS, serializer);
+    sse_encode_f_64(self.loadMs, serializer);
+    sse_encode_f_64(self.decodeMs, serializer);
+    sse_encode_f_64(self.rtf, serializer);
+    sse_encode_u_64(self.rssBeforeKb, serializer);
+    sse_encode_u_64(self.rssAfterKb, serializer);
+    sse_encode_u_64(self.rssPeakKb, serializer);
   }
 
   @protected

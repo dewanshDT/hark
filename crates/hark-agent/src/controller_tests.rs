@@ -9,8 +9,9 @@ use hark_overlay::{NoticeAction, OverlayAction};
 use hark_platform::{KeyEvent, Permissions};
 
 use super::*;
+use crate::command::Command;
 use crate::menu::{Entry, MenuModel};
-use crate::ports::{Spawn, WorkerPort};
+use crate::ports::{Entry as Past, Spawn, WorkerPort};
 
 #[derive(Default)]
 struct Knobs {
@@ -32,6 +33,7 @@ struct Knobs {
     install_fails: bool,
     installer_exited: Option<bool>,
     after_update: bool,
+    config_write_fails: bool,
 }
 
 #[derive(Default)]
@@ -51,6 +53,9 @@ struct Log {
     tap_checks: usize,
     sent: Vec<(Option<u64>, Message)>,
     update_job: u64,
+    past: Vec<Past>,
+    can_paste: Vec<bool>,
+    paste_chords: Vec<Option<String>>,
 }
 
 #[derive(Clone)]
@@ -184,6 +189,21 @@ impl Host for FakeHost {
         self.0.log.borrow_mut().tap_checks += 1;
         !self.0.knobs.borrow().no_tap
     }
+    fn set_paste_shortcut(&mut self, shortcut: Option<hark_platform::Shortcut>) {
+        let label = shortcut.map(|s| s.to_string());
+        self.0.log.borrow_mut().paste_chords.push(label);
+    }
+    fn set_can_paste(&mut self, can: bool) {
+        self.0.log.borrow_mut().can_paste.push(can);
+    }
+    fn write_config_str(&mut self, section: &str, key: &str, value: &str) -> Result<(), String> {
+        self.0
+            .call(format!("write_config({section}.{key}={value})"));
+        if self.0.knobs.borrow().config_write_fails {
+            return Err("read-only".into());
+        }
+        Ok(())
+    }
     fn set_recording(&mut self, on: bool) -> bool {
         self.0.call(format!("record({on})"));
         !self.0.knobs.borrow().no_tap
@@ -290,6 +310,16 @@ impl Tray for FakeTray {
 
 struct FakeHistory(Env);
 impl History for FakeHistory {
+    fn recent(&mut self, limit: usize) -> Vec<Past> {
+        self.0
+            .log
+            .borrow()
+            .past
+            .iter()
+            .take(limit)
+            .cloned()
+            .collect()
+    }
     fn record(&mut self, rec: Record) -> Option<u64> {
         let mut log = self.0.log.borrow_mut();
         log.records.push(rec);
@@ -965,7 +995,7 @@ fn pause_ignores_fn_and_resume_restores_it() {
         .iter()
         .filter_map(|e| match e {
             Entry::Item { label, .. } => Some(label.as_str()),
-            Entry::Separator => None,
+            Entry::Submenu { .. } | Entry::Separator => None,
         })
         .collect();
     assert_eq!(labels[0], "Hark is paused");
@@ -1009,20 +1039,28 @@ fn config_changes_apply_live() {
 
 #[test]
 fn the_menu_reports_memory_and_a_warm_worker() {
+    let memory = |m: &MenuModel| {
+        m.entries
+            .iter()
+            .find_map(|e| match e {
+                Entry::Item { label, .. } if label.starts_with("Using") => Some(label.clone()),
+                _ => None,
+            })
+            .unwrap()
+    };
     let (mut c, env) = setup("");
     let first = env.log.borrow().menus[0].clone();
-    let Entry::Item { label, .. } = &first.entries[1] else {
-        panic!()
-    };
-    assert_eq!(label, "Using 14 MB \u{b7} models load when you talk");
+    assert_eq!(
+        memory(&first),
+        "Using 14 MB \u{b7} models load when you talk"
+    );
     dictate(&mut c, &env, 1);
     env.advance(2_100);
     c.tick();
-    let menu = env.last_menu();
-    let Entry::Item { label, .. } = &menu.entries[1] else {
-        panic!()
-    };
-    assert_eq!(label, "Using 14 MB \u{b7} 480 MB while talking");
+    assert_eq!(
+        memory(&env.last_menu()),
+        "Using 14 MB \u{b7} 480 MB while talking"
+    );
 }
 
 #[test]
@@ -1949,7 +1987,7 @@ fn an_available_update_shows_in_the_status_and_the_menu() {
         .into_iter()
         .filter_map(|e| match e {
             Entry::Item { label, .. } => Some(label),
-            Entry::Separator => None,
+            Entry::Submenu { .. } | Entry::Separator => None,
         })
         .collect();
     assert!(labels.contains(&"Hark 9.9.0 is available \u{2014} Update\u{2026}".to_owned()));
@@ -2167,6 +2205,318 @@ fn reopening_after_an_update_shows_about() {
     assert_eq!(env.count("settings_app(Some(\"about\"))"), 1);
     c.handle(Input::Reopen);
     assert_eq!(env.count("settings_app(Some(\"settings\"))"), 1);
+}
+
+fn past(env: &Env, texts: &[&str]) {
+    env.log.borrow_mut().past = texts
+        .iter()
+        .enumerate()
+        .map(|(i, t)| Past {
+            id: 100 + i as u64,
+            text: (*t).into(),
+            raw: format!("raw {t}"),
+        })
+        .collect();
+}
+
+fn run(c: &mut Controller, command: Command) {
+    c.handle(Input::Menu(MenuAction::Run(command)));
+}
+
+fn row_enabled(menu: &MenuModel, wanted: &str) -> bool {
+    menu.entries
+        .iter()
+        .find_map(|e| match e {
+            Entry::Item { label, enabled, .. } | Entry::Submenu { label, enabled, .. }
+                if label == wanted =>
+            {
+                Some(*enabled)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no row {wanted}"))
+}
+
+#[test]
+fn start_and_finish_from_the_menu_run_a_whole_dictation() {
+    let (mut c, env) = setup("");
+    assert!(row_enabled(&env.last_menu(), "Start dictation"));
+    run(&mut c, Command::StartDictation);
+    assert_eq!(env.count("mic.start(1)"), 1);
+    assert!(matches!(env.last_view(), Some(View::Listening { .. })));
+    let menu = env.last_menu();
+    assert!(row_enabled(&menu, "Finish"));
+    assert!(row_enabled(&menu, "Cancel, keep nothing"));
+    run(&mut c, Command::StartDictation);
+    assert_eq!(env.count("mic.start"), 1, "already listening");
+    frames(&mut c, 1, 2);
+    env.advance(250);
+    c.tick();
+    worker(&mut c, &env, WorkerEvent::Ready { load_ms: 300 });
+    run(&mut c, Command::Finish);
+    c.handle(Input::MicClosed { session: 1 });
+    worker(
+        &mut c,
+        &env,
+        WorkerEvent::Segment(segment("um hello world", "hello world")),
+    );
+    worker(&mut c, &env, WorkerEvent::SessionDone);
+    assert!(
+        env.calls()
+            .contains(&"insert(\"hello world\", Some(77))".to_string())
+    );
+}
+
+#[test]
+fn finish_from_the_menu_stops_a_toggle_session_too() {
+    let (mut c, env) = setup("[shortcut]\nmode = \"toggle\"\n");
+    run(&mut c, Command::StartDictation);
+    frames(&mut c, 1, 2);
+    run(&mut c, Command::Finish);
+    assert_eq!(env.count("mic.stop"), 1);
+}
+
+#[test]
+fn cancel_from_the_menu_keeps_nothing() {
+    let (mut c, env) = setup("");
+    run(&mut c, Command::StartDictation);
+    frames(&mut c, 1, 2);
+    run(&mut c, Command::Cancel);
+    assert!(env.count("mic.stop") >= 1);
+    assert!(env.log.borrow().records.is_empty());
+    assert_eq!(c.state_kind(), StateKind::Cancelled);
+}
+
+#[test]
+fn the_menu_timer_follows_the_session_clock() {
+    let (mut c, env) = setup("");
+    run(&mut c, Command::StartDictation);
+    env.advance(12_300);
+    c.tick();
+    assert!(
+        matches!(&env.last_menu().entries[0], Entry::Item { label, .. } if label == "Listening \u{b7} 0:12")
+    );
+}
+
+#[test]
+fn start_from_the_menu_respects_pause_and_missing_model() {
+    let (mut c, env) = setup("");
+    c.handle(Input::Menu(MenuAction::TogglePause));
+    assert!(!row_enabled(&env.last_menu(), "Start dictation"));
+    run(&mut c, Command::StartDictation);
+    assert_eq!(env.count("mic.start"), 0);
+
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().speech = false;
+    c.tick();
+    env.advance(31_000);
+    c.tick();
+    assert!(!row_enabled(&env.last_menu(), "Start dictation"));
+    run(&mut c, Command::StartDictation);
+    assert_eq!(env.count("mic.start"), 0);
+}
+
+#[test]
+fn paste_last_inserts_the_newest_entry_with_the_inserted_toast() {
+    let (mut c, env) = setup("");
+    past(&env, &["newest text", "older text"]);
+    c.tick();
+    env.advance(31_000);
+    c.tick();
+    assert!(row_enabled(&env.last_menu(), "Paste last dictation"));
+    assert_eq!(env.log.borrow().can_paste.last(), Some(&true));
+    key(&mut c, &env, KeyEvent::PasteLast);
+    assert!(
+        env.calls()
+            .contains(&"insert(\"newest text\", Some(77))".to_string())
+    );
+    assert_eq!(
+        env.last_view(),
+        Some(View::Inserted {
+            app: "Notes".into(),
+            raw: "raw newest text".into(),
+            cleaned: "newest text".into(),
+            note: None,
+        })
+    );
+    let log = env.log.borrow();
+    assert!(log.records.is_empty(), "no second history entry");
+    assert_eq!(log.marked, [100]);
+}
+
+#[test]
+fn paste_last_from_the_menu_is_the_same_path_and_esc_undoes_it() {
+    let (mut c, env) = setup("");
+    past(&env, &["from the menu"]);
+    env.advance(31_000);
+    c.tick();
+    run(&mut c, Command::PasteLast);
+    assert_eq!(env.count("insert(\"from the menu\""), 1);
+    key(&mut c, &env, KeyEvent::Esc);
+    assert_eq!(env.count("undo(77)"), 1);
+}
+
+#[test]
+fn paste_last_does_nothing_without_history_while_busy_or_paused() {
+    let (mut c, env) = setup("");
+    assert!(!row_enabled(&env.last_menu(), "Paste last dictation"));
+    assert_eq!(env.log.borrow().can_paste.last(), Some(&false));
+    key(&mut c, &env, KeyEvent::PasteLast);
+    assert_eq!(env.count("insert("), 0);
+
+    past(&env, &["something"]);
+    env.advance(31_000);
+    c.tick();
+    run(&mut c, Command::StartDictation);
+    key(&mut c, &env, KeyEvent::PasteLast);
+    assert_eq!(env.count("insert("), 0, "not while listening");
+    assert_eq!(env.log.borrow().can_paste.last(), Some(&false));
+    run(&mut c, Command::Cancel);
+    c.handle(Input::Menu(MenuAction::TogglePause));
+    key(&mut c, &env, KeyEvent::PasteLast);
+    assert_eq!(env.count("insert("), 0, "not while paused");
+}
+
+#[test]
+fn paste_last_needs_accessibility() {
+    let (mut c, env) = setup("");
+    past(&env, &["something"]);
+    env.knobs.borrow_mut().perms = Some(Permissions {
+        accessibility: Permission::Denied,
+        ..granted()
+    });
+    env.advance(31_000);
+    c.tick();
+    assert!(!row_enabled(&env.last_menu(), "Paste last dictation"));
+    assert_eq!(env.log.borrow().can_paste.last(), Some(&false));
+}
+
+#[test]
+fn a_new_dictation_becomes_the_recent_head() {
+    let (mut c, env) = setup("");
+    dictate(&mut c, &env, 1);
+    past(&env, &["hello world"]);
+    env.advance(31_000);
+    c.tick();
+    let menu = env.last_menu();
+    let items = menu
+        .entries
+        .iter()
+        .find_map(|e| match e {
+            Entry::Submenu { items, .. } => Some(items.len()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(items, 1);
+}
+
+#[test]
+fn copy_recent_copies_and_says_so() {
+    let (mut c, env) = setup("");
+    past(&env, &["one", "two", "three"]);
+    env.advance(31_000);
+    c.tick();
+    run(&mut c, Command::CopyRecent(1));
+    assert_eq!(env.count("copy(\"two\")"), 1);
+    assert_eq!(
+        env.last_view(),
+        Some(View::Hint("Copied to the clipboard".into()))
+    );
+    run(&mut c, Command::CopyRecent(9));
+    assert_eq!(env.count("copy("), 1);
+}
+
+#[test]
+fn copy_recent_reports_a_failure() {
+    let (mut c, env) = setup("");
+    past(&env, &["one"]);
+    env.advance(31_000);
+    c.tick();
+    env.knobs.borrow_mut().copy_fails = true;
+    run(&mut c, Command::CopyRecent(0));
+    assert_eq!(env.last_view(), Some(View::Hint("Couldn't copy".into())));
+}
+
+#[test]
+fn toggles_write_the_opposite_value_through_the_config() {
+    let (mut c, env) = setup("");
+    run(&mut c, Command::ToggleCleanup);
+    run(&mut c, Command::ToggleAutoInsert);
+    assert_eq!(
+        env.calls(),
+        [
+            "write_config(cleanup.backend=llama)",
+            "write_config(behaviour.after=review)"
+        ]
+    );
+    let (mut c, env) = setup("[cleanup]\nbackend = \"llama\"\n[behaviour]\nafter = \"review\"\n");
+    run(&mut c, Command::ToggleCleanup);
+    run(&mut c, Command::ToggleAutoInsert);
+    assert_eq!(
+        env.calls(),
+        [
+            "write_config(cleanup.backend=off)",
+            "write_config(behaviour.after=insert)"
+        ]
+    );
+}
+
+#[test]
+fn checkmarks_follow_the_reloaded_config() {
+    let (mut c, env) = setup("");
+    let checks = |menu: &MenuModel| -> Vec<Option<bool>> {
+        menu.entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::Item {
+                    checked: Some(on), ..
+                } => Some(Some(*on)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(checks(&env.last_menu()), [Some(false), Some(true)]);
+    reload(
+        &mut c,
+        "[cleanup]\nbackend = \"llama\"\n[behaviour]\nafter = \"review\"\n",
+    );
+    assert_eq!(checks(&env.last_menu()), [Some(true), Some(false)]);
+}
+
+#[test]
+fn a_failed_toggle_says_so_and_republishes_the_menu() {
+    let (mut c, env) = setup("");
+    env.knobs.borrow_mut().config_write_fails = true;
+    let before = env.log.borrow().menus.len();
+    run(&mut c, Command::ToggleCleanup);
+    assert_eq!(
+        env.last_view(),
+        Some(View::Hint("Couldn't save that setting".into()))
+    );
+    assert!(env.log.borrow().menus.len() > before);
+}
+
+#[test]
+fn the_paste_chord_follows_the_config() {
+    let (mut c, env) = setup("");
+    assert_eq!(
+        env.log.borrow().paste_chords,
+        [Some("ctrl+option+v".to_string())]
+    );
+    reload(&mut c, "[shortcut]\npaste_last = \"off\"\n");
+    reload(
+        &mut c,
+        "[shortcut]\npaste_last = \"off\"\nmode = \"toggle\"\n",
+    );
+    assert_eq!(
+        env.log.borrow().paste_chords,
+        [Some("ctrl+option+v".to_string()), None]
+    );
+    let menu = env.last_menu();
+    assert!(menu.entries.iter().any(|e| matches!(
+        e,
+        Entry::Item { label, accel: None, .. } if label == "Paste last dictation"
+    )));
 }
 
 fn speech(c: &mut Controller, env: &Env, active: bool) {

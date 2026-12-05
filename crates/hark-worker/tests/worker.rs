@@ -46,6 +46,7 @@ fn params(id: u64, dir: &Path) -> SessionParams {
         vocabulary_words: Vec::new(),
         replacements: Vec::new(),
         cleanup: None,
+        remove_fillers: true,
         threads: 2,
         vad: VadConfig::default(),
     }

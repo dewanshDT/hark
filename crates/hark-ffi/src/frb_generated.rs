@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -15154392;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1345776922;
 
 // Section: executor
 
@@ -1405,6 +1405,47 @@ fn wire__crate__api__models__models_measure_impl(
         },
     )
 }
+fn wire__crate__api__speech__speech_transcribe_file_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "speech_transcribe_file",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_model_id = <String>::sse_decode(&mut deserializer);
+            let api_wav_path = <String>::sse_decode(&mut deserializer);
+            let api_threads = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::speech::speech_transcribe_file(
+                            api_model_id,
+                            api_wav_path,
+                            api_threads,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__models__storage_figures_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1704,6 +1745,7 @@ impl SseDecode for crate::api::models::FfiModel {
         let mut var_status = <String>::sse_decode(deserializer);
         let mut var_accuracy = <f64>::sse_decode(deserializer);
         let mut var_speed = <Option<f64>>::sse_decode(deserializer);
+        let mut var_secondsPerSegment = <Option<f64>>::sse_decode(deserializer);
         let mut var_memoryMb = <u32>::sse_decode(deserializer);
         let mut var_diskMb = <u32>::sse_decode(deserializer);
         let mut var_recommended = <bool>::sse_decode(deserializer);
@@ -1715,6 +1757,7 @@ impl SseDecode for crate::api::models::FfiModel {
             status: var_status,
             accuracy: var_accuracy,
             speed: var_speed,
+            seconds_per_segment: var_secondsPerSegment,
             memory_mb: var_memoryMb,
             disk_mb: var_diskMb,
             recommended: var_recommended,
@@ -1772,6 +1815,7 @@ impl SseDecode for crate::api::config::FfiSettings {
         let mut var_speechModelId = <String>::sse_decode(deserializer);
         let mut var_cleanupEnabled = <bool>::sse_decode(deserializer);
         let mut var_cleanupModelId = <String>::sse_decode(deserializer);
+        let mut var_removeFillers = <bool>::sse_decode(deserializer);
         let mut var_vocabulary = <Vec<String>>::sse_decode(deserializer);
         let mut var_replacements =
             <Vec<crate::api::config::FfiReplacement>>::sse_decode(deserializer);
@@ -1802,6 +1846,7 @@ impl SseDecode for crate::api::config::FfiSettings {
             speech_model_id: var_speechModelId,
             cleanup_enabled: var_cleanupEnabled,
             cleanup_model_id: var_cleanupModelId,
+            remove_fillers: var_removeFillers,
             vocabulary: var_vocabulary,
             replacements: var_replacements,
             retention_days: var_retentionDays,
@@ -1827,6 +1872,30 @@ impl SseDecode for crate::api::models::FfiStorage {
             model_count: var_modelCount,
             recordings_mb: var_recordingsMb,
             recording_count: var_recordingCount,
+        };
+    }
+}
+
+impl SseDecode for crate::api::speech::FfiTranscription {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_text = <String>::sse_decode(deserializer);
+        let mut var_audioS = <f64>::sse_decode(deserializer);
+        let mut var_loadMs = <f64>::sse_decode(deserializer);
+        let mut var_decodeMs = <f64>::sse_decode(deserializer);
+        let mut var_rtf = <f64>::sse_decode(deserializer);
+        let mut var_rssBeforeKb = <u64>::sse_decode(deserializer);
+        let mut var_rssAfterKb = <u64>::sse_decode(deserializer);
+        let mut var_rssPeakKb = <u64>::sse_decode(deserializer);
+        return crate::api::speech::FfiTranscription {
+            text: var_text,
+            audio_s: var_audioS,
+            load_ms: var_loadMs,
+            decode_ms: var_decodeMs,
+            rtf: var_rtf,
+            rss_before_kb: var_rssBeforeKb,
+            rss_after_kb: var_rssAfterKb,
+            rss_peak_kb: var_rssPeakKb,
         };
     }
 }
@@ -2146,7 +2215,10 @@ fn pde_ffi_dispatcher_primary_impl(
         37 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
         38 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
         39 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
+        40 => {
+            wire__crate__api__speech__speech_transcribe_file_impl(port, ptr, rust_vec_len, data_len)
+        }
+        41 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2434,6 +2506,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::models::FfiModel {
             self.status.into_into_dart().into_dart(),
             self.accuracy.into_into_dart().into_dart(),
             self.speed.into_into_dart().into_dart(),
+            self.seconds_per_segment.into_into_dart().into_dart(),
             self.memory_mb.into_into_dart().into_dart(),
             self.disk_mb.into_into_dart().into_dart(),
             self.recommended.into_into_dart().into_dart(),
@@ -2513,6 +2586,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::config::FfiSettings {
             self.speech_model_id.into_into_dart().into_dart(),
             self.cleanup_enabled.into_into_dart().into_dart(),
             self.cleanup_model_id.into_into_dart().into_dart(),
+            self.remove_fillers.into_into_dart().into_dart(),
             self.vocabulary.into_into_dart().into_dart(),
             self.replacements.into_into_dart().into_dart(),
             self.retention_days.into_into_dart().into_dart(),
@@ -2557,6 +2631,33 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::models::FfiStorage>
     for crate::api::models::FfiStorage
 {
     fn into_into_dart(self) -> crate::api::models::FfiStorage {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::speech::FfiTranscription {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.text.into_into_dart().into_dart(),
+            self.audio_s.into_into_dart().into_dart(),
+            self.load_ms.into_into_dart().into_dart(),
+            self.decode_ms.into_into_dart().into_dart(),
+            self.rtf.into_into_dart().into_dart(),
+            self.rss_before_kb.into_into_dart().into_dart(),
+            self.rss_after_kb.into_into_dart().into_dart(),
+            self.rss_peak_kb.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::speech::FfiTranscription
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::speech::FfiTranscription>
+    for crate::api::speech::FfiTranscription
+{
+    fn into_into_dart(self) -> crate::api::speech::FfiTranscription {
         self
     }
 }
@@ -2781,6 +2882,7 @@ impl SseEncode for crate::api::models::FfiModel {
         <String>::sse_encode(self.status, serializer);
         <f64>::sse_encode(self.accuracy, serializer);
         <Option<f64>>::sse_encode(self.speed, serializer);
+        <Option<f64>>::sse_encode(self.seconds_per_segment, serializer);
         <u32>::sse_encode(self.memory_mb, serializer);
         <u32>::sse_encode(self.disk_mb, serializer);
         <bool>::sse_encode(self.recommended, serializer);
@@ -2827,6 +2929,7 @@ impl SseEncode for crate::api::config::FfiSettings {
         <String>::sse_encode(self.speech_model_id, serializer);
         <bool>::sse_encode(self.cleanup_enabled, serializer);
         <String>::sse_encode(self.cleanup_model_id, serializer);
+        <bool>::sse_encode(self.remove_fillers, serializer);
         <Vec<String>>::sse_encode(self.vocabulary, serializer);
         <Vec<crate::api::config::FfiReplacement>>::sse_encode(self.replacements, serializer);
         <i32>::sse_encode(self.retention_days, serializer);
@@ -2846,6 +2949,20 @@ impl SseEncode for crate::api::models::FfiStorage {
         <u32>::sse_encode(self.model_count, serializer);
         <f64>::sse_encode(self.recordings_mb, serializer);
         <u32>::sse_encode(self.recording_count, serializer);
+    }
+}
+
+impl SseEncode for crate::api::speech::FfiTranscription {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.text, serializer);
+        <f64>::sse_encode(self.audio_s, serializer);
+        <f64>::sse_encode(self.load_ms, serializer);
+        <f64>::sse_encode(self.decode_ms, serializer);
+        <f64>::sse_encode(self.rtf, serializer);
+        <u64>::sse_encode(self.rss_before_kb, serializer);
+        <u64>::sse_encode(self.rss_after_kb, serializer);
+        <u64>::sse_encode(self.rss_peak_kb, serializer);
     }
 }
 

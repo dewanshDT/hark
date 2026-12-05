@@ -8,7 +8,7 @@ use hark_core::vocab::Replacer;
 use serde::{Deserialize, Serialize};
 use toml_edit::DocumentMut;
 
-use crate::defaults::{DEFAULT_CLEANUP_MODEL, DEFAULT_ENGINE, default_toml};
+use crate::defaults::{DEFAULT_CLEANUP_MODEL, DEFAULT_ENGINE, DEFAULT_PASTE_LAST, default_toml};
 use crate::reader::Section;
 use crate::{ConfigError, paths};
 
@@ -125,6 +125,8 @@ pub struct CleanupConfig {
     pub model: String,
     /// Server base URL.
     pub url: String,
+    /// Drop standalone filler words (um, uh) from every segment, with or without a backend.
+    pub remove_fillers: bool,
 }
 
 /// `[shortcut]`
@@ -136,12 +138,19 @@ pub struct ShortcutConfig {
     pub mode: ShortcutMode,
     /// Toggle mode: finish after this many seconds without speech; 0 is off.
     pub auto_stop_s: u32,
+    /// Chord that inserts the last dictation again; empty when switched off.
+    pub paste_last: String,
 }
 
 impl ShortcutConfig {
     /// The parsed key; falls back to fn for a value that was not validated.
     pub fn trigger(&self) -> Shortcut {
         Shortcut::parse(&self.key).unwrap_or_default()
+    }
+
+    /// The parsed paste-last chord, or `None` when it is switched off.
+    pub fn paste_trigger(&self) -> Option<Shortcut> {
+        Shortcut::parse(&self.paste_last).ok()
     }
 }
 
@@ -291,6 +300,30 @@ impl Config {
         if let Err(e) = Shortcut::parse(&shortcut_key) {
             return Err(ConfigError::invalid("shortcut.key", e.to_string()));
         }
+        let paste_last = shortcut.string("paste_last", DEFAULT_PASTE_LAST)?;
+        let paste_last = if paste_last.eq_ignore_ascii_case("off") {
+            String::new()
+        } else {
+            paste_last
+        };
+        if !paste_last.is_empty() {
+            match Shortcut::parse(&paste_last) {
+                Ok(Shortcut::Chord(..) | Shortcut::Key(_)) => {}
+                Ok(_) => {
+                    return Err(ConfigError::invalid(
+                        "shortcut.paste_last",
+                        "must be a key combination such as ctrl+option+v",
+                    ));
+                }
+                Err(e) => return Err(ConfigError::invalid("shortcut.paste_last", e.to_string())),
+            }
+            if Shortcut::parse(&paste_last).ok() == Shortcut::parse(&shortcut_key).ok() {
+                return Err(ConfigError::invalid(
+                    "shortcut.paste_last",
+                    "must differ from shortcut.key",
+                ));
+            }
+        }
         let cleanup_backend =
             cleanup.choice("backend", CleanupBackend::Off, CleanupBackend::OPTIONS)?;
         let mut cleanup_model = cleanup.string("model", "")?;
@@ -331,9 +364,11 @@ impl Config {
                 backend: cleanup_backend,
                 model: cleanup_model,
                 url: cleanup.string("url", "")?,
+                remove_fillers: cleanup.boolean("remove_fillers", true)?,
             },
             shortcut: ShortcutConfig {
                 key: shortcut_key,
+                paste_last,
                 mode: shortcut.choice(
                     "mode",
                     ShortcutMode::Hold,

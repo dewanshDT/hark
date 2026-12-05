@@ -289,6 +289,8 @@ pub enum Message {
         replacements: Vec<(String, String)>,
         /// Cleanup model, if cleanup is on.
         cleanup: Option<CleanupSpec>,
+        /// Drop standalone filler words (um, uh) before cleanup.
+        remove_fillers: bool,
         /// CPU threads for the engine; 0 means automatic.
         threads: u32,
         /// Speech detection settings for this session.
