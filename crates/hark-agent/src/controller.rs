@@ -424,6 +424,7 @@ impl Controller {
         self.poll_installer(now);
         if self.state_kind() == StateKind::Idle && now >= self.next_rss_log {
             self.next_rss_log = now + RSS_LOG_EVERY;
+            crate::mem::trim();
             self.refresh_rss();
             if let Some(m) = self.agent_mb {
                 tracing::info!(target: "budget", "metric=idle_rss mb={m}");

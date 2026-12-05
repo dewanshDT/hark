@@ -1,6 +1,8 @@
-//! Resident memory of a process, for the menu and the budget log.
+//! Memory of a process, for the menu and the budget log.
 
-/// Resident set size in bytes of `pid` (`None` means this process).
+/// Memory in bytes of `pid` (`None` means this process). On macOS this is the physical
+/// footprint, the number Activity Monitor shows; resident size also counts shared system
+/// libraries and reads two to three times higher. Elsewhere it is the resident set size.
 pub fn rss_bytes(pid: Option<u32>) -> Option<u64> {
     imp::rss_bytes(pid.unwrap_or_else(std::process::id))
 }
@@ -8,20 +10,34 @@ pub fn rss_bytes(pid: Option<u32>) -> Option<u64> {
 #[cfg(target_os = "macos")]
 mod imp {
     pub fn rss_bytes(pid: u32) -> Option<u64> {
-        let mut info: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
-        let size = std::mem::size_of::<libc::proc_taskinfo>() as libc::c_int;
-        // SAFETY: proc_pidinfo writes at most `size` bytes into the zeroed struct we pass.
+        let mut info: libc::rusage_info_v2 = unsafe { std::mem::zeroed() };
+        // SAFETY: proc_pid_rusage fills the V2 struct we pass for the V2 flavor.
         let got = unsafe {
-            libc::proc_pidinfo(
+            libc::proc_pid_rusage(
                 pid as libc::c_int,
-                libc::PROC_PIDTASKINFO,
-                0,
+                libc::RUSAGE_INFO_V2,
                 (&raw mut info).cast(),
-                size,
             )
         };
-        (got == size).then_some(info.pti_resident_size)
+        (got == 0).then_some(info.ri_phys_footprint)
     }
+
+    /// Hands freed malloc pages back to the OS.
+    pub fn trim() {
+        // SAFETY: a null zone means every zone; the call only releases free pages.
+        unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+    }
+
+    unsafe extern "C" {
+        fn malloc_zone_pressure_relief(zone: *mut libc::c_void, goal: libc::size_t)
+        -> libc::size_t;
+    }
+}
+
+/// Returns freed heap pages to the OS (macOS only).
+pub fn trim() {
+    #[cfg(target_os = "macos")]
+    imp::trim();
 }
 
 #[cfg(not(target_os = "macos"))]
