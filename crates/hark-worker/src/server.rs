@@ -421,7 +421,7 @@ mod tests {
         let s = session(&[("divange", "Dewansh")], true);
         assert_eq!(
             s.normalise("Uh, tell divange I'll be, um, late"),
-            "Tell Dewansh I'll be, late"
+            "Tell Dewansh I'll be late"
         );
     }
 

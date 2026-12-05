@@ -42,6 +42,12 @@ pub fn remove_fillers(text: &str) -> String {
         let core = word.trim_end_matches(TRAILING);
         if !core.is_empty() && is_filler(core) {
             capital_owed |= at_start;
+            if word.ends_with(',')
+                && let Some(prev) = out.last_mut()
+                && prev.ends_with(',')
+            {
+                prev.pop();
+            }
             if let Some(t) = word[core.len()..].chars().find(|c| TERMINAL.contains(c)) {
                 end_mark = Some(t);
             }
@@ -80,11 +86,16 @@ mod tests {
             ("Uh, I think so", "I think so"),
             ("Uh I think so", "I think so"),
             ("um hello there", "Hello there"),
-            ("I was, um, thinking", "I was, thinking"),
+            ("I was, um, thinking", "I was thinking"),
+            ("I'll be, um, late", "I'll be late"),
+            ("I'll be, um. Then", "I'll be. Then"),
+            ("I think, um I guess", "I think, I guess"),
+            ("so um, I think", "so I think"),
+            ("a, um, uh, b", "a b"),
             ("I was um thinking", "I was thinking"),
             ("so uhh yes", "so yes"),
-            ("well, erm, okay", "well, okay"),
-            ("it is, er, fine", "it is, fine"),
+            ("well, erm, okay", "well okay"),
+            ("it is, er, fine", "it is fine"),
             ("Ah. That works", "That works"),
             ("Hmm, maybe", "Maybe"),
             ("hmm... maybe", "Maybe"),
