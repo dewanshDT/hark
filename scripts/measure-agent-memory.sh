@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Measures the installed agent's physical footprint (Activity Monitor's number) on macOS:
 # idle, then after one overlay show/hide. Usage: measure-agent-memory.sh Hark.app OUTDIR
-# HARK_BUDGET_MB (default 30): exit 1 when the idle footprint is above it.
+# HARK_BUDGET_MB (default 30, decision D36): exit 1 when the idle footprint is above it.
 set -euo pipefail
 app=$1
 out=$2
@@ -21,7 +21,7 @@ trap 'kill $pid 2>/dev/null || true' EXIT
 sleep 20
 kill -0 $pid
 
-mb() { awk '/Footprint:/ { v=$(NF-4); u=$(NF-3); if (u ~ /^K/) v/=1024; else if (u ~ /^G/) v*=1024; printf "%.1f", v; exit }'; }
+mb() { awk '/Footprint:/ { for (i = 1; i < NF; i++) if ($i == "Footprint:") { v = $(i+1); u = $(i+2) } if (u ~ /^K/) v /= 1024; else if (u ~ /^G/) v *= 1024; printf "%.1f", v; exit }'; }
 snap() {
   local tag=$1
   ps -o rss= -p $pid | awk '{printf "%.1f\n", $1/1024}' >"$out/$tag.rss-mb"
