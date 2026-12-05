@@ -618,7 +618,7 @@ mod tests {
             background: 0.8,
             line_gap: 0,
             text_color: "#FFFFFF".into(),
-            background_color: "#000000".into(),
+            background_color: "#080808".into(),
         }
     }
 

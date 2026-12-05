@@ -363,7 +363,7 @@ impl Config {
                 background: captions.float_in("background", 0.8, 0.0, 1.0)?,
                 line_gap: captions.int_in("line_gap", 0, 0, 16)? as u32,
                 text_color: captions.hex_color("text_color", "#FFFFFF")?,
-                background_color: captions.hex_color("background_color", "#000000")?,
+                background_color: captions.hex_color("background_color", "#080808")?,
             },
             memory: MemoryConfig {
                 load: memory.choice("load", MemoryLoad::OnTalk, MemoryLoad::OPTIONS)?,

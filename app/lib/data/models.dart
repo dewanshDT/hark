@@ -37,7 +37,7 @@ class HarkSettings {
     this.captionBackground = 0.8,
     this.captionLineGap = 0,
     this.captionTextColor = '#FFFFFF',
-    this.captionBackgroundColor = '#000000',
+    this.captionBackgroundColor = '#080808',
     this.speechModelId = 'moonshine-base',
     this.cleanupEnabled = false,
     this.cleanupModelId = 'qwen3-4b',

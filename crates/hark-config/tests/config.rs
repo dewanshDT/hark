@@ -37,7 +37,7 @@ fn defaults_match_the_brief() {
             c.captions.text_color.as_str(),
             c.captions.background_color.as_str()
         ),
-        (0, "#FFFFFF", "#000000")
+        (0, "#FFFFFF", "#080808")
     );
     assert_eq!(
         (c.memory.load, c.memory.unload_after_s),

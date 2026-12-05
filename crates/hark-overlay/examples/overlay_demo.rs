@@ -44,7 +44,7 @@ fn config() -> Captions {
             .unwrap_or(0.8),
         line_gap: arg("--line-gap").and_then(|v| v.parse().ok()).unwrap_or(0),
         text_color: arg("--text-color").unwrap_or_else(|| "#FFFFFF".into()),
-        background_color: arg("--background-color").unwrap_or_else(|| "#000000".into()),
+        background_color: arg("--background-color").unwrap_or_else(|| "#080808".into()),
     }
 }
 

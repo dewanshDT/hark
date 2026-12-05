@@ -87,7 +87,7 @@ lines = 2            # how many lines of captions to show
 background = 0.8     # backdrop opacity, 0 to 1
 line_gap = 0         # points between caption lines, 0 to 16
 text_color = "#FFFFFF"       # caption text colour, #RRGGBB
-background_color = "#000000" # caption backdrop colour, #RRGGBB
+background_color = "#080808" # caption backdrop colour, #RRGGBB
 
 [memory]
 load = "on_talk"     # on_talk (load models when you start talking) | always (keep them loaded)

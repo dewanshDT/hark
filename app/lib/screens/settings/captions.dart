@@ -17,7 +17,7 @@ const captionTextSwatches = [
 ];
 
 const captionBackgroundSwatches = [
-  SwatchOption('Black', '#000000'),
+  SwatchOption('Black', '#080808'),
   SwatchOption('Graphite', '#2C2C2E'),
   SwatchOption('Navy', '#0A1F44'),
 ];

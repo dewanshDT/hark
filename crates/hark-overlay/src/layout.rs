@@ -61,7 +61,7 @@ pub fn text_color(cfg: &Captions) -> Rgba {
 
 /// The caption band fill of `cfg`: its colour at its opacity.
 pub fn band_fill(cfg: &Captions) -> Rgba {
-    let [r, g, b] = hark_config::parse_hex_color(&cfg.background_color).unwrap_or([0; 3]);
+    let [r, g, b] = hark_config::parse_hex_color(&cfg.background_color).unwrap_or([8; 3]);
     Rgba {
         r,
         g,
@@ -682,7 +682,7 @@ mod tests {
             background: 0.8,
             line_gap: 0,
             text_color: "#FFFFFF".into(),
-            background_color: "#000000".into(),
+            background_color: "#080808".into(),
         }
     }
 
@@ -844,9 +844,9 @@ mod tests {
         assert_eq!(
             band.fill,
             Rgba {
-                r: 0,
-                g: 0,
-                b: 0,
+                r: 8,
+                g: 8,
+                b: 8,
                 a: 204
             }
         );
