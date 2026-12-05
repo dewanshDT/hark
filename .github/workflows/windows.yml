@@ -29,14 +29,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: win-platform
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
       - name: hark-platform tests (hook, SendInput, clipboard, UIA, autostart)
         shell: bash
         run: cargo test -p hark-platform -- --test-threads=1 --nocapture
       - name: hark-overlay tests with the soft renderer
+        if: success() || failure()
         shell: bash
         run: cargo test -p hark-overlay --features soft
       - name: Overlay over a coloured window, screenshot and transparency check
+        if: success() || failure()
         shell: bash
         run: cargo run --release -p hark-overlay --features soft --example win_overlay_check -- win-overlay.png
       - uses: actions/upload-artifact@v4
@@ -54,7 +56,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: win-flutter
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.8
@@ -71,9 +73,16 @@ jobs:
         shell: bash
         run: |
           cd app
-          flutter build windows --release
+          flutter build windows --release -v 2>&1 | tee ../flutter-build.log | grep -E 'cargokit|error|Error|rror:|cargo' | head -60 || true
+          test -f build/windows/x64/runner/Release/hark_settings.exe
           ls -l build/windows/x64/runner/Release
           du -sk build/windows/x64/runner/Release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-build-log
+          path: flutter-build.log
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: hark-settings-windows
@@ -88,7 +97,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           shared-key: win-rust
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
       - name: Build release binaries
         shell: bash
         run: cargo build --release -p hark-agent -p hark-worker -p hark-cli

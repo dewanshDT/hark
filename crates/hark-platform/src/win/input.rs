@@ -86,12 +86,12 @@ pub(crate) fn send_undo() -> Result<()> {
 }
 
 fn open_clipboard() -> Result<()> {
-    for _ in 0..10 {
+    for _ in 0..100 {
         // SAFETY: no window owner is needed for a short synchronous transaction.
         if unsafe { OpenClipboard(None) }.is_ok() {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(20));
     }
     Err(Error::System("the clipboard is busy".into()))
 }
