@@ -69,12 +69,13 @@ jobs:
           export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | head -1)
 
           echo "--- insertion"
-          $P sink --seconds 10 --want 17 > wl-typed.txt &
+          $P sink --seconds 10 --want 17 > wl-typed.txt 2> wl-sink.err &
           SINK=$!
           sleep 2
-          $P type 'Héllo wörld 👋 日本語'
+          $P type --settle-ms 700 'Héllo wörld 👋 日本語'
           wait $SINK
-          cat wl-typed.txt
+          cat wl-typed.txt wl-sink.err
+          swaymsg -t get_seats -r | jq -c '.[0]|{name,capabilities,focus}'
           test "$(tr -d '\n' < wl-typed.txt | tail -n 1)" = "Héllo wörld 👋 日本語" || { echo "Wayland read-back mismatch"; exit 1; }
 
           echo "--- overlay"
@@ -98,6 +99,7 @@ jobs:
             layers.json
             sway.log
             wl-typed.txt
+            wl-sink.err
             x11-typed.txt
           retention-days: 14
 

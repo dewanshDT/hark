@@ -174,6 +174,7 @@ impl SeatHandler for App {
         seat: wl_seat::WlSeat,
         cap: Capability,
     ) {
+        eprintln!("seat capability {cap:?}");
         if self.sink && cap == Capability::Keyboard && self.keyboard.is_none() {
             self.keyboard = self.seats.get_keyboard(qh, &seat, None).ok();
         }
@@ -186,6 +187,7 @@ impl KeyboardHandler for App {
     fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32, _: &[u32], _: &[Keysym]) {}
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: &wl_surface::WlSurface, _: u32) {}
     fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+        eprintln!("key {:?} utf8 {:?}", event.keysym, event.utf8);
         if let Some(s) = event.utf8 {
             self.typed.push_str(&s);
         }

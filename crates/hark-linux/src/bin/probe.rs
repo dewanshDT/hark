@@ -25,7 +25,12 @@ enum Cmd {
     /// Print the session type and which backends answer.
     Doctor,
     /// Type text through the virtual keyboard (Wayland) or XTest (X11).
-    Type { text: String },
+    Type {
+        text: String,
+        /// Wait after creating the keyboard, for compositors that had none before.
+        #[arg(long, default_value_t = 0)]
+        settle_ms: u64,
+    },
     /// Open a focusable window and print what is typed into it.
     Sink {
         #[arg(long, default_value_t = 10)]
@@ -101,9 +106,13 @@ fn plan() -> hark_overlay::layout::Plan {
     layout(&vm, &cfg, &InterMeasure)
 }
 
-fn type_text(text: &str) -> Result<()> {
+fn type_text(text: &str, settle_ms: u64) -> Result<()> {
     match Session::detect() {
-        Session::Wayland => vkbd::VirtualKeyboard::connect()?.type_text(text)?,
+        Session::Wayland => {
+            let mut kb = vkbd::VirtualKeyboard::connect()?;
+            std::thread::sleep(Duration::from_millis(settle_ms));
+            kb.type_text(text)?;
+        }
         Session::X11 => x11::type_text(text)?,
         Session::None => bail!("no WAYLAND_DISPLAY or DISPLAY"),
     }
@@ -157,7 +166,7 @@ fn main() -> Result<()> {
             println!("portal GlobalShortcuts: {:?}", portal::version());
             println!("hyprland focus: {:?}", focus::hyprland());
         }
-        Cmd::Type { text } => type_text(&text)?,
+        Cmd::Type { text, settle_ms } => type_text(&text, settle_ms)?,
         Cmd::Sink { seconds, want } => {
             let got = overlay::run_sink(Duration::from_secs(seconds), want)?;
             println!("{got}");
