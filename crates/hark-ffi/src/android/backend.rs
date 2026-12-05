@@ -108,10 +108,10 @@ impl Backend for AndroidBackend {
         if !self.retention_done {
             self.retention_done = true;
             let keep = cfg.history.keep_days;
-            if let Some(store) = self.store() {
-                if let Err(e) = store.apply_retention(keep, hark_store::now_ms()) {
-                    tracing::warn!("history retention failed: {e}");
-                }
+            if let Some(store) = self.store()
+                && let Err(e) = store.apply_retention(keep, hark_store::now_ms())
+            {
+                tracing::warn!("history retention failed: {e}");
             }
         }
         settings_from(&cfg, &ModelStore::new(paths::models_root()))
