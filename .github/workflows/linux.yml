@@ -100,3 +100,82 @@ jobs:
             wl-typed.txt
             x11-typed.txt
           retention-days: 14
+
+  numbers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-numbers
+          cache-on-failure: true
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev cmake libfontconfig1-dev libxkbcommon-dev libgtk-3-dev libxdo-dev dbus-x11 xvfb libayatana-appindicator3-dev
+      - name: Release binaries and sizes
+        run: |
+          cargo build --release -p hark-agent -p hark-worker -p hark-cli -p hark-linux
+          ls -l target/release/hark-agent target/release/hark-worker target/release/hark-rs target/release/hark-linux-probe | awk '{print $5, $9}'
+      - name: Microphone enumeration through cpal (no audio hardware on the runner)
+        run: target/release/hark-rs devices || true
+      - name: Agent idle memory after 20 s (Xvfb, private session bus)
+        run: |
+          export HARK_CONFIG_HOME=$RUNNER_TEMP/hark-cfg
+          xvfb-run -a dbus-run-session -- bash -c '
+            target/release/hark-agent > agent.out 2> agent.err &
+            PID=$!
+            sleep 20
+            if kill -0 $PID 2>/dev/null; then
+              grep -E "^(Rss|Pss|Pss_Anon|Pss_File)" /proc/$PID/smaps_rollup
+              grep -E "VmRSS|Threads" /proc/$PID/status
+            else
+              echo "agent exited early"; cat agent.err | tail -20
+            fi
+            kill $PID 2>/dev/null || true
+          ' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-binaries
+          path: |
+            target/release/hark-agent
+            target/release/hark-worker
+            target/release/hark-rs
+            agent.err
+          retention-days: 7
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-flutter
+          cache-on-failure: true
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: System packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libasound2-dev libfontconfig1-dev
+      - name: flutter build linux
+        run: |
+          cd app
+          flutter pub get
+          flutter build linux --release -v 2>&1 | tee ../flutter-build.log | grep -E 'cargokit|error|Error|cargo' | head -40 || true
+          ls -l build/linux/x64/release/bundle build/linux/x64/release/bundle/lib
+          du -sk build/linux/x64/release/bundle
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-linux-log
+          path: flutter-build.log
+          retention-days: 7
