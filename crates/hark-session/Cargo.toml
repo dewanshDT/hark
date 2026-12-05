@@ -1,0 +1,16 @@
+[package]
+name = "hark-session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Hark's dictation session host: VAD, engine, vocabulary and clean-up per chunk plus the session state machine, behind ports so desktop and Android share it."
+
+[dependencies]
+hark-core = { version = "0.4.0", path = "../hark-core" }
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+
+[dev-dependencies]
+serde_json = "1"
