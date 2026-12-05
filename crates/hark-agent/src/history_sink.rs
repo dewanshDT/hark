@@ -1,9 +1,9 @@
 //! Finished dictations go to the SQLite history through `hark-store`.
 
 use hark_config::Config;
-use hark_store::{Cleaned, DictationId, NewDictation, Store, StoreError};
+use hark_store::{Cleaned, DictationId, NewDictation, Query, Store, StoreError};
 
-use crate::ports::{History, Record};
+use crate::ports::{Entry, History, Record};
 
 /// The agent is the single writer of the history database.
 pub struct StoreHistory {
@@ -45,6 +45,33 @@ fn write(store: &Store, rec: Record) -> Result<DictationId, StoreError> {
 }
 
 impl History for StoreHistory {
+    fn recent(&mut self, limit: usize) -> Vec<Entry> {
+        let Some(store) = &self.store else {
+            return Vec::new();
+        };
+        let query = Query {
+            limit: limit.saturating_mul(2).max(1),
+            ..Query::default()
+        };
+        match store.list(&query) {
+            Ok(page) => page
+                .items
+                .into_iter()
+                .map(|d| Entry {
+                    id: d.id.0 as u64,
+                    text: d.text(),
+                    raw: d.raw_text(),
+                })
+                .filter(|e| !e.text.trim().is_empty())
+                .take(limit)
+                .collect(),
+            Err(e) => {
+                tracing::warn!("cannot read the latest dictations: {e}");
+                Vec::new()
+            }
+        }
+    }
+
     fn record(&mut self, rec: Record) -> Option<u64> {
         let store = self.store.as_ref()?;
         match write(store, rec) {

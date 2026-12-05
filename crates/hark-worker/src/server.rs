@@ -86,6 +86,7 @@ fn read_loop(stream: &Stream, tx: &Sender<Cmd>) {
                     vocabulary_words,
                     replacements,
                     cleanup,
+                    remove_fillers,
                     threads,
                     vad,
                 } => Cmd::Start(SessionParams {
@@ -95,6 +96,7 @@ fn read_loop(stream: &Stream, tx: &Sender<Cmd>) {
                     vocabulary_words,
                     replacements,
                     cleanup,
+                    remove_fillers,
                     threads,
                     vad,
                 }),
@@ -123,12 +125,24 @@ struct Session {
     id: u64,
     engine_id: String,
     replacer: Replacer,
+    remove_fillers: bool,
     segmenter: Segmenter,
     closed: Vec<String>,
     segments_sent: usize,
     last_partial: String,
     last_partial_at: Option<Instant>,
     last_open_samples: usize,
+}
+
+impl Session {
+    fn normalise(&self, raw: &str) -> String {
+        let text = self.replacer.apply(raw);
+        if self.remove_fillers {
+            hark_core::fillers::remove_fillers(&text)
+        } else {
+            text
+        }
+    }
 }
 
 struct Worker {
@@ -248,6 +262,7 @@ impl Worker {
                     .iter()
                     .map(|(h, m)| (h.as_str(), m.as_str())),
             ),
+            remove_fillers: params.remove_fillers,
             segmenter: Segmenter::new(&params.vad),
             closed: Vec::new(),
             segments_sent: 0,
@@ -292,7 +307,7 @@ impl Worker {
             }
         };
         let proc_s = started.elapsed().as_secs_f64();
-        let text = s.replacer.apply(&raw);
+        let text = s.normalise(&raw);
         if text.trim().is_empty() {
             return Ok(());
         }
@@ -363,7 +378,7 @@ impl Worker {
         };
         s.last_open_samples = open.samples.len();
         s.last_partial_at = Some(Instant::now());
-        let open_text = s.replacer.apply(&raw);
+        let open_text = s.normalise(&raw);
         let stable_words = s.closed.iter().map(|t| t.split_whitespace().count()).sum();
         let text = s
             .closed
@@ -379,5 +394,40 @@ impl Worker {
         s.last_partial.clone_from(&text);
         emit(&self.send, &Message::Partial { text, stable_words })?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session(replacements: &[(&str, &str)], remove_fillers: bool) -> Session {
+        Session {
+            id: 1,
+            engine_id: "e".into(),
+            replacer: Replacer::new(replacements.iter().copied()),
+            remove_fillers,
+            segmenter: Segmenter::new(&Default::default()),
+            closed: Vec::new(),
+            segments_sent: 0,
+            last_partial: String::new(),
+            last_partial_at: None,
+            last_open_samples: 0,
+        }
+    }
+
+    #[test]
+    fn fillers_go_after_replacements() {
+        let s = session(&[("divange", "Dewansh")], true);
+        assert_eq!(
+            s.normalise("Uh, tell divange I'll be, um, late"),
+            "Tell Dewansh I'll be late"
+        );
+    }
+
+    #[test]
+    fn fillers_stay_when_switched_off() {
+        let s = session(&[], false);
+        assert_eq!(s.normalise("Uh, hello"), "Uh, hello");
     }
 }

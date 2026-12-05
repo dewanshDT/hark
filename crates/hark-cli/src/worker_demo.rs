@@ -63,6 +63,7 @@ pub fn run(
             .map(|(h, m)| (h.clone(), m.clone()))
             .collect(),
         cleanup,
+        remove_fillers: cfg.cleanup.remove_fillers,
         threads: common::resolve_threads(cfg.engine.threads) as u32,
         vad: cfg.vad,
     })?;

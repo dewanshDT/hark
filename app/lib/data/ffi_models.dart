@@ -76,6 +76,7 @@ ModelInfo _fromFfi(FfiModel m) => ModelInfo(
   },
   accuracy: m.accuracy,
   speed: m.speed,
+  secondsPerSegment: m.secondsPerSegment,
   memoryMb: m.memoryMb,
   diskMb: m.diskMb,
   recommended: m.recommended,

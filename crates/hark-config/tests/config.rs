@@ -45,6 +45,7 @@ fn defaults_match_the_brief() {
     );
     assert_eq!((c.history.keep_days, c.history.keep_audio), (30, true));
     assert_eq!(c.cleanup.backend, CleanupBackend::Off);
+    assert!(c.cleanup.remove_fillers);
     assert_eq!(
         c.vocabulary.words,
         ["Dewansh", "Storm", "Hark", "Moonshine", "Wispr Flow"]
@@ -83,6 +84,12 @@ fn integers_are_accepted_for_vad_floats_and_device() {
     let c = Config::parse("[vad]\nthreshold_db = 12\n[audio]\ndevice = 2\n").unwrap();
     assert_eq!(c.vad.threshold_db, 12.0);
     assert_eq!(c.audio.device, "2");
+}
+
+#[test]
+fn compact_caption_position_parses() {
+    let c = Config::parse("[captions]\nposition = \"compact\"\n").unwrap();
+    assert_eq!(c.captions.position, CaptionPosition::Compact);
 }
 
 #[test]
@@ -218,6 +225,34 @@ fn shortcut_key_is_validated() {
             "shortcut.key"
         );
     }
+}
+
+#[test]
+fn paste_last_defaults_validates_and_can_be_switched_off() {
+    use hark_core::shortcut::Shortcut;
+    let c = Config::default();
+    assert_eq!(c.shortcut.paste_last, "ctrl+option+v");
+    assert!(matches!(
+        c.shortcut.paste_trigger(),
+        Some(Shortcut::Chord(..))
+    ));
+    for off in ["off", "OFF", ""] {
+        let c = Config::parse(&format!("[shortcut]\npaste_last = \"{off}\"\n")).unwrap();
+        assert_eq!(c.shortcut.paste_trigger(), None);
+    }
+    let c = Config::parse("[shortcut]\npaste_last = \"cmd+shift+v\"\n").unwrap();
+    assert_eq!(c.shortcut.paste_last, "cmd+shift+v");
+    for bad in ["fn", "right_option", "v", "banana", "esc"] {
+        assert_eq!(
+            invalid_key(&format!("[shortcut]\npaste_last = \"{bad}\"\n")),
+            "shortcut.paste_last",
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        invalid_key("[shortcut]\nkey = \"ctrl+option+v\"\n"),
+        "shortcut.paste_last"
+    );
 }
 
 #[test]

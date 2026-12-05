@@ -11,6 +11,9 @@ pub struct Caption {
     pub stable_words: usize,
 }
 
+/// Recent microphone level, oldest first, each 0 to 100.
+pub type Levels = [u8; 5];
+
 /// A problem the user has to act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
@@ -65,6 +68,8 @@ pub enum View {
         app: Option<String>,
         /// Captions so far.
         caption: Caption,
+        /// Recent microphone level for the meter.
+        levels: Levels,
     },
     /// Released; the text is being cleaned up. The raw captions stay until the clean text swaps in.
     Working {

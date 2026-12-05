@@ -7,6 +7,23 @@ import '../../ui/ui.dart';
 import '../cleanup_check.dart';
 import '../section_page.dart';
 
+const cleanupFixes = [
+  'Punctuation and capitals',
+  'Filler words like "um"',
+  'Spoken corrections',
+  'Repeated words',
+  'Your vocabulary',
+];
+
+String cleanupTiming(double? seconds) => seconds == null
+    ? 'Not measured'
+    : 'About ${_secondsLabel(seconds)} per sentence here';
+
+String _secondsLabel(double s) {
+  final text = s < 10 ? s.toStringAsFixed(1) : s.round().toString();
+  return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text} s';
+}
+
 const cleanupExample = (
   said: "um so let's meet on tuesday no wait wednesday at three",
   wrote: "Let's meet on Wednesday at three.",
@@ -138,6 +155,17 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
           SettingGroup(
             children: [
               SettingRow(
+                title: 'Remove filler words (um, uh)',
+                description:
+                    'Drops "um", "uh" and "er" before anything else. Works even with clean-up off.',
+                trailing: HarkSwitch(
+                  semanticLabel: 'Remove filler words',
+                  value: s.removeFillers,
+                  onChanged: (v) =>
+                      ctl.change((s) => s.copyWith(removeFillers: v)),
+                ),
+              ),
+              SettingRow(
                 title: 'Clean up my text',
                 description: s.cleanupEnabled
                     ? 'Removes "um"s, fixes punctuation and applies corrections as you go.'
@@ -158,6 +186,11 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
             ],
           ),
           const CleanupCheckPanel(),
+          Text(
+            'What it fixes',
+            style: HarkType.label.copyWith(color: HarkColors.of(context).text),
+          ),
+          const FixChips(items: cleanupFixes),
           BeforeAfter(said: cleanupExample.said, wrote: cleanupExample.wrote),
         ],
         if (showTiles)
@@ -171,6 +204,7 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
                     description: m.description,
                     accuracy: m.accuracy,
                     speed: m.speed,
+                    timing: speech ? null : cleanupTiming(m.secondsPerSegment),
                     recommended: m.recommended,
                     selected: m.id == selected,
                     progress: _progress[m.id] ?? 0,
@@ -190,7 +224,7 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
                       await repo.cancelDownload(m.id);
                       ref.invalidate(modelsProvider(kind));
                     },
-                    onMeasure: () => _measure(m.id),
+                    onMeasure: speech ? () => _measure(m.id) : null,
                   ),
                 ),
             ],

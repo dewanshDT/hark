@@ -85,7 +85,24 @@ impl HotkeyInner {
     }
 
     pub(crate) fn set_shortcut(&self, shortcut: Shortcut) {
-        *self.tracker.lock().unwrap_or_else(|e| e.into_inner()) = Tracker::new(shortcut);
+        self.tracker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_shortcut(shortcut);
+    }
+
+    pub(crate) fn set_paste_shortcut(&self, shortcut: Option<Shortcut>) {
+        self.tracker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_paste_shortcut(shortcut);
+    }
+
+    pub(crate) fn set_can_paste(&self, can: bool) {
+        self.tracker
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .set_can_paste(can);
     }
 }
 

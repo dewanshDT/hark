@@ -18,6 +18,16 @@ export struct LineData {
 export struct PartData {
     kind: int,
     text: string,
+    bars: [length],
+}
+
+export struct TickItem {
+    text: string,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    color: color,
 }
 
 export struct ChipData {
@@ -160,7 +170,22 @@ component Chip inherits Rectangle {
                 CheckMark {}
             }
             if part.kind == 2: WorkingDots {}
-            if part.kind >= 3 && part.kind != 5: Text {
+            if part.kind == 6: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 22px;
+                    height: 12px;
+                    for h[i] in part.bars: Rectangle {
+                        x: i * 5px;
+                        y: (12px - h) / 2;
+                        width: 3px;
+                        height: h;
+                        border-radius: 1.5px;
+                        background: Tokens.chip-text;
+                    }
+                }
+            }
+            if part.kind >= 3 && part.kind != 5 && part.kind != 6: Text {
                 text: part.text;
                 font-family: Tokens.family;
                 font-size: 13px;
@@ -255,6 +280,12 @@ export component OverlayWindow inherits Window {
     in property <string> toast-label;
     in property <[PillData]> toast-buttons;
     in property <[LineData]> toast-note;
+    in property <bool> has-ticker;
+    in property <length> ticker-width;
+    in property <length> ticker-height;
+    in property <color> ticker-fill: Tokens.band;
+    in property <length> ticker-size: 20px;
+    in property <[TickItem]> ticker-items;
     in property <int> align: 1;
     in property <length> caption-size: 20px;
     in property <color> band-fill: Tokens.band;
@@ -285,6 +316,24 @@ export component OverlayWindow inherits Window {
                 spacing: 8px;
                 for chip in root.chips: Chip {
                     data: chip;
+                }
+            }
+            if root.has-ticker: Rectangle {
+                width: root.ticker-width;
+                height: root.ticker-height;
+                background: root.ticker-fill;
+                border-radius: self.height / 2;
+                for item in root.ticker-items: Text {
+                    x: item.x;
+                    y: item.y;
+                    width: item.w;
+                    height: item.h;
+                    text: item.text;
+                    font-family: Tokens.family;
+                    font-size: root.ticker-size;
+                    font-weight: 500;
+                    color: item.color;
+                    vertical-alignment: center;
                 }
             }
             if root.lines.length > 0: VerticalLayout {

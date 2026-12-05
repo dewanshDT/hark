@@ -64,7 +64,7 @@ class FfiSettings {
   /// Language code.
   final String language;
 
-  /// `bottom`, `top` or `corner`.
+  /// `bottom`, `top`, `corner` or `compact`.
   final String placement;
 
   /// `left` or `right`.
@@ -99,6 +99,9 @@ class FfiSettings {
 
   /// `qwen3-4b` or `gemma3-1b`.
   final String cleanupModelId;
+
+  /// Drop standalone filler words (um, uh), with or without clean-up.
+  final bool removeFillers;
 
   /// Words to bias toward.
   final List<String> vocabulary;
@@ -146,6 +149,7 @@ class FfiSettings {
     required this.speechModelId,
     required this.cleanupEnabled,
     required this.cleanupModelId,
+    required this.removeFillers,
     required this.vocabulary,
     required this.replacements,
     required this.retentionDays,
@@ -177,6 +181,7 @@ class FfiSettings {
       speechModelId.hashCode ^
       cleanupEnabled.hashCode ^
       cleanupModelId.hashCode ^
+      removeFillers.hashCode ^
       vocabulary.hashCode ^
       replacements.hashCode ^
       retentionDays.hashCode ^
@@ -210,6 +215,7 @@ class FfiSettings {
           speechModelId == other.speechModelId &&
           cleanupEnabled == other.cleanupEnabled &&
           cleanupModelId == other.cleanupModelId &&
+          removeFillers == other.removeFillers &&
           vocabulary == other.vocabulary &&
           replacements == other.replacements &&
           retentionDays == other.retentionDays &&

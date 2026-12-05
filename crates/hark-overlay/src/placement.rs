@@ -12,6 +12,8 @@ pub const TOP_MIN_GAP: f32 = 16.0;
 pub const CORNER_MARGIN: f32 = 48.0;
 /// Widest the overlay gets, centred placements.
 pub const WIDE_WIDTH: f32 = 1100.0;
+/// Width of the compact one-line pill.
+pub const COMPACT_WIDTH: f32 = crate::tokens::TICKER_WIDTH;
 /// Widest the overlay gets, corner placement.
 pub const CORNER_WIDTH: f32 = 420.0;
 
@@ -57,6 +59,10 @@ impl Placement {
                     CaptionCorner::Right => CaptionAlign::Right,
                 },
             },
+            CaptionPosition::Compact => Self {
+                max_width: WIDE_WIDTH,
+                align: CaptionAlign::Center,
+            },
             _ => Self {
                 max_width: WIDE_WIDTH,
                 align: cfg.align,
@@ -94,6 +100,10 @@ pub fn position(screen: Screen, size: (f32, f32), cfg: &Captions) -> (f32, f32) 
     let (w, h) = size;
     let f = screen.frame;
     match cfg.position {
+        CaptionPosition::Compact => (
+            centred_column_x(f, w, CaptionAlign::Center),
+            f.y + f.h - BOTTOM_OFFSET - h,
+        ),
         CaptionPosition::Bottom => (
             centred_column_x(f, w, cfg.align),
             f.y + f.h - BOTTOM_OFFSET - h,
@@ -168,6 +178,17 @@ mod tests {
             &cfg(CaptionPosition::Bottom, CaptionCorner::Left),
         );
         assert_eq!(p, (220.0, 900.0 - 104.0 - 110.0));
+    }
+
+    #[test]
+    fn compact_is_bottom_centre_whatever_the_alignment() {
+        let mut c = cfg(CaptionPosition::Compact, CaptionCorner::Left);
+        c.align = CaptionAlign::Left;
+        assert_eq!(
+            position(screen(), (380.0, 37.0), &c),
+            (530.0, 900.0 - 104.0 - 37.0)
+        );
+        assert_eq!(Placement::from_config(&c).align, CaptionAlign::Center);
     }
 
     #[test]

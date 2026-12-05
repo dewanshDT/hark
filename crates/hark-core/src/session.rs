@@ -189,6 +189,8 @@ pub enum Event {
     KeyUp,
     /// Esc was pressed.
     Esc,
+    /// Insert this existing text now, as if a dictation had produced it.
+    Paste(String),
     /// The speech model finished loading.
     ModelLoaded,
     /// The speech model was unloaded to save memory.
@@ -289,6 +291,7 @@ impl Machine {
             Event::KeyDown => self.key_down(now),
             Event::KeyUp => self.key_up(),
             Event::Esc => self.esc(now),
+            Event::Paste(text) => self.paste(text, now),
             Event::Transcribed(text) => self.transcribed(text, now),
             Event::Cleaned(text) => self.cleaned(text, now),
             Event::Failed(kind) => self.failed(kind, now),
@@ -322,6 +325,23 @@ impl Machine {
             | State::NothingHeard { .. }
             | State::Cancelled { .. }
             | State::Error { .. } => self.start(),
+        }
+    }
+
+    fn paste(&mut self, text: String, now: Duration) -> Vec<Effect> {
+        match self.state {
+            State::Idle
+            | State::Inserted { .. }
+            | State::NothingHeard { .. }
+            | State::Cancelled { .. }
+            | State::Error { .. }
+                if !text.trim().is_empty() =>
+            {
+                let mut effects = vec![Effect::ClearToast, Effect::Insert(text)];
+                effects.extend(self.after_insert(now));
+                effects
+            }
+            _ => vec![],
         }
     }
 
@@ -693,6 +713,31 @@ mod tests {
         assert_eq!(m.state(), &State::Listening { warming: false });
         m.step(Event::KeyDown, secs(2));
         assert_eq!(m.state(), &State::Finishing);
+    }
+
+    #[test]
+    fn paste_inserts_with_the_inserted_toast_even_in_review_mode() {
+        let mut m = machine(AfterMode::Review, false, true);
+        let fx = m.step(Event::Paste("hello".into()), secs(0));
+        assert_eq!(
+            fx,
+            [
+                Effect::ClearToast,
+                Effect::Insert("hello".into()),
+                Effect::ShowToast(Toast::Inserted)
+            ]
+        );
+        assert!(matches!(m.state(), State::Inserted { .. }));
+        assert!(!m.step(Event::Paste("again".into()), secs(1)).is_empty());
+    }
+
+    #[test]
+    fn paste_is_ignored_while_listening_or_empty() {
+        let mut m = machine(AfterMode::Insert, false, true);
+        assert!(m.step(Event::Paste("  ".into()), secs(0)).is_empty());
+        m.step(Event::KeyDown, secs(0));
+        assert!(m.step(Event::Paste("x".into()), secs(1)).is_empty());
+        assert_eq!(m.state(), &State::Listening { warming: false });
     }
 
     #[test]
