@@ -15,6 +15,12 @@ endif()
 # - any_symbol_name: name of any exported symbol from the library.
 #                    used on windows to force linking with library.
 function(apply_cargokit target manifest_dir lib_name any_symbol_name)
+    # Hark patch: accept an absolute manifest_dir (Flutter reaches the plugin through a symlink).
+    if(IS_ABSOLUTE "${manifest_dir}")
+        set(manifest_dir_abs "${manifest_dir}")
+    else()
+        set(manifest_dir_abs "${CMAKE_CURRENT_SOURCE_DIR}/${manifest_dir}")
+    endif()
 
     set(CARGOKIT_LIB_NAME "${lib_name}")
     set(CARGOKIT_LIB_FULL_NAME "${CMAKE_SHARED_MODULE_PREFIX}${CARGOKIT_LIB_NAME}${CMAKE_SHARED_MODULE_SUFFIX}")
@@ -36,7 +42,7 @@ function(apply_cargokit target manifest_dir lib_name any_symbol_name)
     set(CARGOKIT_ENV
         "CARGOKIT_CMAKE=${CMAKE_COMMAND}"
         "CARGOKIT_CONFIGURATION=$<CONFIG>"
-        "CARGOKIT_MANIFEST_DIR=${CMAKE_CURRENT_SOURCE_DIR}/${manifest_dir}"
+        "CARGOKIT_MANIFEST_DIR=${manifest_dir_abs}"
         "CARGOKIT_TARGET_TEMP_DIR=${CARGOKIT_TEMP_DIR}"
         "CARGOKIT_OUTPUT_DIR=${CARGOKIT_OUTPUT_DIR}"
         "CARGOKIT_TARGET_PLATFORM=${CARGOKIT_TARGET_PLATFORM}"
