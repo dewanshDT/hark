@@ -94,7 +94,7 @@ class WordChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = HarkColors.of(context);
     return Container(
-      height: 28,
+      height: HarkSpace.phoneWidth(context) ? HarkSpace.touch : 28,
       padding: const EdgeInsets.only(left: 10, right: 4),
       decoration: BoxDecoration(
         color: c.raised,

@@ -51,7 +51,7 @@ class HarkButton extends StatelessWidget {
         return Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
-            height: HarkSpace.controlHeight,
+            height: HarkSpace.controlHeightOf(context),
             padding: EdgeInsets.symmetric(
               horizontal: variant == HarkButtonVariant.ghost ? 8 : 14,
             ),

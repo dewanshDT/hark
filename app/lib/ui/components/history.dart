@@ -72,7 +72,7 @@ class HarkSelect<T> extends StatelessWidget {
           opacity: onChanged == null ? 0.45 : 1,
           child: Container(
             width: width,
-            height: HarkSpace.controlHeight,
+            height: HarkSpace.controlHeightOf(context),
             padding: const EdgeInsets.only(left: 10, right: 8),
             decoration: BoxDecoration(
               color: hovered ? c.hover : c.ground,

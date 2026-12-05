@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/app/router.dart';
 import 'package:hark_settings/data/android_agent.dart';
+import 'package:hark_settings/data/android_paths.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/models.dart';
 import 'package:hark_settings/data/platform.dart';
@@ -85,6 +86,7 @@ const _allowed = ServiceStatus(
 );
 
 void main() {
+  pathsTests();
   group('HarkService', () {
     test('the fake grants what is requested and records calls', () async {
       final s = FakeHarkService();
@@ -301,6 +303,26 @@ void main() {
     });
   });
 
+  group('touch targets', () {
+    testWidgets('phone widths get 48 dp controls', (t) async {
+      final p = _Phone(status: _allowed);
+      await p.pump(t, '/settings/general');
+      final seg = t.getSize(
+        find
+            .ancestor(
+              of: find.text('Hold to talk'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(seg.height, greaterThanOrEqualTo(44));
+      for (final b in t.widgetList<HarkButton>(find.byType(HarkButton))) {
+        expect(t.getSize(find.byWidget(b)).height, greaterThanOrEqualTo(48));
+      }
+      expect(t.getSize(find.byType(HarkSwitch).first).height, 48);
+    });
+  });
+
   group('phone setup', () {
     testWidgets('the permissions step blocks until all three are allowed', (
       t,
@@ -431,3 +453,18 @@ const homePathForTest = '/home';
 bool enabledPhone(WidgetTester t, String label) =>
     t.widget<HarkButton>(find.widgetWithText(HarkButton, label)).onPressed !=
     null;
+
+void pathsTests() {
+  test('Android paths match the service: <filesDir>/hark/...', () {
+    final p = androidPathsFor('/data/user/0/dev.dewansh.hark.settings/files');
+    expect(
+      p.configPath,
+      '/data/user/0/dev.dewansh.hark.settings/files/hark/config.toml',
+    );
+    expect(p.dataDir, '/data/user/0/dev.dewansh.hark.settings/files/hark/data');
+    expect(
+      p.modelsDir,
+      '/data/user/0/dev.dewansh.hark.settings/files/hark/models',
+    );
+  });
+}

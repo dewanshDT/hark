@@ -24,8 +24,8 @@ class PhoneBackRow extends StatelessWidget {
             onTap: () => context.go(homePath),
             radius: 24,
             child: SizedBox(
-              width: 44,
-              height: 44,
+              width: 48,
+              height: 48,
               child: Center(
                 child: Transform.flip(
                   flipX: true,

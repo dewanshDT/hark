@@ -18,6 +18,7 @@ class UpdateInstaller(private val activity: Activity) {
     fun register(engine: FlutterEngine) {
         MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
+                "filesDir" -> result.success(activity.filesDir.absolutePath)
                 "canInstall" -> result.success(activity.packageManager.canRequestPackageInstalls())
                 "openInstallSettings" -> {
                     activity.startActivity(
