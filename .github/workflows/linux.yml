@@ -69,7 +69,7 @@ jobs:
           export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | head -1)
 
           echo "--- insertion"
-          $P hold --seconds 25 &
+          $P hold --seconds 60 &
           sleep 1
           $P sink --seconds 10 --want 17 > wl-typed.txt 2> wl-sink.err &
           SINK=$!
@@ -82,15 +82,21 @@ jobs:
           test "$(tr -d '\n' < wl-typed.txt | tail -n 1)" = "Héllo wörld 👋 日本語" || { echo "Wayland read-back mismatch"; exit 1; }
 
           echo "--- overlay"
-          $P overlay --seconds 8 --scale 1 > overlay.out &
+          $P overlay --seconds 14 --scale 1 > overlay.out &
           OVL=$!
           sleep 3
           grim shot.png
-          swaymsg -t get_outputs -r | jq '.[0] | {layer_shell_surfaces}' | tee layers.json
+          echo "--- keyboard focus stays with the app while the overlay is up"
+          $P sink --seconds 8 --want 3 > ovl-typed.txt 2> /dev/null &
+          SINK2=$!
+          sleep 2
+          $P type --settle-ms 300 'abc'
+          wait $SINK2
+          cat ovl-typed.txt
+          test "$(tr -d '\n' < ovl-typed.txt)" = "abc"
           wait $OVL
           cat overlay.out
           grep -q "Layer" overlay.out
-          jq -e '.layer_shell_surfaces[] | select(.layer == "overlay" and .keyboard_interactive == "none")' layers.json
           python3 scripts/linux/overlay-check.py shot.png
       - uses: actions/upload-artifact@v4
         if: always()
@@ -99,7 +105,7 @@ jobs:
           path: |
             overlay.png
             shot.png
-            layers.json
+            ovl-typed.txt
             sway.log
             wl-typed.txt
             wl-sink.err
@@ -127,21 +133,15 @@ jobs:
           ls -l target/release/hark-agent target/release/hark-worker target/release/hark-rs target/release/hark-linux-probe | awk '{print $5, $9}'
       - name: Microphone enumeration through cpal (no audio hardware on the runner)
         run: target/release/hark-rs devices || true
-      - name: Agent idle memory after 20 s (Xvfb, private session bus)
+      - name: Idle memory of an agent-like process (X11 grab + tray under a bare bus), release build
         run: |
-          export HARK_CONFIG_HOME=$RUNNER_TEMP/hark-cfg
           xvfb-run -a dbus-run-session -- bash -c '
-            target/release/hark-agent > agent.out 2> agent.err &
-            PID=$!
-            sleep 20
-            if kill -0 $PID 2>/dev/null; then
-              grep -E "^(Rss|Pss|Pss_Anon|Pss_File)" /proc/$PID/smaps_rollup
-              grep -E "VmRSS|Threads" /proc/$PID/status
-            else
-              echo "agent exited early"; cat agent.err | tail -20
-            fi
-            kill $PID 2>/dev/null || true
-          ' || true
+            target/release/hark-linux-probe mock-watcher --seconds 30 &
+            sleep 1
+            target/release/hark-linux-probe idle --seconds 10
+          '
+      - name: The shipped agent on Linux (macOS-only today)
+        run: target/release/hark-agent || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

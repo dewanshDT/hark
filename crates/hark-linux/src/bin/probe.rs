@@ -73,11 +73,54 @@ enum Cmd {
         #[arg(long, default_value_t = 1000)]
         want: usize,
     },
+    /// Run an agent-like idle loop (hotkey grab where X11 is available, tray) and print memory.
+    Idle {
+        #[arg(long, default_value_t = 10)]
+        seconds: u64,
+    },
+    /// Serve a StatusNotifierWatcher on the session bus, so the tray works under a bare bus.
+    MockWatcher {
+        #[arg(long, default_value_t = 60)]
+        seconds: u64,
+    },
     /// Show a tray icon.
     Tray {
         #[arg(long, default_value_t = 30)]
         seconds: u64,
     },
+}
+
+struct Watcher;
+
+#[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
+impl Watcher {
+    fn register_status_notifier_item(&self, _service: String) {}
+
+    #[zbus(property)]
+    fn is_status_notifier_host_registered(&self) -> bool {
+        true
+    }
+
+    #[zbus(property)]
+    fn registered_status_notifier_items(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    #[zbus(property)]
+    fn protocol_version(&self) -> i32 {
+        0
+    }
+}
+
+fn print_memory() {
+    if let Ok(text) = std::fs::read_to_string("/proc/self/smaps_rollup") {
+        for line in text
+            .lines()
+            .filter(|l| l.starts_with("Rss") || l.starts_with("Pss"))
+        {
+            println!("{line}");
+        }
+    }
 }
 
 fn captions() -> Captions {
@@ -196,6 +239,7 @@ fn main() -> Result<()> {
         Cmd::Overlay { seconds, scale } => {
             let kind = overlay::show(&plan(), scale, Duration::from_secs(seconds))?;
             println!("surface: {kind:?}");
+            print_memory();
         }
         Cmd::Portal { trigger, seconds } => {
             let (tx, rx) = mpsc::channel();
@@ -223,6 +267,20 @@ fn main() -> Result<()> {
         }
         Cmd::X11Sink { seconds, want } => {
             println!("{}", x11::run_sink(Duration::from_secs(seconds), want)?);
+        }
+        Cmd::Idle { seconds } => {
+            let (tx, _rx) = mpsc::channel();
+            let _hotkey = x11::grab(x11::sym::SPACE, 4 | 8, tx).ok();
+            let _tray = tray::spawn(16, vec![0xFF; 16 * 16 * 4], |_| {}).ok();
+            std::thread::sleep(Duration::from_secs(seconds));
+            print_memory();
+        }
+        Cmd::MockWatcher { seconds } => {
+            let _conn = zbus::blocking::connection::Builder::session()?
+                .name("org.kde.StatusNotifierWatcher")?
+                .serve_at("/StatusNotifierWatcher", Watcher)?
+                .build()?;
+            std::thread::sleep(Duration::from_secs(seconds));
         }
         Cmd::Tray { seconds } => {
             let size = 16;
