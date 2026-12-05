@@ -133,6 +133,16 @@ abstract final class HarkSpace {
   static const controlHeight = TokenSpace.controlHeight;
   static const phoneControlHeight = TokenSpace.phoneControlHeight;
   static const overlayActionHeight = TokenSpace.overlayActionHeight;
+
+  /// Minimum touch target on phone widths (48 dp, D35).
+  static const touch = 48.0;
+
+  /// Phone-width screens (under 600 dp) use touch-sized controls; desktop sizes are unchanged.
+  static bool phoneWidth(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 600;
+
+  static double controlHeightOf(BuildContext context) =>
+      phoneWidth(context) ? touch : controlHeight;
 }
 
 abstract final class HarkType {

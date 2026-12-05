@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/app/router.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/models.dart';
+import 'package:hark_settings/data/platform.dart';
 import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/ui/ui.dart';
 
@@ -19,7 +20,12 @@ extension PumpHark on WidgetTester {
     await pumpWidget(
       ProviderScope(
         // ignore: argument_type_not_assignable
-        overrides: overrides.cast(),
+        overrides: [
+          platformCapabilitiesProvider.overrideWithValue(
+            PlatformCapabilities.desktop,
+          ),
+          ...overrides.cast(),
+        ],
         child: MaterialApp(
           theme: buildHarkTheme(brightness),
           home: Scaffold(body: Center(child: child)),
@@ -37,6 +43,7 @@ class Rig {
     FakeModelsRepository? models,
     FakeHistoryRepository? history,
     FakeSystemRepository? system,
+    this.caps = PlatformCapabilities.desktop,
   }) : config = FakeConfigRepository(settings ?? const HarkSettings()),
        agent = agent ?? FakeAgentRepository(),
        models = models ?? FakeModelsRepository(),
@@ -48,6 +55,7 @@ class Rig {
   final FakeModelsRepository models;
   final FakeHistoryRepository history;
   final FakeSystemRepository system;
+  final PlatformCapabilities caps;
 
   Future<HarkSettings> get settings => config.get();
 
@@ -63,6 +71,7 @@ class Rig {
     ThemeMode? themeMode,
     Size size = const Size(1100, 900),
     String? version,
+    List extraOverrides = const [],
   }) async {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
@@ -70,6 +79,8 @@ class Rig {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
+          platformCapabilitiesProvider.overrideWithValue(caps),
+          ...extraOverrides.cast(),
           configRepositoryProvider.overrideWithValue(config),
           agentRepositoryProvider.overrideWithValue(agent),
           modelsRepositoryProvider.overrideWithValue(models),

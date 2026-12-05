@@ -36,7 +36,7 @@ class HarkTextField extends StatelessWidget {
       borderSide: BorderSide(color: c.line),
     );
     return SizedBox(
-      height: HarkSpace.controlHeight,
+      height: HarkSpace.controlHeightOf(context),
       child: Semantics(
         label: semanticLabel ?? hint,
         textField: true,
@@ -104,24 +104,29 @@ class HarkSwitch extends StatelessWidget {
       radius: HarkRadius.full,
       builder: (context, hovered, focused) => Opacity(
         opacity: onChanged == null ? 0.45 : 1,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          width: 36,
-          height: 20,
-          decoration: BoxDecoration(
-            color: value ? c.focus : c.lineStrong,
-            borderRadius: BorderRadius.circular(HarkRadius.full),
-          ),
-          child: AnimatedAlign(
-            duration: const Duration(milliseconds: 150),
-            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 16,
-              height: 16,
-              margin: const EdgeInsets.all(2),
+        child: SizedBox(
+          height: HarkSpace.phoneWidth(context) ? HarkSpace.touch : 20,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 36,
+              height: 20,
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: value ? c.ground : const Color(0xFFF3F4F6),
+                color: value ? c.focus : c.lineStrong,
+                borderRadius: BorderRadius.circular(HarkRadius.full),
+              ),
+              child: AnimatedAlign(
+                duration: const Duration(milliseconds: 150),
+                alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  margin: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: value ? c.ground : const Color(0xFFF3F4F6),
+                  ),
+                ),
               ),
             ),
           ),
@@ -171,32 +176,38 @@ class Segmented<T> extends StatelessWidget {
             children: [
               for (var i = 0; i < options.length; i++) ...[
                 if (i > 0) const SizedBox(width: 2),
-                HarkPressable(
-                  onTap: onChanged == null
-                      ? null
-                      : () => onChanged!(options[i].value),
-                  semanticLabel: options[i].label,
-                  selected: options[i].value == value,
-                  radius: 8,
-                  builder: (context, hovered, _) {
-                    final on = options[i].value == value;
-                    return Container(
-                      height: 26,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: on ? c.hover : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        options[i].label,
-                        style: HarkType.label.copyWith(
-                          color: on || hovered ? c.text : c.muted,
-                          fontWeight: on ? FontWeight.w500 : FontWeight.w400,
+                Flexible(
+                  child: HarkPressable(
+                    onTap: onChanged == null
+                        ? null
+                        : () => onChanged!(options[i].value),
+                    semanticLabel: options[i].label,
+                    selected: options[i].value == value,
+                    radius: 8,
+                    builder: (context, hovered, _) {
+                      final on = options[i].value == value;
+                      return Container(
+                        height: HarkSpace.phoneWidth(context)
+                            ? HarkSpace.touch - 4
+                            : 26,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: on ? c.hover : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                      ),
-                    );
-                  },
+                        child: Text(
+                          options[i].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: HarkType.label.copyWith(
+                            color: on || hovered ? c.text : c.muted,
+                            fontWeight: on ? FontWeight.w500 : FontWeight.w400,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ],
             ],
@@ -417,8 +428,8 @@ class HarkRemoveButton extends StatelessWidget {
       semanticLabel: semanticLabel,
       radius: 4,
       builder: (context, hovered, _) => Container(
-        width: 22,
-        height: 22,
+        width: HarkSpace.phoneWidth(context) ? HarkSpace.touch : 22,
+        height: HarkSpace.phoneWidth(context) ? HarkSpace.touch : 22,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: hovered ? c.hover : Colors.transparent,

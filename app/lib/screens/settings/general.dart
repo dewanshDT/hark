@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../permission_rows.dart';
@@ -15,19 +16,23 @@ class GeneralSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider).value;
+    final caps = ref.watch(platformCapabilitiesProvider);
     if (s == null) return const SizedBox.shrink();
     final ctl = ref.read(settingsProvider.notifier);
     return SectionPage(
       title: 'General',
-      subtitle: 'How you start and finish dictating.',
+      subtitle: caps.android
+          ? 'How the bubble starts and finishes dictating.'
+          : 'How you start and finish dictating.',
       children: [
         SettingGroup(
           children: [
-            SettingRow(
-              title: 'Shortcut',
-              description: 'Works in every app.',
-              trailing: const ShortcutSetting(),
-            ),
+            if (caps.hasShortcut)
+              SettingRow(
+                title: 'Shortcut',
+                description: 'Works in every app.',
+                trailing: const ShortcutSetting(),
+              ),
             SettingRow(
               title: 'Language',
               description: 'What you speak. More languages later.',
@@ -67,16 +72,18 @@ class GeneralSection extends ConsumerWidget {
         ),
         SettingGroup(
           children: [
-            SettingRow(
-              title: 'Open at login',
-              description:
-                  'Hark waits in the menu bar and uses a few MB until you talk.',
-              trailing: HarkSwitch(
-                semanticLabel: 'Open at login',
-                value: s.openAtLogin,
-                onChanged: (v) => ctl.change((s) => s.copyWith(openAtLogin: v)),
+            if (!caps.android)
+              SettingRow(
+                title: 'Open at login',
+                description:
+                    'Hark waits in the menu bar and uses a few MB until you talk.',
+                trailing: HarkSwitch(
+                  semanticLabel: 'Open at login',
+                  value: s.openAtLogin,
+                  onChanged: (v) =>
+                      ctl.change((s) => s.copyWith(openAtLogin: v)),
+                ),
               ),
-            ),
             SettingRow(
               title: 'Sound when listening starts',
               description: 'A soft tick, for when your eyes are elsewhere.',
@@ -99,7 +106,12 @@ class GeneralSection extends ConsumerWidget {
               ),
             ),
             const HarkPermissionRow(HarkPermission.microphone),
+            if (caps.android) const HarkPermissionRow(HarkPermission.overlay),
             const HarkPermissionRow(HarkPermission.accessibility),
+            if (caps.android) ...const [
+              HarkPermissionRow(HarkPermission.notifications),
+              HarkPermissionRow(HarkPermission.battery),
+            ],
           ],
         ),
       ],

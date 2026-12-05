@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - ".github/workflows/android.yml"
+      - ".github/workflows/release.yml"
       - "app/android/**"
       - "app/rust_builder/**"
       - "app/integration_test/**"

@@ -13,6 +13,7 @@ import 'api/models.dart';
 import 'api/service.dart';
 import 'api/setup.dart';
 import 'api/speech.dart';
+import 'api/update.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -45,6 +46,10 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  RustStreamSink<FfiUpdateProgress>
+  dco_decode_StreamSink_ffi_update_progress_Sse(dynamic raw);
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
@@ -55,6 +60,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiAgentStatus dco_decode_box_autoadd_ffi_agent_status(dynamic raw);
+
+  @protected
+  FfiAndroidRelease dco_decode_box_autoadd_ffi_android_release(dynamic raw);
 
   @protected
   FfiCursor dco_decode_box_autoadd_ffi_cursor(dynamic raw);
@@ -94,6 +102,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiAgentStatus dco_decode_ffi_agent_status(dynamic raw);
+
+  @protected
+  FfiAndroidRelease dco_decode_ffi_android_release(dynamic raw);
 
   @protected
   FfiCleanupCheck dco_decode_ffi_cleanup_check(dynamic raw);
@@ -138,6 +149,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiTranscription dco_decode_ffi_transcription(dynamic raw);
 
   @protected
+  FfiUpdateProgress dco_decode_ffi_update_progress(dynamic raw);
+
+  @protected
   FfiUpdateStatus dco_decode_ffi_update_status(dynamic raw);
 
   @protected
@@ -172,6 +186,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiAgentStatus? dco_decode_opt_box_autoadd_ffi_agent_status(dynamic raw);
+
+  @protected
+  FfiAndroidRelease? dco_decode_opt_box_autoadd_ffi_android_release(
+    dynamic raw,
+  );
 
   @protected
   FfiCursor? dco_decode_opt_box_autoadd_ffi_cursor(dynamic raw);
@@ -222,6 +241,10 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  RustStreamSink<FfiUpdateProgress>
+  sse_decode_StreamSink_ffi_update_progress_Sse(SseDeserializer deserializer);
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -232,6 +255,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiAgentStatus sse_decode_box_autoadd_ffi_agent_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FfiAndroidRelease sse_decode_box_autoadd_ffi_android_release(
     SseDeserializer deserializer,
   );
 
@@ -279,6 +307,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiAgentStatus sse_decode_ffi_agent_status(SseDeserializer deserializer);
 
   @protected
+  FfiAndroidRelease sse_decode_ffi_android_release(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FfiCleanupCheck sse_decode_ffi_cleanup_check(SseDeserializer deserializer);
 
   @protected
@@ -321,6 +354,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiTranscription sse_decode_ffi_transcription(SseDeserializer deserializer);
 
   @protected
+  FfiUpdateProgress sse_decode_ffi_update_progress(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FfiUpdateStatus sse_decode_ffi_update_status(SseDeserializer deserializer);
 
   @protected
@@ -359,6 +397,11 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiAgentStatus? sse_decode_opt_box_autoadd_ffi_agent_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FfiAndroidRelease? sse_decode_opt_box_autoadd_ffi_android_release(
     SseDeserializer deserializer,
   );
 
@@ -421,6 +464,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_ffi_update_progress_Sse(
+    RustStreamSink<FfiUpdateProgress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -432,6 +481,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   @protected
   void sse_encode_box_autoadd_ffi_agent_status(
     FfiAgentStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_ffi_android_release(
+    FfiAndroidRelease self,
     SseSerializer serializer,
   );
 
@@ -492,6 +547,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   @protected
   void sse_encode_ffi_agent_status(
     FfiAgentStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ffi_android_release(
+    FfiAndroidRelease self,
     SseSerializer serializer,
   );
 
@@ -559,6 +620,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  void sse_encode_ffi_update_progress(
+    FfiUpdateProgress self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_ffi_update_status(
     FfiUpdateStatus self,
     SseSerializer serializer,
@@ -609,6 +676,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   @protected
   void sse_encode_opt_box_autoadd_ffi_agent_status(
     FfiAgentStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_ffi_android_release(
+    FfiAndroidRelease? self,
     SseSerializer serializer,
   );
 

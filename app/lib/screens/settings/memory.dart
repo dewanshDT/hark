@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/sections.dart';
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../section_page.dart';
@@ -18,6 +19,7 @@ class MemorySection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final caps = ref.watch(platformCapabilitiesProvider);
     final m = ref.watch(memoryProvider).value;
     final s = ref.watch(settingsProvider).value;
     final storage = ref.watch(storageProvider).value;
@@ -136,7 +138,7 @@ class MemorySection extends ConsumerWidget {
             ],
           ),
         Text(
-          'Models and recordings stay on this Mac.',
+          caps.say('Models and recordings stay on this Mac.'),
           style: HarkType.small.copyWith(color: c.muted),
         ),
       ],

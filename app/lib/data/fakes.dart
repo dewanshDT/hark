@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'android_agent.dart';
 import 'models.dart';
 import 'repositories.dart';
 
@@ -666,6 +667,44 @@ class FakeSystemRepository implements SystemRepository {
 
   @override
   Future<void> reveal(String path) async => revealed.add(path);
+
+  @override
+  Future<void> openUrl(String url) async => opened.add(url);
+}
+
+/// [AndroidUpdater] with a scripted release, for tests and Widgetbook.
+class FakeAndroidUpdater implements AndroidUpdater {
+  FakeAndroidUpdater({this.release, this.canInstallApk = true});
+
+  AndroidRelease? release;
+  bool canInstallApk;
+  final installed = <String>[];
+  final opened = <String>[];
+  int installSettingsOpened = 0;
+
+  @override
+  String get current => '0.4.0';
+
+  @override
+  Future<AndroidRelease?> check() async => release;
+
+  @override
+  Stream<AndroidDownload> download() async* {
+    yield const AndroidDownload(fraction: 0.5);
+    yield const AndroidDownload(path: '/data/updates/Hark.apk');
+  }
+
+  @override
+  Future<void> cancel() async {}
+
+  @override
+  Future<bool> canInstall() async => canInstallApk;
+
+  @override
+  Future<void> openInstallSettings() async => installSettingsOpened++;
+
+  @override
+  Future<void> install(String path) async => installed.add(path);
 
   @override
   Future<void> openUrl(String url) async => opened.add(url);

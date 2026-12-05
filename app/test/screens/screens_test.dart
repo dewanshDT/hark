@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/app/sections.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/models.dart';
+import 'package:hark_settings/data/platform.dart';
 import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/screens/settings/history_settings.dart';
 import 'package:hark_settings/ui/ui.dart';
@@ -210,6 +211,9 @@ void main() {
       await t.pumpWidget(
         ProviderScope(
           overrides: [
+            platformCapabilitiesProvider.overrideWithValue(
+              PlatformCapabilities.desktop,
+            ),
             configRepositoryProvider.overrideWithValue(rig.config),
             historyRepositoryProvider.overrideWithValue(rig.history),
           ],

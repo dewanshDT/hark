@@ -8,6 +8,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ServiceChannel.register(flutterEngine, this)
+        UpdateInstaller(this).register(flutterEngine)
     }
 
     override fun onResume() {

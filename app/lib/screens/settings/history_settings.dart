@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../section_page.dart';
@@ -13,6 +14,7 @@ class HistorySettingsPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final caps = ref.watch(platformCapabilitiesProvider);
     final s = ref.watch(settingsProvider).value;
     if (s == null) return const SizedBox.shrink();
     final ctl = ref.read(settingsProvider.notifier);
@@ -78,7 +80,7 @@ class HistorySettingsPanel extends ConsumerWidget {
           ],
         ),
         Text(
-          'Raw text and recordings are only on this Mac.',
+          caps.say('Raw text and recordings are only on this Mac.'),
           style: HarkType.small.copyWith(color: c.muted),
         ),
       ],
@@ -88,13 +90,15 @@ class HistorySettingsPanel extends ConsumerWidget {
 
 /// Stand-in body for the History route until the list screen embeds
 /// [HistorySettingsPanel].
-class HistorySettingsSection extends StatelessWidget {
+class HistorySettingsSection extends ConsumerWidget {
   const HistorySettingsSection({super.key});
 
   @override
-  Widget build(BuildContext context) => const SectionPage(
+  Widget build(BuildContext context, WidgetRef ref) => SectionPage(
     title: 'History',
-    subtitle: 'How long dictations are kept on this Mac.',
-    children: [HistorySettingsPanel()],
+    subtitle: ref
+        .watch(platformCapabilitiesProvider)
+        .say('How long dictations are kept on this Mac.'),
+    children: const [HistorySettingsPanel()],
   );
 }

@@ -2481,6 +2481,7 @@ dependencies = [
  "hark-platform",
  "hark-session",
  "hark-store",
+ "hark-update",
  "jni 0.21.1",
  "serde_json",
  "tempfile",
