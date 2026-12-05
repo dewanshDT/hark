@@ -4,6 +4,7 @@ use std::time::Instant;
 use hark_cleanup::{Cleaner, LlamaBackend};
 use hark_engines::SpeechEngine;
 use hark_ipc::{CleanupSpec, WorkerErrorKind};
+use hark_session::{Recognizer, Tidied, Tidier};
 
 use crate::SessionParams;
 
@@ -127,5 +128,36 @@ impl Models {
             self.engine.as_mut().map(|e| &mut *e.engine),
             self.cleaner.as_mut().map(|c| &mut c.cleaner),
         )
+    }
+}
+
+/// A loaded speech engine as the pipeline's recognizer.
+pub(crate) struct EngineRec<'a>(pub &'a mut (dyn SpeechEngine + 'static));
+
+impl Recognizer for EngineRec<'_> {
+    fn transcribe(&mut self, samples: &[f32]) -> Result<String, String> {
+        self.0.transcribe(samples).map_err(|e| e.to_string())
+    }
+}
+
+/// The loaded clean-up model as the pipeline's tidier.
+pub(crate) struct LlamaTidy<'a>(pub &'a mut Cleaner<LlamaBackend>);
+
+impl Tidier for LlamaTidy<'_> {
+    fn clean(&mut self, text: &str) -> Result<Tidied, String> {
+        let done = self.0.clean(text).map_err(|e| e.to_string())?;
+        let (clean, rejected) = match done.outcome {
+            hark_cleanup::CleanOutcome::Accepted(t) => (Some(t), None),
+            hark_cleanup::CleanOutcome::Rejected(t) => (None, Some(t)),
+        };
+        Ok(Tidied {
+            clean,
+            rejected,
+            ms: done.elapsed_ms,
+        })
+    }
+
+    fn set_words(&mut self, words: Vec<String>) {
+        self.0.set_words(words);
     }
 }

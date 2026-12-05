@@ -10,6 +10,9 @@ on:
       - "app/integration_test/**"
       - "app/pubspec.yaml"
       - "crates/hark-ffi/**"
+      - "crates/hark-session/**"
+      - "design/tokens.toml"
+      - "scripts/android-service-test.sh"
       - "crates/hark-engines/**"
       - "crates/hark-cleanup/**"
       - "scripts/android-emulator-test.sh"
@@ -54,6 +57,11 @@ jobs:
           NDK=$(grep -o 'ndkVersion: String = "[^"]*"' "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt" | cut -d'"' -f2)
           echo "NDK_VERSION=$NDK" >> "$GITHUB_ENV"
           echo "y" | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK" >/dev/null
+      - name: Session host tests and lints (off-device)
+        run: |
+          cargo test -p hark-session
+          cargo test -p hark-ffi --features android-host --lib
+          cargo clippy -p hark-session -p hark-ffi --features hark-ffi/android-host --all-targets -- -D warnings
       - run: cargo install cargo-ndk --locked
       - name: Per-crate cross builds (cargo-ndk)
         run: |
@@ -74,6 +82,9 @@ jobs:
           flutter pub get
           flutter build apk --debug --target-platform android-arm64,android-x64
           flutter build apk --release --split-per-abi --target-platform android-arm64,android-x64
+      - name: Kotlin unit tests
+        working-directory: app/android
+        run: ./gradlew app:testDebugUnitTest
       - name: Sizes and alignment
         run: |
           {
@@ -144,9 +155,13 @@ jobs:
           target: google_apis
           ram-size: 4096M
           disable-animations: true
-          script: A0_OUT=${{ runner.temp }}/a0 bash scripts/android-emulator-test.sh
+          script: |
+            A0_OUT=${{ runner.temp }}/a0 bash scripts/android-emulator-test.sh
+            A1_OUT=${{ runner.temp }}/a1 bash scripts/android-service-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: a0-emulator
-          path: ${{ runner.temp }}/a0
+          path: |
+            ${{ runner.temp }}/a0
+            ${{ runner.temp }}/a1

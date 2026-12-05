@@ -7,6 +7,7 @@ import 'api/agent.dart';
 import 'api/config.dart';
 import 'api/history.dart';
 import 'api/models.dart';
+import 'api/service.dart';
 import 'api/setup.dart';
 import 'api/speech.dart';
 import 'dart:async';
@@ -72,7 +73,7 @@ class HarkNative
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1345776922;
+  int get rustContentHash => -359513743;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -179,6 +180,10 @@ abstract class HarkNativeApi extends BaseApi {
   Future<List<FfiModel>> crateApiModelsModelsList({required String kind});
 
   Future<FfiModel> crateApiModelsModelsMeasure({required String id});
+
+  bool crateApiServiceServiceModelLoaded();
+
+  Future<bool> crateApiServiceServiceUnloadModels();
 
   Future<FfiTranscription> crateApiSpeechSpeechTranscribeFile({
     required String modelId,
@@ -1328,6 +1333,55 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "models_measure", argNames: ["id"]);
 
   @override
+  bool crateApiServiceServiceModelLoaded() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 40)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiServiceServiceModelLoadedConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiServiceServiceModelLoadedConstMeta =>
+      const TaskConstMeta(debugName: "service_model_loaded", argNames: []);
+
+  @override
+  Future<bool> crateApiServiceServiceUnloadModels() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 41,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiServiceServiceUnloadModelsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiServiceServiceUnloadModelsConstMeta =>
+      const TaskConstMeta(debugName: "service_unload_models", argNames: []);
+
+  @override
   Future<FfiTranscription> crateApiSpeechSpeechTranscribeFile({
     required String modelId,
     required String wavPath,
@@ -1343,7 +1397,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1373,7 +1427,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 43,
             port: port_,
           );
         },
