@@ -39,10 +39,19 @@ class ServiceDictationTest {
         throw AssertionError("timed out waiting for $what (state ${Dictation.ui})")
     }
 
+    // Force-stopping the app for the instrumentation switches its accessibility service off.
+    private fun enableAccessibility() {
+        val name = "${ctx.packageName}/${HarkAccessibilityService::class.java.name}"
+        val cr = ctx.contentResolver
+        android.provider.Settings.Secure.putString(cr, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, name)
+        android.provider.Settings.Secure.putInt(cr, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+    }
+
     private fun main(block: () -> Unit) = inst.runOnMainSync(block)
 
     @Test
     fun dictatesIntoAnEditTextThroughTheAccessibilityService() {
+        enableAccessibility()
         waitFor("the accessibility service", 90) { HarkAccessibilityService.instance != null }
         assertTrue(Dictation.ensureStarted(ctx))
         val root = Dictation.root(ctx)

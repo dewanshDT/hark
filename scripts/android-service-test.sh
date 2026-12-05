@@ -13,6 +13,7 @@ echo "test apk: $test_apk"
 
 adb install -r -t build/app/outputs/flutter-apk/app-debug.apk
 adb install -r -t "$test_apk"
+adb shell pm grant "$pkg" android.permission.WRITE_SECURE_SETTINGS
 adb shell settings put secure enabled_accessibility_services "$pkg/dev.dewansh.hark.service.HarkAccessibilityService"
 adb shell settings put secure accessibility_enabled 1
 adb shell input keyevent 82 || true
