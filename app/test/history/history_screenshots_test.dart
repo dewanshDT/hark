@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/history_list.dart';
+import 'package:hark_settings/data/platform.dart';
 import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/screens/history_screen.dart';
 import 'package:hark_settings/ui/ui.dart';
@@ -51,6 +52,9 @@ void main() {
           key: key,
           child: ProviderScope(
             overrides: [
+              platformCapabilitiesProvider.overrideWithValue(
+                PlatformCapabilities.desktop,
+              ),
               historyRepositoryProvider.overrideWithValue(
                 FakeHistoryRepository(now: now, count: 50000),
               ),

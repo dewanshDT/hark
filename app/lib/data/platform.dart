@@ -48,3 +48,8 @@ final platformCapabilitiesProvider = Provider<PlatformCapabilities>(
       ? PlatformCapabilities.phone
       : PlatformCapabilities.desktop,
 );
+
+extension PlatformText on PlatformCapabilities {
+  /// Copy written for the Mac, said for this device.
+  String say(String text) => text.replaceAll('this Mac', 'this $deviceName');
+}

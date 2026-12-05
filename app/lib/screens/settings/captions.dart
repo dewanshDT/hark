@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../section_page.dart';
@@ -49,7 +50,8 @@ class CaptionsSection extends ConsumerWidget {
     final s = ref.watch(settingsProvider).value;
     if (s == null) return const SizedBox.shrink();
     final ctl = ref.read(settingsProvider.notifier);
-    final corner = s.placement == CaptionPlacement.corner;
+    final caps = ref.watch(platformCapabilitiesProvider);
+    final corner = !caps.android && s.placement == CaptionPlacement.corner;
     return SectionPage(
       title: 'Captions',
       subtitle:
@@ -69,19 +71,20 @@ class CaptionsSection extends ConsumerWidget {
         ),
         SettingGroup(
           children: [
-            SettingRow(
-              title: 'Position',
-              trailing: Segmented<CaptionPlacement>(
-                semanticLabel: 'Position',
-                value: s.placement,
-                options: const [
-                  SegmentOption(CaptionPlacement.bottom, 'Bottom'),
-                  SegmentOption(CaptionPlacement.top, 'Top'),
-                  SegmentOption(CaptionPlacement.corner, 'Corner'),
-                ],
-                onChanged: (v) => ctl.change((s) => s.copyWith(placement: v)),
+            if (!caps.android)
+              SettingRow(
+                title: 'Position',
+                trailing: Segmented<CaptionPlacement>(
+                  semanticLabel: 'Position',
+                  value: s.placement,
+                  options: const [
+                    SegmentOption(CaptionPlacement.bottom, 'Bottom'),
+                    SegmentOption(CaptionPlacement.top, 'Top'),
+                    SegmentOption(CaptionPlacement.corner, 'Corner'),
+                  ],
+                  onChanged: (v) => ctl.change((s) => s.copyWith(placement: v)),
+                ),
               ),
-            ),
             if (corner)
               SettingRow(
                 title: 'Corner',

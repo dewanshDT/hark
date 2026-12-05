@@ -5,6 +5,7 @@ import 'package:hark_settings/app/native_unavailable.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/history_list.dart';
 import 'package:hark_settings/data/models.dart';
+import 'package:hark_settings/data/platform.dart';
 import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/screens/history_screen.dart';
 import 'package:hark_settings/ui/ui.dart';
@@ -59,6 +60,9 @@ void main() {
       await t.pumpWidget(
         ProviderScope(
           overrides: [
+            platformCapabilitiesProvider.overrideWithValue(
+              PlatformCapabilities.desktop,
+            ),
             agentRepositoryProvider.overrideWithValue(agent),
             configRepositoryProvider.overrideWithValue(FakeConfigRepository()),
             modelsRepositoryProvider.overrideWithValue(FakeModelsRepository()),
@@ -106,6 +110,9 @@ void main() {
       await t.pumpWidget(
         ProviderScope(
           overrides: [
+            platformCapabilitiesProvider.overrideWithValue(
+              PlatformCapabilities.desktop,
+            ),
             agentRepositoryProvider.overrideWithValue(agent),
             historyRepositoryProvider.overrideWithValue(history),
             configRepositoryProvider.overrideWithValue(FakeConfigRepository()),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../section_page.dart';
@@ -53,6 +54,7 @@ class AboutSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = HarkColors.of(context);
+    final caps = ref.watch(platformCapabilitiesProvider);
     final update =
         ref.watch(updateStatusProvider).value ?? const UpdateStatus();
     final settings = ref.watch(settingsProvider).value;
@@ -76,7 +78,7 @@ class AboutSection extends ConsumerWidget {
 
     return SectionPage(
       title: 'About',
-      subtitle: 'Hark runs on this Mac. Nothing you say leaves it.',
+      subtitle: caps.say('Hark runs on this Mac. Nothing you say leaves it.'),
       children: [
         Row(
           children: [
@@ -98,10 +100,11 @@ class AboutSection extends ConsumerWidget {
         SettingGroup(
           children: [
             SettingRow(title: 'Hark version', trailing: _Value(version ?? '—')),
-            SettingRow(
-              title: 'Settings app version',
-              trailing: _Value(settingsVersion ?? '—'),
-            ),
+            if (!caps.android)
+              SettingRow(
+                title: 'Settings app version',
+                trailing: _Value(settingsVersion ?? '—'),
+              ),
             SettingRow(
               title: 'Speech engine',
               description: 'The model that turns your voice into text.',
@@ -110,23 +113,28 @@ class AboutSection extends ConsumerWidget {
             SettingRow(
               title: 'Data folder',
               description: paths?.dataDir,
-              trailing: HarkButton(
-                label: 'Reveal in Finder',
-                onPressed: paths == null
-                    ? null
-                    : () => revealPath(ref, paths.dataDir),
-              ),
+              trailing: !caps.hasFolders
+                  ? null
+                  : HarkButton(
+                      label: 'Reveal in Finder',
+                      onPressed: paths == null
+                          ? null
+                          : () => revealPath(ref, paths.dataDir),
+                    ),
             ),
-            SettingRow(
-              title: 'Logs',
-              description: paths?.logDir,
-              trailing: HarkButton(
-                label: 'Reveal in Finder',
-                onPressed: paths == null
+            if (caps.hasFolders)
+              SettingRow(
+                title: 'Logs',
+                description: paths?.logDir,
+                trailing: !caps.hasFolders
                     ? null
-                    : () => revealPath(ref, paths.logDir),
+                    : HarkButton(
+                        label: 'Reveal in Finder',
+                        onPressed: paths == null
+                            ? null
+                            : () => revealPath(ref, paths.logDir),
+                      ),
               ),
-            ),
           ],
         ),
         Semantics(
@@ -144,9 +152,10 @@ class AboutSection extends ConsumerWidget {
                 onUpdate: agent.downloadUpdate,
                 onCancel: agent.cancelUpdate,
                 onInstall: agent.installUpdate,
+                installLabel: caps.android ? 'Install' : 'Restart and update',
               ),
             ),
-            if (!signingReady)
+            if (!signingReady && !caps.android)
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
                 child: InlineError(message: signingNotice),
@@ -160,15 +169,22 @@ class AboutSection extends ConsumerWidget {
                 ),
               ),
             if (update.phase == UpdatePhase.installing)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 4, 16, 14),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
                 child: Row(
                   children: [
-                    HarkSpinner(),
-                    SizedBox(width: 10),
-                    Text('Updating… Hark will reopen'),
+                    const HarkSpinner(),
+                    const SizedBox(width: 10),
+                    Text(
+                      caps.android ? 'Updating…' : 'Updating… Hark will reopen',
+                    ),
                   ],
                 ),
+              ),
+            if (update.phase == UpdatePhase.ready && update.reason != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: InlineError(message: update.reason!),
               ),
             if (update.phase == UpdatePhase.failed)
               Padding(
@@ -193,8 +209,9 @@ class AboutSection extends ConsumerWidget {
               ),
             SettingRow(
               title: 'Check automatically',
-              description:
-                  'Looks for a new version when Hark starts and once a day. It only contacts github.com, and never installs by itself.',
+              description: caps.android
+                  ? 'Looks for a new version when Hark opens. It only contacts github.com, and never installs by itself.'
+                  : 'Looks for a new version when Hark starts and once a day. It only contacts github.com, and never installs by itself.',
               trailing: HarkSwitch(
                 semanticLabel: 'Check automatically',
                 value: settings?.autoCheckUpdates ?? true,
@@ -248,6 +265,7 @@ class _UpdateAction extends StatelessWidget {
     required this.onUpdate,
     required this.onCancel,
     required this.onInstall,
+    this.installLabel = 'Restart and update',
   });
 
   final UpdateStatus update;
@@ -256,6 +274,7 @@ class _UpdateAction extends StatelessWidget {
   final VoidCallback onUpdate;
   final VoidCallback onCancel;
   final VoidCallback onInstall;
+  final String installLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -275,7 +294,7 @@ class _UpdateAction extends StatelessWidget {
         onPressed: only(onCancel),
       ),
       UpdatePhase.ready => HarkButton(
-        label: 'Restart and update',
+        label: installLabel,
         variant: HarkButtonVariant.primary,
         onPressed: only(onInstall),
       ),

@@ -594,6 +594,32 @@ final galleryEntries = <GalleryEntry>[
     (_) => const StepDots(count: 6, current: 2),
   ),
   GalleryEntry(
+    'Step bars',
+    'StepBars',
+    'The phone\'s step progress: one bar per step, full width.',
+    (_) => const StepBars(count: 4, current: 1),
+  ),
+  GalleryEntry(
+    'Navigation row',
+    'NavRow',
+    'Opens a page. Title, the current state in one line, a chevron; 56 px tall for touch.',
+    (_) => SettingGroup(
+      children: [
+        NavRow(
+          title: 'Captions',
+          description: 'Above the keyboard · 17 px',
+          onTap: () {},
+        ),
+        NavRow(
+          title: 'General',
+          description: 'One permission is missing',
+          attention: true,
+          onTap: () {},
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
     'Icons',
     'HarkIcon',
     '20 px grid, 1.6 px round strokes. The caption band is the Hark mark.',

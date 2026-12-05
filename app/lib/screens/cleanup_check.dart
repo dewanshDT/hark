@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/models.dart';
+import '../data/platform.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
 
@@ -20,6 +21,7 @@ class CleanupCheckPanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final caps = ref.watch(platformCapabilitiesProvider);
     final s = ref.watch(settingsProvider).value;
     if (s == null) return const SizedBox.shrink();
     final c = HarkColors.of(context);
@@ -63,7 +65,9 @@ class CleanupCheckPanel extends ConsumerWidget {
             Expanded(
               child: Text(
                 s.cleanupEnabled
-                    ? 'The clean-up model$size is not on this Mac yet.'
+                    ? caps.say(
+                        'The clean-up model$size is not on this Mac yet.',
+                      )
                     : 'Needs a one-time download$size. Turning clean-up on starts it.',
                 style: HarkType.small.copyWith(color: c.muted),
               ),
@@ -81,7 +85,7 @@ class CleanupCheckPanel extends ConsumerWidget {
         );
       case CleanupStage.checking:
         return Text(
-          'Checking it is fast enough on this Mac…',
+          caps.say('Checking it is fast enough on this Mac…'),
           style: HarkType.small.copyWith(color: c.muted),
         );
       case CleanupStage.failed:
@@ -90,7 +94,7 @@ class CleanupCheckPanel extends ConsumerWidget {
             Expanded(
               child: Text(
                 setup.error == null
-                    ? "Couldn't time this model on this Mac."
+                    ? caps.say("Couldn't time this model on this Mac.")
                     : "Couldn't get the clean-up model: ${setup.error}",
                 style: HarkType.small.copyWith(color: c.muted),
               ),
@@ -110,7 +114,7 @@ class CleanupCheckPanel extends ConsumerWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Measured $measured on this Mac. Fast enough.',
+              caps.say('Measured $measured on this Mac. Fast enough.'),
               style: HarkType.small.copyWith(color: c.muted),
             ),
           ),
@@ -132,8 +136,9 @@ class CleanupCheckPanel extends ConsumerWidget {
           (best, m) => best == null || m.memoryMb < best.memoryMb ? m : best,
         );
     return HarkBanner(
-      message:
-          "Clean-up is too slow on this Mac: $measured, and a quick insert should take about a second. It's off for now.",
+      message: caps.say(
+        "Clean-up is too slow on this Mac: $measured, and a quick insert should take about a second. It's off for now.",
+      ),
       actions: [
         HarkButton(
           label: 'Turn on anyway',

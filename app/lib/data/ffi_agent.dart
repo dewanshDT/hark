@@ -183,7 +183,7 @@ class FfiAgentRepository implements AgentRepository {
 
   static String _wire(HarkPermission p) => switch (p) {
     HarkPermission.microphone => 'microphone',
-    HarkPermission.accessibility => 'accessibility',
+    _ => 'accessibility',
   };
 
   @override

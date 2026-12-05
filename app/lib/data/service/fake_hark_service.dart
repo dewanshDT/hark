@@ -35,8 +35,10 @@ class FakeHarkService implements HarkService {
   }
 
   @override
-  Future<void> openAccessibilitySettings() async =>
-      _grant('openAccessibilitySettings', (s) => s.copyWith(accessibility: true));
+  Future<void> openAccessibilitySettings() async => _grant(
+    'openAccessibilitySettings',
+    (s) => s.copyWith(accessibility: true),
+  );
 
   @override
   Future<void> requestOverlayPermission() async =>

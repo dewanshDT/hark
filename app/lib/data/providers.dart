@@ -11,6 +11,11 @@ import 'ffi_history.dart';
 import 'ffi_models.dart';
 import 'ffi_system.dart';
 import 'models.dart';
+import 'platform.dart';
+import 'service/fake_hark_service.dart';
+import 'service/hark_service.dart';
+import 'service/method_channel_hark_service.dart';
+import 'android_agent.dart';
 import 'repositories.dart';
 
 /// True once the native library has loaded; main overrides it. Tests and Widgetbook keep the
@@ -32,18 +37,56 @@ final modelsRepositoryProvider = Provider<ModelsRepository>(
       ? FfiModelsRepository()
       : FakeModelsRepository(),
 );
+final harkServiceProvider = Provider<HarkService>((ref) {
+  final caps = ref.watch(platformCapabilitiesProvider);
+  if (!caps.android) return const NoopHarkService();
+  return ref.watch(nativeReadyProvider)
+      ? MethodChannelHarkService()
+      : FakeHarkService();
+});
+
+final androidUpdaterProvider = Provider<AndroidUpdater>(
+  (ref) => ref.watch(nativeReadyProvider)
+      ? FfiAndroidUpdater()
+      : FakeAndroidUpdater(),
+);
+
 final agentRepositoryProvider = Provider<AgentRepository>((ref) {
+  if (ref.watch(platformCapabilitiesProvider).android) {
+    final native = ref.watch(nativeReadyProvider);
+    final config = ref.watch(configRepositoryProvider);
+    final repo = AndroidAgentRepository(
+      service: ref.watch(harkServiceProvider),
+      updater: ref.watch(androidUpdaterProvider),
+      storage: native
+          ? null
+          : () async => const StorageFigures(
+              modelsMb: 0,
+              modelCount: 0,
+              recordingsMb: 0,
+              recordingCount: 0,
+            ),
+      autoCheck: native
+          ? () async => (await config.get()).autoCheckUpdates
+          : null,
+    );
+    ref.onDispose(repo.dispose);
+    return repo;
+  }
   if (!ref.watch(nativeReadyProvider)) return FakeAgentRepository();
   final repo = FfiAgentRepository();
   ref.onDispose(repo.dispose);
   return repo;
 });
 
-final systemRepositoryProvider = Provider<SystemRepository>(
-  (ref) => ref.watch(nativeReadyProvider)
+final systemRepositoryProvider = Provider<SystemRepository>((ref) {
+  if (ref.watch(platformCapabilitiesProvider).android) {
+    return AndroidSystemRepository(ref.watch(androidUpdaterProvider));
+  }
+  return ref.watch(nativeReadyProvider)
       ? const FfiSystemRepository()
-      : FakeSystemRepository(),
-);
+      : FakeSystemRepository();
+});
 
 /// Whether macOS leaves fn alone; [FnKeyController.free] changes it.
 class FnKeyController extends AsyncNotifier<FnKeyState> {
@@ -443,3 +486,8 @@ class CleanupAutoApplied extends Notifier<Set<String>> {
 
   void mark(String id) => state = {...state, id};
 }
+
+/// The Android service's status; always stopped on desktop.
+final serviceStatusProvider = StreamProvider<ServiceStatus>(
+  (ref) => ref.watch(harkServiceProvider).watch(),
+);

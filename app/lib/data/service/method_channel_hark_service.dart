@@ -6,12 +6,9 @@ import 'hark_service.dart';
 
 /// [HarkService] over the Kotlin service's channels.
 class MethodChannelHarkService implements HarkService {
-  MethodChannelHarkService({
-    MethodChannel? methods,
-    EventChannel? events,
-  }) : _methods = methods ?? const MethodChannel('dev.dewansh.hark/service'),
-       _events =
-           events ?? const EventChannel('dev.dewansh.hark/service/events');
+  MethodChannelHarkService({MethodChannel? methods, EventChannel? events})
+    : _methods = methods ?? const MethodChannel('dev.dewansh.hark/service'),
+      _events = events ?? const EventChannel('dev.dewansh.hark/service/events');
 
   final MethodChannel _methods;
   final EventChannel _events;
@@ -45,7 +42,8 @@ class MethodChannelHarkService implements HarkService {
   }
 
   @override
-  Future<void> openAccessibilitySettings() => _call('openAccessibilitySettings');
+  Future<void> openAccessibilitySettings() =>
+      _call('openAccessibilitySettings');
 
   @override
   Future<void> requestOverlayPermission() => _call('requestOverlayPermission');

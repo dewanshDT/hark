@@ -1,3 +1,4 @@
+import '../data/platform.dart';
 import '../ui/ui.dart';
 
 /// D34 order. History keeps its own route but sits in the sidebar between
@@ -32,8 +33,19 @@ enum SettingsSection {
   }
 }
 
+/// The phone's home list; the Mac opens on General instead.
+const homePath = '/home';
+
+/// Where the app lands once first run is done.
+String entryPath(PlatformCapabilities caps) =>
+    caps.compact ? homePath : SettingsSection.general.path;
+
+/// The sections the phone's home lists: all of them, in D34 order.
+const phoneSections = SettingsSection.values;
+
 enum WelcomeStep {
   welcome('welcome', 'Talk anywhere. Hark writes it down.'),
+  permissions('permissions', 'Let Hark work over any keyboard'),
   microphone('microphone', 'Let Hark hear you'),
   accessibility('accessibility', 'Let Hark type for you'),
   startMode('start-mode', 'How do you want to start?'),
@@ -52,4 +64,9 @@ enum WelcomeStep {
     }
     return null;
   }
+
+  /// The steps this platform walks through: six on the Mac, four on the phone.
+  static List<WelcomeStep> of(PlatformCapabilities caps) => caps.compact
+      ? const [welcome, permissions, cleanup, tryIt]
+      : const [welcome, microphone, accessibility, startMode, cleanup, tryIt];
 }

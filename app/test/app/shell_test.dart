@@ -3,13 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/app/router.dart';
 import 'package:hark_settings/app/sections.dart';
+import 'package:hark_settings/data/platform.dart';
+import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/ui/ui.dart';
 
 Future<void> pumpApp(WidgetTester t, String location) async {
   t.view.physicalSize = const Size(1100, 760);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(ProviderScope(child: HarkApp(initialLocation: location)));
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        platformCapabilitiesProvider.overrideWithValue(
+          PlatformCapabilities.desktop,
+        ),
+      ],
+      child: HarkApp(initialLocation: location),
+    ),
+  );
   await t.pumpAndSettle();
 }
 
