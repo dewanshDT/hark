@@ -5,8 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use directories::ProjectDirs;
+#[cfg(not(windows))]
+use interprocess::local_socket::{GenericFilePath, ToFsName};
+#[cfg(windows)]
+use interprocess::local_socket::{GenericNamespaced, ToNsName};
 use interprocess::local_socket::{
-    GenericFilePath, ListenerNonblockingMode, ListenerOptions, Name, ToFsName,
+    ListenerNonblockingMode, ListenerOptions, Name,
     traits::{Listener as _, Stream as _},
 };
 
@@ -42,8 +46,19 @@ pub fn socket_name(role: Role) -> io::Result<Name<'static>> {
     path_name(&socket_path(role)?)
 }
 
+#[cfg(not(windows))]
 fn path_name(path: &Path) -> io::Result<Name<'static>> {
     path.to_path_buf().to_fs_name::<GenericFilePath>()
+}
+
+/// Windows has no socket files, so the path only names a pipe (`\\.\pipe\hark-<hash of the path>`).
+#[cfg(windows)]
+fn path_name(path: &Path) -> io::Result<Name<'static>> {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    for b in path.to_string_lossy().to_lowercase().bytes() {
+        hash = (hash ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("hark-{hash:016x}").to_ns_name::<GenericNamespaced>()
 }
 
 /// Listens on `role`'s socket, creating its directory and replacing a stale socket file.
