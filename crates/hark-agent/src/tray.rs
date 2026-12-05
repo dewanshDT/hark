@@ -4,6 +4,7 @@ use crate::menu::MenuModel;
 use crate::ports::Tray;
 
 /// A tray that shows nothing.
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
 pub struct NullTray;
 
 impl Tray for NullTray {

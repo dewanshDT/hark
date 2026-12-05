@@ -73,6 +73,9 @@ jobs:
         with:
           shared-key: win-flutter
           cache-on-failure: true
+      - name: Fresh sherpa-onnx prebuilt libs
+        shell: bash
+        run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.44.8
@@ -114,6 +117,9 @@ jobs:
         with:
           shared-key: win-rust
           cache-on-failure: true
+      - name: Fresh sherpa-onnx prebuilt libs
+        shell: bash
+        run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
       - name: Build release binaries
         shell: bash
         run: cargo build --release -p hark-agent -p hark-worker -p hark-cli
