@@ -54,6 +54,9 @@ fn config_edits_are_surgical() {
     assert_eq!(s.caption_size, 20);
     assert_eq!(s.replacements.len(), 1);
     s.caption_size = 30;
+    s.caption_line_gap = 6;
+    s.caption_text_color = "#FFD60A".into();
+    s.caption_background_color = "#0A1F44".into();
     s.start_sound = true;
     s.cleanup_enabled = true;
     s.cleanup_model_id = "gemma3-1b".into();
@@ -70,6 +73,14 @@ fn config_edits_are_surgical() {
     assert_eq!(back.cleanup_model_id, "gemma3-1b");
     assert_eq!(back.replacements[0].heard, "x");
     assert_eq!(back.caption_size, 30);
+    assert_eq!(back.caption_line_gap, 6);
+    assert_eq!(
+        (
+            back.caption_text_color.as_str(),
+            back.caption_background_color.as_str()
+        ),
+        ("#FFD60A", "#0A1F44")
+    );
 }
 
 #[test]

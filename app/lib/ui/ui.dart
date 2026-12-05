@@ -11,6 +11,7 @@ export 'components/pressable.dart';
 export 'components/preview.dart';
 export 'components/rows.dart';
 export 'components/shell.dart';
+export 'components/swatches.dart';
 export 'icons.dart';
 export 'tokens.dart';
 export 'gallery.dart';

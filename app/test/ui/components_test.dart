@@ -5,6 +5,22 @@ import 'package:hark_settings/ui/ui.dart';
 import '../support.dart';
 
 void main() {
+  group('contrast', () {
+    test('matches the WCAG reference values', () {
+      expect(
+        contrastRatio(const Color(0xFFFFFFFF), const Color(0xFF000000)),
+        closeTo(21, 1e-6),
+      );
+      expect(
+        contrastRatio(const Color(0xFF777777), const Color(0xFFFFFFFF)),
+        closeTo(4.48, 0.02),
+      );
+      expect(parseHexColor('#ffd60a'), const Color(0xFFFFD60A));
+      expect(parseHexColor('FFD60A'), isNull);
+      expect(parseHexColor('#FFD60'), isNull);
+    });
+  });
+
   group('HarkButton', () {
     testWidgets('taps', (t) async {
       var n = 0;

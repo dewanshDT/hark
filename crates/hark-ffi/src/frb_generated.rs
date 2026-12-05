@@ -1686,6 +1686,9 @@ impl SseDecode for crate::api::config::FfiSettings {
         let mut var_captionSize = <i32>::sse_decode(deserializer);
         let mut var_captionLines = <i32>::sse_decode(deserializer);
         let mut var_captionBackground = <f64>::sse_decode(deserializer);
+        let mut var_captionLineGap = <i32>::sse_decode(deserializer);
+        let mut var_captionTextColor = <String>::sse_decode(deserializer);
+        let mut var_captionBackgroundColor = <String>::sse_decode(deserializer);
         let mut var_speechModelId = <String>::sse_decode(deserializer);
         let mut var_cleanupEnabled = <bool>::sse_decode(deserializer);
         let mut var_cleanupModelId = <String>::sse_decode(deserializer);
@@ -1712,6 +1715,9 @@ impl SseDecode for crate::api::config::FfiSettings {
             caption_size: var_captionSize,
             caption_lines: var_captionLines,
             caption_background: var_captionBackground,
+            caption_line_gap: var_captionLineGap,
+            caption_text_color: var_captionTextColor,
+            caption_background_color: var_captionBackgroundColor,
             speech_model_id: var_speechModelId,
             cleanup_enabled: var_cleanupEnabled,
             cleanup_model_id: var_cleanupModelId,
@@ -2396,6 +2402,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::config::FfiSettings {
             self.caption_size.into_into_dart().into_dart(),
             self.caption_lines.into_into_dart().into_dart(),
             self.caption_background.into_into_dart().into_dart(),
+            self.caption_line_gap.into_into_dart().into_dart(),
+            self.caption_text_color.into_into_dart().into_dart(),
+            self.caption_background_color.into_into_dart().into_dart(),
             self.speech_model_id.into_into_dart().into_dart(),
             self.cleanup_enabled.into_into_dart().into_dart(),
             self.cleanup_model_id.into_into_dart().into_dart(),
@@ -2689,6 +2698,9 @@ impl SseEncode for crate::api::config::FfiSettings {
         <i32>::sse_encode(self.caption_size, serializer);
         <i32>::sse_encode(self.caption_lines, serializer);
         <f64>::sse_encode(self.caption_background, serializer);
+        <i32>::sse_encode(self.caption_line_gap, serializer);
+        <String>::sse_encode(self.caption_text_color, serializer);
+        <String>::sse_encode(self.caption_background_color, serializer);
         <String>::sse_encode(self.speech_model_id, serializer);
         <bool>::sse_encode(self.cleanup_enabled, serializer);
         <String>::sse_encode(self.cleanup_model_id, serializer);

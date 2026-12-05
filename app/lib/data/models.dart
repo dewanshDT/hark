@@ -35,6 +35,9 @@ class HarkSettings {
     this.captionSize = 20,
     this.captionLines = 2,
     this.captionBackground = 0.8,
+    this.captionLineGap = 0,
+    this.captionTextColor = '#FFFFFF',
+    this.captionBackgroundColor = '#000000',
     this.speechModelId = 'moonshine-base',
     this.cleanupEnabled = false,
     this.cleanupModelId = 'qwen3-4b',
@@ -71,6 +74,9 @@ class HarkSettings {
   final int captionSize;
   final int captionLines;
   final double captionBackground;
+  final int captionLineGap;
+  final String captionTextColor;
+  final String captionBackgroundColor;
   final String speechModelId;
   final bool cleanupEnabled;
   final String cleanupModelId;
@@ -103,6 +109,9 @@ class HarkSettings {
     int? captionSize,
     int? captionLines,
     double? captionBackground,
+    int? captionLineGap,
+    String? captionTextColor,
+    String? captionBackgroundColor,
     String? speechModelId,
     bool? cleanupEnabled,
     String? cleanupModelId,
@@ -128,6 +137,10 @@ class HarkSettings {
     captionSize: captionSize ?? this.captionSize,
     captionLines: captionLines ?? this.captionLines,
     captionBackground: captionBackground ?? this.captionBackground,
+    captionLineGap: captionLineGap ?? this.captionLineGap,
+    captionTextColor: captionTextColor ?? this.captionTextColor,
+    captionBackgroundColor:
+        captionBackgroundColor ?? this.captionBackgroundColor,
     speechModelId: speechModelId ?? this.speechModelId,
     cleanupEnabled: cleanupEnabled ?? this.cleanupEnabled,
     cleanupModelId: cleanupModelId ?? this.cleanupModelId,

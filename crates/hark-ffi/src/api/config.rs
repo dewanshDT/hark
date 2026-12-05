@@ -48,6 +48,12 @@ pub struct FfiSettings {
     pub caption_lines: i32,
     /// Caption background opacity, 0 to 1.
     pub caption_background: f64,
+    /// Points between caption lines, 0 to 16.
+    pub caption_line_gap: i32,
+    /// Caption text colour, `#RRGGBB`.
+    pub caption_text_color: String,
+    /// Caption band colour, `#RRGGBB`.
+    pub caption_background_color: String,
     /// Speech model id.
     pub speech_model_id: String,
     /// Whether clean-up runs.
@@ -195,6 +201,9 @@ fn settings_of(cfg: &Config, text: &str) -> FfiSettings {
         caption_size: cfg.captions.size as i32,
         caption_lines: cfg.captions.lines as i32,
         caption_background: cfg.captions.background,
+        caption_line_gap: cfg.captions.line_gap as i32,
+        caption_text_color: cfg.captions.text_color.clone(),
+        caption_background_color: cfg.captions.background_color.clone(),
         speech_model_id: cfg.engine.name.clone(),
         cleanup_enabled: cfg.cleanup.backend != CleanupBackend::Off,
         cleanup_model_id: cleanup_id(&cfg.cleanup.model).into(),
@@ -243,6 +252,17 @@ fn entries(s: &FfiSettings) -> Vec<Entry> {
         ("captions", "size", i64::from(s.caption_size).into()),
         ("captions", "lines", i64::from(s.caption_lines).into()),
         ("captions", "background", s.caption_background.into()),
+        ("captions", "line_gap", i64::from(s.caption_line_gap).into()),
+        (
+            "captions",
+            "text_color",
+            s.caption_text_color.as_str().into(),
+        ),
+        (
+            "captions",
+            "background_color",
+            s.caption_background_color.as_str().into(),
+        ),
         (
             "cleanup",
             "backend",
