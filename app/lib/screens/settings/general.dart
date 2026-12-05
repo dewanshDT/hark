@@ -29,6 +29,16 @@ class GeneralSection extends ConsumerWidget {
               trailing: const ShortcutSetting(),
             ),
             SettingRow(
+              title: 'Language',
+              description: 'What you speak. More languages later.',
+              trailing: Segmented<String>(
+                semanticLabel: 'Language',
+                value: 'en',
+                options: const [SegmentOption('en', 'English')],
+                onChanged: null,
+              ),
+            ),
+            SettingRow(
               title: 'Start and stop',
               trailing: Segmented<StartMode>(
                 semanticLabel: 'Start and stop',

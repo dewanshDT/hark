@@ -72,6 +72,44 @@ void main() {
     });
   });
 
+  group('Language row', () {
+    testWidgets('English only, disabled', (t) async {
+      await Rig(settings: _done).pump(t, '/settings/general');
+      expect(find.text('Language'), findsWidgets);
+      expect(find.text('English'), findsOneWidget);
+      expect(find.textContaining('More languages later'), findsOneWidget);
+      final seg = t.widget<Segmented<String>>(
+        find.byWidgetPredicate(
+          (w) => w is Segmented && w.semanticLabel == 'Language',
+        ),
+      );
+      expect(seg.onChanged, isNull);
+    });
+  });
+
+  group('Memory actions', () {
+    testWidgets('Manage opens Speech model, Show in Finder reveals data', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/memory');
+      await t.tap(find.text('Show in Finder'));
+      await t.pumpAndSettle();
+      expect(rig.system.revealed, [rig.system.paths.dataDir]);
+      await t.tap(find.text('Manage'));
+      await t.pumpAndSettle();
+      expect(find.text('Speech model'), findsWidgets);
+      expect(find.text('Show in Finder'), findsNothing);
+    });
+  });
+
+  group('Vocabulary tip', () {
+    testWidgets('points to Always replace in History', (t) async {
+      await Rig(settings: _done).pump(t, '/settings/vocabulary');
+      expect(find.textContaining('select a word'), findsOneWidget);
+    });
+  });
+
   group('Captions', () {
     testWidgets('the preview follows every setting', (t) async {
       final rig = Rig(settings: _done);

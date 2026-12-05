@@ -39,6 +39,6 @@ Builds the hark-ffi Rust crate into the app.
     'DEFINES_MODULE' => 'YES',
     # Flutter.framework does not contain a i386 slice.
     'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386',
-    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/libhark_ffi.a -lbz2',
+    'OTHER_LDFLAGS' => '-force_load ${BUILT_PRODUCTS_DIR}/libhark_ffi.a -lbz2 -framework Carbon',
   }
 end
