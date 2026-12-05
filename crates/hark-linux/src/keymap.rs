@@ -30,7 +30,10 @@ pub fn chunks(text: &str) -> Vec<Chunk> {
     let mut out = Vec::new();
     let mut chars: Vec<char> = Vec::new();
     let mut keys: Vec<u32> = Vec::new();
-    for c in text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')) {
+    for c in text
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+    {
         let idx = match chars.iter().position(|&x| x == c) {
             Some(i) => i,
             None if chars.len() == MAX_KEYS => {

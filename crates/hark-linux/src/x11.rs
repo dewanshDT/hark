@@ -6,11 +6,9 @@ use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
 use x11rb::connection::Connection;
-use x11rb::protocol::xproto::{
-    ConnectionExt, GrabMode, KeyButMask, ModMask,
-};
-use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::protocol::Event;
+use x11rb::protocol::xproto::{ConnectionExt, GrabMode, KeyButMask, ModMask};
+use x11rb::protocol::xtest::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
 
 use crate::{Edge, Error, Result};
@@ -124,7 +122,10 @@ pub fn type_text(text: &str) -> Result<()> {
     }
     let sync = |c: &RustConnection| -> Result<()> {
         c.flush().map_err(Error::sys)?;
-        c.get_input_focus().map_err(Error::sys)?.reply().map_err(Error::sys)?;
+        c.get_input_focus()
+            .map_err(Error::sys)?
+            .reply()
+            .map_err(Error::sys)?;
         Ok(())
     };
     let chars: Vec<char> = text.chars().collect();
@@ -143,7 +144,8 @@ pub fn type_text(text: &str) -> Result<()> {
                 c => 0x0100_0000 + *c as u32,
             };
             // Filling every column keeps the server from reading a lone letter as a lower/upper pair.
-            conn.change_keyboard_mapping(1, *code, per as u8, &vec![sym; per]).map_err(Error::sys)?;
+            conn.change_keyboard_mapping(1, *code, per as u8, &vec![sym; per])
+                .map_err(Error::sys)?;
         }
         sync(&conn)?;
         for c in chunk {
@@ -151,13 +153,15 @@ pub fn type_text(text: &str) -> Result<()> {
                 continue;
             };
             for ty in [KEY_PRESS, KEY_RELEASE] {
-                conn.xtest_fake_input(ty, free[i], 0, root, 0, 0, 0).map_err(Error::sys)?;
+                conn.xtest_fake_input(ty, free[i], 0, root, 0, 0, 0)
+                    .map_err(Error::sys)?;
             }
         }
         sync(&conn)?;
         std::thread::sleep(std::time::Duration::from_millis(60));
         for code in free.iter().take(distinct.len()) {
-            conn.change_keyboard_mapping(1, *code, per as u8, &vec![0; per]).map_err(Error::sys)?;
+            conn.change_keyboard_mapping(1, *code, per as u8, &vec![0; per])
+                .map_err(Error::sys)?;
         }
         sync(&conn)?;
     }
@@ -177,13 +181,18 @@ pub fn fake_chord(keysyms: &[u32]) -> Result<()> {
         .map(|s| keycode_for(&conn, *s))
         .collect::<Result<Vec<_>>>()?;
     for c in &codes {
-        conn.xtest_fake_input(KEY_PRESS, *c, 0, root, 0, 0, 0).map_err(Error::sys)?;
+        conn.xtest_fake_input(KEY_PRESS, *c, 0, root, 0, 0, 0)
+            .map_err(Error::sys)?;
     }
     for c in codes.iter().rev() {
-        conn.xtest_fake_input(KEY_RELEASE, *c, 0, root, 0, 0, 0).map_err(Error::sys)?;
+        conn.xtest_fake_input(KEY_RELEASE, *c, 0, root, 0, 0, 0)
+            .map_err(Error::sys)?;
     }
     conn.flush().map_err(Error::sys)?;
-    conn.get_input_focus().map_err(Error::sys)?.reply().map_err(Error::sys)?;
+    conn.get_input_focus()
+        .map_err(Error::sys)?
+        .reply()
+        .map_err(Error::sys)?;
     Ok(())
 }
 
@@ -209,7 +218,8 @@ pub fn run_sink(timeout: std::time::Duration, want: usize) -> Result<String> {
     )
     .map_err(Error::sys)?;
     conn.map_window(win).map_err(Error::sys)?;
-    conn.set_input_focus(InputFocus::POINTER_ROOT, win, 0u32).map_err(Error::sys)?;
+    conn.set_input_focus(InputFocus::POINTER_ROOT, win, 0u32)
+        .map_err(Error::sys)?;
     conn.flush().map_err(Error::sys)?;
     eprintln!("ready");
     let setup = conn.setup();

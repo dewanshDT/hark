@@ -19,7 +19,12 @@ pub struct Focused {
 fn hypr_socket() -> Option<PathBuf> {
     let sig = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?;
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
-    Some(PathBuf::from(runtime).join("hypr").join(sig).join(".socket.sock"))
+    Some(
+        PathBuf::from(runtime)
+            .join("hypr")
+            .join(sig)
+            .join(".socket.sock"),
+    )
 }
 
 /// Asks Hyprland for the active window; `None` when not on Hyprland or nothing has focus.
@@ -36,7 +41,11 @@ fn parse_hyprland(json: &str) -> Option<Focused> {
     let class = v.get("class")?.as_str()?.to_owned();
     Some(Focused {
         class,
-        title: v.get("title").and_then(|t| t.as_str()).unwrap_or_default().to_owned(),
+        title: v
+            .get("title")
+            .and_then(|t| t.as_str())
+            .unwrap_or_default()
+            .to_owned(),
         pid: v.get("pid").and_then(|p| p.as_i64()).unwrap_or(0) as i32,
     })
 }

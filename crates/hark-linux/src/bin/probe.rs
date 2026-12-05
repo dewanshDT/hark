@@ -135,12 +135,20 @@ fn write_png(out: &std::path::Path) -> Result<()> {
         ..Default::default()
     };
     let raster = hark_overlay::soft::render(&plan(), &state).context("render")?;
-    let (rw, w, h) = (raster.width as usize, raster.width as usize + 80, raster.height as usize + 80);
+    let (rw, w, h) = (
+        raster.width as usize,
+        raster.width as usize + 80,
+        raster.height as usize + 80,
+    );
     let mut rgb = vec![0u8; w * h * 3];
     for y in 0..h {
         for x in 0..w {
             let t = x as f32 / w as f32;
-            let px = [(220.0 - 150.0 * t) as u8, (90.0 + 60.0 * t) as u8, (60.0 + 150.0 * t) as u8];
+            let px = [
+                (220.0 - 150.0 * t) as u8,
+                (90.0 + 60.0 * t) as u8,
+                (60.0 + 150.0 * t) as u8,
+            ];
             rgb[(y * w + x) * 3..][..3].copy_from_slice(&px);
         }
     }
@@ -152,7 +160,11 @@ fn write_png(out: &std::path::Path) -> Result<()> {
             *d = (u32::from(*s) + u32::from(*d) * (255 - a) / 255).min(255) as u8;
         }
     }
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(std::fs::File::create(out)?), w as u32, h as u32);
+    let mut enc = png::Encoder::new(
+        std::io::BufWriter::new(std::fs::File::create(out)?),
+        w as u32,
+        h as u32,
+    );
     enc.set_color(png::ColorType::Rgb);
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header()?.write_image_data(&rgb)?;
@@ -177,8 +189,8 @@ fn main() -> Result<()> {
         }
         Cmd::Portal { trigger, seconds } => {
             let (tx, rx) = mpsc::channel();
-            let _hotkey = portal::start("dictate", "Hold to dictate", &trigger, tx)
-                .context("portal bind")?;
+            let _hotkey =
+                portal::start("dictate", "Hold to dictate", &trigger, tx).context("portal bind")?;
             println!("bound; waiting for edges");
             edges(rx, seconds);
         }

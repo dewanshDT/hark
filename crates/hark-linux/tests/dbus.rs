@@ -30,7 +30,9 @@ fn start_bus() -> Option<(Bus, String)> {
         .spawn()
         .ok()?;
     let mut line = String::new();
-    BufReader::new(child.stdout.take()?).read_line(&mut line).ok()?;
+    BufReader::new(child.stdout.take()?)
+        .read_line(&mut line)
+        .ok()?;
     Some((Bus(child), line.trim().to_owned()))
 }
 
@@ -38,15 +40,30 @@ struct MockPortal {
     conn: std::sync::Mutex<Option<zbus::blocking::Connection>>,
 }
 
-fn respond(conn: &zbus::blocking::Connection, hdr: &Header<'_>, options: &HashMap<String, OwnedValue>, extra: HashMap<String, OwnedValue>) -> OwnedObjectPath {
+fn respond(
+    conn: &zbus::blocking::Connection,
+    hdr: &Header<'_>,
+    options: &HashMap<String, OwnedValue>,
+    extra: HashMap<String, OwnedValue>,
+) -> OwnedObjectPath {
     let token: String = options["handle_token"].downcast_ref::<String>().unwrap();
-    let sender = hdr.sender().unwrap().trim_start_matches(':').replace('.', "_");
+    let sender = hdr
+        .sender()
+        .unwrap()
+        .trim_start_matches(':')
+        .replace('.', "_");
     let path = format!("/org/freedesktop/portal/desktop/request/{sender}/{token}");
     let (conn, emit) = (conn.clone(), path.clone());
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(100));
-        conn.emit_signal(None::<&str>, emit.as_str(), REQUEST, "Response", &(0u32, extra))
-            .unwrap();
+        conn.emit_signal(
+            None::<&str>,
+            emit.as_str(),
+            REQUEST,
+            "Response",
+            &(0u32, extra),
+        )
+        .unwrap();
     });
     ObjectPath::try_from(path).unwrap().into()
 }
@@ -151,7 +168,8 @@ fn portal_edges_and_tray_registration() {
                 "org.freedesktop.portal.GlobalShortcuts",
                 member,
                 &(
-                    ObjectPath::try_from("/org/freedesktop/portal/desktop/session/test/hark").unwrap(),
+                    ObjectPath::try_from("/org/freedesktop/portal/desktop/session/test/hark")
+                        .unwrap(),
                     "dictate",
                     1u64,
                     HashMap::<String, Value>::new(),

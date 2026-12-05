@@ -11,10 +11,10 @@ use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
+use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::message::Type;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
-use zbus::MatchRule;
 
 use crate::{Edge, Error, Result};
 
@@ -72,7 +72,9 @@ fn wait(mut it: MessageIterator) -> Result<HashMap<String, OwnedValue>> {
     let (code, results): (u32, HashMap<String, OwnedValue>) =
         msg.body().deserialize().map_err(Error::sys)?;
     if code != 0 {
-        return Err(Error::System(format!("portal request ended with code {code}")));
+        return Err(Error::System(format!(
+            "portal request ended with code {code}"
+        )));
     }
     Ok(results)
 }
@@ -145,9 +147,9 @@ pub fn start(
                 Some("Deactivated") => Edge::Up,
                 _ => continue,
             };
-            let Ok((_, got, _, _)) = msg
-                .body()
-                .deserialize::<(OwnedObjectPath, String, u64, HashMap<String, OwnedValue>)>()
+            let Ok((_, got, _, _)) =
+                msg.body()
+                    .deserialize::<(OwnedObjectPath, String, u64, HashMap<String, OwnedValue>)>()
             else {
                 continue;
             };

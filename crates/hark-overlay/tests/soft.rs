@@ -71,5 +71,8 @@ fn bgra_is_what_wl_shm_argb8888_wants() {
     let r = render(&plan, &State::default()).expect("raster");
     let out = r.to_bgra();
     let i = r.rgba.chunks(4).position(|p| p[3] > 0).unwrap() * 4;
-    assert_eq!(&out[i..i + 4], &[r.rgba[i + 2], r.rgba[i + 1], r.rgba[i], r.rgba[i + 3]]);
+    assert_eq!(
+        &out[i..i + 4],
+        &[r.rgba[i + 2], r.rgba[i + 1], r.rgba[i], r.rgba[i + 3]]
+    );
 }

@@ -52,7 +52,11 @@ macro_rules! ignore {
         }
     )*};
 }
-ignore!(wl_seat::WlSeat, ZwpVirtualKeyboardManagerV1, ZwpVirtualKeyboardV1);
+ignore!(
+    wl_seat::WlSeat,
+    ZwpVirtualKeyboardManagerV1,
+    ZwpVirtualKeyboardV1
+);
 
 /// A connection holding one virtual keyboard.
 pub struct VirtualKeyboard {
@@ -95,7 +99,8 @@ impl VirtualKeyboard {
         for chunk in keymap::chunks(text) {
             let fd = memfd_create("hark-keymap", MemfdFlags::CLOEXEC).map_err(Error::sys)?;
             let mut file = std::fs::File::from(fd);
-            file.write_all(chunk.keymap.as_bytes()).map_err(Error::sys)?;
+            file.write_all(chunk.keymap.as_bytes())
+                .map_err(Error::sys)?;
             file.write_all(&[0]).map_err(Error::sys)?;
             self.keyboard
                 .keymap(XKB_V1, file.as_fd(), chunk.keymap.len() as u32 + 1);

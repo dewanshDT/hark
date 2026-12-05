@@ -35,14 +35,29 @@ fn main() {
             stable_words: 8,
         },
     };
-    let plan = layout(&model::build(&view, &cfg, false, &InterMeasure), &cfg, &InterMeasure);
-    let r = render(&plan, &State { scale: 2.0, ..State::default() }).expect("raster");
+    let plan = layout(
+        &model::build(&view, &cfg, false, &InterMeasure),
+        &cfg,
+        &InterMeasure,
+    );
+    let r = render(
+        &plan,
+        &State {
+            scale: 2.0,
+            ..State::default()
+        },
+    )
+    .expect("raster");
     let pad = 20;
     let (w, h) = (r.width as usize + pad * 2, r.height as usize + pad * 2);
     let mut px = vec![0u8; w * h * 4];
     for (i, p) in px.chunks_mut(4).enumerate() {
         let (x, y) = (i % w, i / w);
-        let c = if (x / 16 + y / 16) % 2 == 0 { [230, 140, 40] } else { [60, 120, 200] };
+        let c = if (x / 16 + y / 16) % 2 == 0 {
+            [230, 140, 40]
+        } else {
+            [60, 120, 200]
+        };
         p.copy_from_slice(&[c[0], c[1], c[2], 255]);
     }
     let src = r.to_straight();
