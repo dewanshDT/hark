@@ -383,20 +383,25 @@ class FakeModelsRepository implements ModelsRepository {
   @override
   Future<CleanupCheck> checkCleanup(String id) async {
     await Future<void>.delayed(tick);
-    return checks[id] ??
-        switch (id) {
-          'gemma3-1b' => const CleanupCheck(
-            modelId: 'gemma3-1b',
-            secondsPerSegment: 0.38,
-            keepChangedPct: 11.3,
-          ),
-          _ => CleanupCheck(
-            modelId: id,
-            secondsPerSegment: 1.05,
-            keepChangedPct: 0,
-          ),
-        };
+    final check = _check(id);
+    _replace(id, (m) => m.copyWith(secondsPerSegment: check.secondsPerSegment));
+    return check;
   }
+
+  CleanupCheck _check(String id) =>
+      checks[id] ??
+      switch (id) {
+        'gemma3-1b' => const CleanupCheck(
+          modelId: 'gemma3-1b',
+          secondsPerSegment: 0.38,
+          keepChangedPct: 11.3,
+        ),
+        _ => CleanupCheck(
+          modelId: id,
+          secondsPerSegment: 1.05,
+          keepChangedPct: 0,
+        ),
+      };
 }
 
 class FakeAgentRepository implements AgentRepository {
@@ -626,6 +631,8 @@ class FakeAgentRepository implements AgentRepository {
 
 class FakeSystemRepository implements SystemRepository {
   FakeSystemRepository({
+    this.fnKey = FnKeyState.taken,
+    this.fnKeyFails = false,
     this.signingReady = true,
     this.paths = const AboutPaths(
       dataDir: '/Users/me/Library/Application Support/Hark',
@@ -637,6 +644,19 @@ class FakeSystemRepository implements SystemRepository {
   final bool signingReady;
   final List<String> revealed = [];
   final List<String> opened = [];
+  FnKeyState fnKey;
+  final bool fnKeyFails;
+  int fnKeyFreed = 0;
+
+  @override
+  Future<FnKeyState> fnKeyState() async => fnKey;
+
+  @override
+  Future<FnKeyState> freeFnKey() async {
+    fnKeyFreed++;
+    if (fnKeyFails) throw StateError('fn key setting did not change');
+    return fnKey = FnKeyState.free;
+  }
 
   @override
   Future<AboutPaths> aboutPaths() async => paths;

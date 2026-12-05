@@ -131,7 +131,7 @@ class WelcomeFrame extends ConsumerWidget {
                           ),
                         const SizedBox(width: 8),
                         HarkButton(
-                          label: last ? 'Finish' : 'Continue',
+                          label: last ? 'Done' : 'Continue',
                           variant: HarkButtonVariant.primary,
                           onPressed: canGo
                               ? () => last

@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../permission_rows.dart';
 import '../section_page.dart';
+import 'auto_stop_row.dart';
 import 'shortcut_setting.dart';
 
 class GeneralSection extends ConsumerWidget {
@@ -28,6 +29,16 @@ class GeneralSection extends ConsumerWidget {
               trailing: const ShortcutSetting(),
             ),
             SettingRow(
+              title: 'Language',
+              description: 'What you speak. More languages later.',
+              trailing: Segmented<String>(
+                semanticLabel: 'Language',
+                value: 'en',
+                options: const [SegmentOption('en', 'English')],
+                onChanged: null,
+              ),
+            ),
+            SettingRow(
               title: 'Start and stop',
               trailing: Segmented<StartMode>(
                 semanticLabel: 'Start and stop',
@@ -39,6 +50,7 @@ class GeneralSection extends ConsumerWidget {
                 onChanged: (v) => ctl.change((s) => s.copyWith(startMode: v)),
               ),
             ),
+            if (s.startMode == StartMode.toggle) const AutoStopRow(),
             SettingRow(
               title: 'When you finish',
               trailing: Segmented<InsertMode>(

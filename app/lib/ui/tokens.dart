@@ -146,11 +146,8 @@ abstract final class HarkType {
     height: height,
   );
 
-  static TextStyle _t(TokenStyle t) => _s(
-    t.size,
-    FontWeight.values[t.weight ~/ 100 - 1],
-    height: t.height,
-  );
+  static TextStyle _t(TokenStyle t) =>
+      _s(t.size, FontWeight.values[t.weight ~/ 100 - 1], height: t.height);
 
   static final title = _t(TokenType.title);
   static final heading = _t(TokenType.heading);

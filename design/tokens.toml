@@ -116,6 +116,14 @@ toastTextSize = 14.0
 wordFadeSeconds = 0.25
 pulseSeconds = 1.2
 fadeOutSeconds = 0.3
+meterBarWidth = 3.0
+meterBarGap = 2.0
+meterMinHeight = 4.0
+meterMaxHeight = 12.0
+tickerWidth = 380.0
+tickerPaddingX = 16.0
+tickerPaddingY = 6.0
+tickerFade = 40.0
 
 [type]
 family = "Inter"

@@ -14,6 +14,10 @@ impl HotkeyInner {
     pub(crate) fn set_shortcut(&self, _: Shortcut) {}
 
     pub(crate) fn set_recording(&self, _: bool) {}
+
+    pub(crate) fn set_paste_shortcut(&self, _: Option<Shortcut>) {}
+
+    pub(crate) fn set_can_paste(&self, _: bool) {}
 }
 
 pub(crate) fn permissions() -> Permissions {
@@ -77,4 +81,12 @@ pub(crate) fn secure_input() -> Option<SecureInput> {
 
 pub(crate) fn focused_field() -> crate::text::Field {
     crate::text::Field::Unknown
+}
+
+pub(crate) fn fn_key_raw() -> Result<Option<i32>> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn set_fn_key_raw(_: i32) -> Result<()> {
+    Err(Error::Unsupported)
 }

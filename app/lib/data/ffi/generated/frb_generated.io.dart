@@ -8,6 +8,7 @@ import 'api/config.dart';
 import 'api/history.dart';
 import 'api/models.dart';
 import 'api/setup.dart';
+import 'api/speech.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
@@ -104,6 +105,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiDownloadEvent dco_decode_ffi_download_event(dynamic raw);
 
   @protected
+  FfiFnKey dco_decode_ffi_fn_key(dynamic raw);
+
+  @protected
   FfiHistoryEntry dco_decode_ffi_history_entry(dynamic raw);
 
   @protected
@@ -126,6 +130,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiStorage dco_decode_ffi_storage(dynamic raw);
+
+  @protected
+  FfiTranscription dco_decode_ffi_transcription(dynamic raw);
 
   @protected
   FfiUpdateStatus dco_decode_ffi_update_status(dynamic raw);
@@ -281,6 +288,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiDownloadEvent sse_decode_ffi_download_event(SseDeserializer deserializer);
 
   @protected
+  FfiFnKey sse_decode_ffi_fn_key(SseDeserializer deserializer);
+
+  @protected
   FfiHistoryEntry sse_decode_ffi_history_entry(SseDeserializer deserializer);
 
   @protected
@@ -303,6 +313,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiStorage sse_decode_ffi_storage(SseDeserializer deserializer);
+
+  @protected
+  FfiTranscription sse_decode_ffi_transcription(SseDeserializer deserializer);
 
   @protected
   FfiUpdateStatus sse_decode_ffi_update_status(SseDeserializer deserializer);
@@ -498,6 +511,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   );
 
   @protected
+  void sse_encode_ffi_fn_key(FfiFnKey self, SseSerializer serializer);
+
+  @protected
   void sse_encode_ffi_history_entry(
     FfiHistoryEntry self,
     SseSerializer serializer,
@@ -532,6 +548,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   void sse_encode_ffi_storage(FfiStorage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ffi_transcription(
+    FfiTranscription self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ffi_update_status(

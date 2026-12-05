@@ -45,6 +45,23 @@ final systemRepositoryProvider = Provider<SystemRepository>(
       : FakeSystemRepository(),
 );
 
+/// Whether macOS leaves fn alone; [FnKeyController.free] changes it.
+class FnKeyController extends AsyncNotifier<FnKeyState> {
+  @override
+  Future<FnKeyState> build() =>
+      ref.watch(systemRepositoryProvider).fnKeyState();
+
+  Future<void> free() async {
+    state = await AsyncValue.guard(
+      () => ref.read(systemRepositoryProvider).freeFnKey(),
+    );
+  }
+}
+
+final fnKeyProvider = AsyncNotifierProvider<FnKeyController, FnKeyState>(
+  FnKeyController.new,
+);
+
 final aboutPathsProvider = FutureProvider<AboutPaths>(
   (ref) => ref.watch(systemRepositoryProvider).aboutPaths(),
 );
@@ -376,6 +393,7 @@ class CleanupSetup extends Notifier<CleanupSetupState> {
     try {
       final check = await ref.read(modelsRepositoryProvider).checkCleanup(id);
       if (!ref.mounted) return;
+      ref.invalidate(modelsProvider(ModelKind.cleanup));
       state = CleanupSetupState(CleanupStage.checked, check: check);
       if (_decide) {
         _decide = false;

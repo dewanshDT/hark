@@ -33,6 +33,7 @@ const _placement = {
   CaptionPlacement.bottom: 'bottom',
   CaptionPlacement.top: 'top',
   CaptionPlacement.corner: 'corner',
+  CaptionPlacement.compact: 'compact',
 };
 const _side = {Side.left: 'left', Side.right: 'right'};
 const _alignment = {
@@ -48,6 +49,7 @@ const _loadPolicy = {
 HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
   shortcut: s.shortcut,
   startMode: _byName(StartMode.values, s.startMode, _startMode),
+  autoStopSeconds: s.autoStopS,
   insertMode: _byName(InsertMode.values, s.insertMode, _insertMode),
   openAtLogin: s.openAtLogin,
   startSound: s.startSound,
@@ -63,6 +65,7 @@ HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
   captionBackgroundColor: s.captionBackgroundColor,
   speechModelId: s.speechModelId,
   cleanupEnabled: s.cleanupEnabled,
+  removeFillers: s.removeFillers,
   cleanupModelId: s.cleanupModelId,
   vocabulary: s.vocabulary,
   replacements: {for (final r in s.replacements) r.heard: r.meant},
@@ -78,6 +81,7 @@ HarkSettings _fromFfi(FfiSettings s) => HarkSettings(
 FfiSettings _toFfi(HarkSettings s) => FfiSettings(
   shortcut: s.shortcut,
   startMode: _startMode[s.startMode]!,
+  autoStopS: s.autoStopSeconds,
   insertMode: _insertMode[s.insertMode]!,
   openAtLogin: s.openAtLogin,
   startSound: s.startSound,
@@ -93,6 +97,7 @@ FfiSettings _toFfi(HarkSettings s) => FfiSettings(
   captionBackgroundColor: s.captionBackgroundColor,
   speechModelId: s.speechModelId,
   cleanupEnabled: s.cleanupEnabled,
+  removeFillers: s.removeFillers,
   cleanupModelId: s.cleanupModelId,
   vocabulary: s.vocabulary,
   replacements: [

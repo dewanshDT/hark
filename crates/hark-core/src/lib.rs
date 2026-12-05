@@ -5,6 +5,7 @@
 //! unit-testable in isolation.
 
 pub mod cleanup;
+pub mod fillers;
 pub mod locality;
 pub mod segment;
 pub mod session;

@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `active`, `dir_size`, `find_hark_rs`, `model_of`, `save_speed`, `speeds`, `store`, `tempdir`
+// These functions are ignored because they are not marked as `pub`: `active`, `checks`, `dir_size`, `find_hark_rs`, `model_of`, `save_check`, `save_speed`, `speeds`, `store`, `tempdir`
 
 /// Models of one kind (`speech` or `cleanup`) with their install state.
 Future<List<FfiModel>> modelsList({required String kind}) =>
@@ -129,6 +129,9 @@ class FfiModel {
   /// Times real time on this device, if measured.
   final double? speed;
 
+  /// Clean-up models: seconds per sentence from the last check on this device.
+  final double? secondsPerSegment;
+
   /// Memory while working.
   final int memoryMb;
 
@@ -146,6 +149,7 @@ class FfiModel {
     required this.status,
     required this.accuracy,
     this.speed,
+    this.secondsPerSegment,
     required this.memoryMb,
     required this.diskMb,
     required this.recommended,
@@ -160,6 +164,7 @@ class FfiModel {
       status.hashCode ^
       accuracy.hashCode ^
       speed.hashCode ^
+      secondsPerSegment.hashCode ^
       memoryMb.hashCode ^
       diskMb.hashCode ^
       recommended.hashCode;
@@ -176,6 +181,7 @@ class FfiModel {
           status == other.status &&
           accuracy == other.accuracy &&
           speed == other.speed &&
+          secondsPerSegment == other.secondsPerSegment &&
           memoryMb == other.memoryMb &&
           diskMb == other.diskMb &&
           recommended == other.recommended;

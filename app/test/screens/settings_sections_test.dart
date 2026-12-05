@@ -48,6 +48,18 @@ void main() {
       expect(s.startSound, isTrue);
     });
 
+    testWidgets('stop after silence shows only in tap mode', (t) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/general');
+      expect(find.text('Stop after silence'), findsNothing);
+      await t.tap(_segment('Start and stop', 'Press to toggle'));
+      await t.pumpAndSettle();
+      expect(find.text('Stop after silence'), findsOneWidget);
+      await t.tap(_segment('Stop after silence', '8 s'));
+      await t.pumpAndSettle();
+      expect((await rig.settings).autoStopSeconds, 8);
+    });
+
     testWidgets('the shortcut prefix follows the start mode', (t) async {
       await Rig(settings: _done).pump(t, '/settings/general');
       expect(
@@ -57,6 +69,44 @@ void main() {
       await t.tap(_segment('Start and stop', 'Press to toggle'));
       await t.pumpAndSettle();
       expect(t.widget<ShortcutField>(find.byType(ShortcutField)).prefix, 'Tap');
+    });
+  });
+
+  group('Language row', () {
+    testWidgets('English only, disabled', (t) async {
+      await Rig(settings: _done).pump(t, '/settings/general');
+      expect(find.text('Language'), findsWidgets);
+      expect(find.text('English'), findsOneWidget);
+      expect(find.textContaining('More languages later'), findsOneWidget);
+      final seg = t.widget<Segmented<String>>(
+        find.byWidgetPredicate(
+          (w) => w is Segmented && w.semanticLabel == 'Language',
+        ),
+      );
+      expect(seg.onChanged, isNull);
+    });
+  });
+
+  group('Memory actions', () {
+    testWidgets('Manage opens Speech model, Show in Finder reveals data', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/memory');
+      await t.tap(find.text('Show in Finder'));
+      await t.pumpAndSettle();
+      expect(rig.system.revealed, [rig.system.paths.dataDir]);
+      await t.tap(find.text('Manage'));
+      await t.pumpAndSettle();
+      expect(find.text('Speech model'), findsWidgets);
+      expect(find.text('Show in Finder'), findsNothing);
+    });
+  });
+
+  group('Vocabulary tip', () {
+    testWidgets('points to Always replace in History', (t) async {
+      await Rig(settings: _done).pump(t, '/settings/vocabulary');
+      expect(find.textContaining('select a word'), findsOneWidget);
     });
   });
 
@@ -85,6 +135,24 @@ void main() {
       expect(s.captionLines, 3);
       expect(s.captionBackground, closeTo(0.6, 1e-9));
     });
+
+    testWidgets(
+      'Compact shows the one-line preview and hides multi-line rows',
+      (t) async {
+        final rig = Rig(settings: _done);
+        await rig.pump(t, '/settings/captions');
+        await t.tap(_segment('Position', 'Compact'));
+        await t.pumpAndSettle();
+        expect(
+          t.widget<CaptionStage>(find.byType(CaptionStage)).placement,
+          CaptionAnchor.compact,
+        );
+        expect(find.byType(CaptionTicker), findsOneWidget);
+        expect(find.byType(CaptionBand), findsNothing);
+        expect(find.text('Lines on screen'), findsNothing);
+        expect((await rig.settings).placement, CaptionPlacement.compact);
+      },
+    );
 
     testWidgets('spacing and colours reach the preview and the config', (
       t,
@@ -232,6 +300,27 @@ void main() {
       expect((await rig.settings).cleanupEnabled, isTrue);
       expect(find.byType(ModelTile), findsNWidgets(2));
       expect(find.byType(BeforeAfter), findsOneWidget);
+    });
+
+    testWidgets('the filler switch writes the setting and the list shows', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/clean-up');
+      expect((await rig.settings).removeFillers, isTrue);
+      expect(find.byType(FixChips), findsOneWidget);
+      await t.tap(_switch('Remove filler words'));
+      await t.settle();
+      expect((await rig.settings).removeFillers, isFalse);
+    });
+
+    testWidgets('models show their measured time or Not measured', (t) async {
+      final rig = Rig(
+        settings: const HarkSettings(firstRunDone: true, cleanupEnabled: true),
+      );
+      await rig.pump(t, '/settings/clean-up');
+      expect(find.textContaining('per sentence here'), findsOneWidget);
+      expect(find.text('Not measured'), findsOneWidget);
     });
 
     testWidgets('a slow model shows the banner with both ways out', (t) async {

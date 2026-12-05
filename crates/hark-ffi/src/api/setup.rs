@@ -62,3 +62,30 @@ pub fn about_paths() -> anyhow::Result<FfiAboutPaths> {
         log_dir: log_dir.display().to_string(),
     })
 }
+
+/// What the fn key does on its own in macOS.
+pub enum FfiFnKey {
+    /// "Do Nothing": fn is free for Hark.
+    DoNothing,
+    /// Something else (emoji picker, dictation, input source) or never set.
+    Other,
+    /// Not macOS.
+    Unsupported,
+}
+
+fn fn_key_of(action: hark_platform::FnKeyAction) -> FfiFnKey {
+    match action {
+        hark_platform::FnKeyAction::DoNothing => FfiFnKey::DoNothing,
+        _ => FfiFnKey::Other,
+    }
+}
+
+/// Reads "Press fn key to" for the current user.
+pub fn fn_key_state() -> FfiFnKey {
+    hark_platform::fn_key_action().map_or(FfiFnKey::Unsupported, fn_key_of)
+}
+
+/// Sets "Press fn key to" to "Do Nothing", reads it back, and errors if it did not stick.
+pub fn fn_key_set_do_nothing() -> anyhow::Result<FfiFnKey> {
+    Ok(fn_key_of(hark_platform::set_fn_key_do_nothing()?))
+}

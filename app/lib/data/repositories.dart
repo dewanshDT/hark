@@ -108,6 +108,12 @@ abstract interface class AgentRepository {
 abstract interface class SystemRepository {
   Future<AboutPaths> aboutPaths();
 
+  /// Whether macOS leaves the fn key alone.
+  Future<FnKeyState> fnKeyState();
+
+  /// Sets fn to "Do Nothing" and confirms it; throws when it did not stick.
+  Future<FnKeyState> freeFnKey();
+
   /// Shows a folder in Finder.
   Future<void> reveal(String path);
 
