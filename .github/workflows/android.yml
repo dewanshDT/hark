@@ -54,6 +54,10 @@ jobs:
           cargo test -p hark-session
           cargo test -p hark-ffi --features android-host --lib
           cargo clippy -p hark-session -p hark-ffi --features hark-ffi/android-host --all-targets -- -D warnings
+      - name: Reset the sherpa cache (the host build and the Android builds share it)
+        run: |
+          rm -rf target/sherpa-onnx-prebuilt
+          cargo clean -p sherpa-onnx-sys
       - run: cargo install cargo-ndk --locked
       - name: Per-crate cross builds (cargo-ndk)
         run: |
