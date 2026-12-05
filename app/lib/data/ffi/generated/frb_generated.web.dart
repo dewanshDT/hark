@@ -11,6 +11,7 @@ import 'api/config.dart';
 import 'api/history.dart';
 import 'api/models.dart';
 import 'api/setup.dart';
+import 'api/speech.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -131,6 +132,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiStorage dco_decode_ffi_storage(dynamic raw);
+
+  @protected
+  FfiTranscription dco_decode_ffi_transcription(dynamic raw);
 
   @protected
   FfiUpdateStatus dco_decode_ffi_update_status(dynamic raw);
@@ -311,6 +315,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiStorage sse_decode_ffi_storage(SseDeserializer deserializer);
+
+  @protected
+  FfiTranscription sse_decode_ffi_transcription(SseDeserializer deserializer);
 
   @protected
   FfiUpdateStatus sse_decode_ffi_update_status(SseDeserializer deserializer);
@@ -543,6 +550,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   void sse_encode_ffi_storage(FfiStorage self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ffi_transcription(
+    FfiTranscription self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ffi_update_status(
