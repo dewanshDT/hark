@@ -4,16 +4,16 @@
 
 use std::time::Duration;
 
-use hark_config::Captions;
+use hark_config::{CaptionPosition, Captions};
 
 use crate::diff::original_tokens;
-use crate::placement::Placement;
+use crate::placement::{COMPACT_WIDTH, Placement};
 use crate::text::{Measure, Weight, wrap};
 use crate::tokens::{
     BAND_PADDING_X, KEYCAP_MIN_WIDTH, KEYCAP_PADDING_X, KEYCAP_TEXT_SIZE, PILL_GAP, PILL_HINT_SIZE,
     PILL_PADDING_X, PILL_TEXT_SIZE,
 };
-use crate::view::{Caption, Notice, NoticeAction, OverlayAction, View};
+use crate::view::{Caption, Levels, Notice, NoticeAction, OverlayAction, View};
 
 /// How long the inserted toast stays.
 pub const TOAST_TIMEOUT: Duration = Duration::from_secs(5);
@@ -40,6 +40,8 @@ pub enum ChipPart {
     Dim(String),
     /// Shortcut drawn as a keycap.
     Key(String),
+    /// Level meter: five bars, each 0 to 100.
+    Meter(Levels),
 }
 
 /// A status chip above the captions.
@@ -128,9 +130,20 @@ pub struct Toast {
     pub note: Vec<Line>,
 }
 
+/// The compact caption: every word on one line inside a fixed-width pill.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ticker {
+    /// All words, left to right; the layout clips the oldest.
+    pub line: Line,
+    /// Pill width.
+    pub width: f32,
+}
+
 /// Everything the renderer draws.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ViewModel {
+    /// The one-line compact caption; replaces chips and bands.
+    pub ticker: Option<Ticker>,
     /// Status chips, one row.
     pub chips: Vec<Chip>,
     /// Caption band lines, oldest first.
@@ -337,7 +350,13 @@ fn chips(first: Chip, app: &Option<String>) -> Vec<Chip> {
     std::iter::once(first).chain(target_chip(app)).collect()
 }
 
-fn listening_chip(elapsed: Duration, warming: bool, toggle: bool, shortcut: &str) -> Chip {
+fn listening_chip(
+    elapsed: Duration,
+    warming: bool,
+    toggle: bool,
+    shortcut: &str,
+    levels: Levels,
+) -> Chip {
     let timer = ChipPart::Dim(minutes_seconds(elapsed));
     if warming {
         return chip(vec![
@@ -358,6 +377,7 @@ fn listening_chip(elapsed: Duration, warming: bool, toggle: bool, shortcut: &str
         ChipPart::Dim(how.into()),
         ChipPart::Key(shortcut.to_string()),
         ChipPart::Dim("to finish".into()),
+        ChipPart::Meter(levels),
     ])
 }
 
@@ -418,6 +438,48 @@ fn notice_parts(notice: &Notice) -> (String, Vec<Pill>) {
     }
 }
 
+fn ticker(
+    caption: &Caption,
+    placeholder: &str,
+    cfg: &Captions,
+    placement: Placement,
+    measure: &dyn Measure,
+) -> Ticker {
+    let size = text_size(cfg);
+    let space = measure.width(" ", size, Weight::Medium);
+    let mut words: Vec<(&str, SegStyle)> = caption
+        .text
+        .split_whitespace()
+        .enumerate()
+        .map(|(i, w)| {
+            let style = if i < caption.stable_words {
+                SegStyle::Normal
+            } else {
+                SegStyle::Dim
+            };
+            (w, style)
+        })
+        .collect();
+    if words.is_empty() {
+        words.push((placeholder, SegStyle::Dim));
+    }
+    let words = words
+        .iter()
+        .enumerate()
+        .map(|(i, (w, style))| Word {
+            text: (*w).to_string(),
+            style: *style,
+            gap: if i == 0 { 0.0 } else { space },
+            index: i,
+            joined: false,
+        })
+        .collect();
+    Ticker {
+        line: Line { words },
+        width: COMPACT_WIDTH.min(placement.max_width),
+    }
+}
+
 /// Build the view model for `view`. `showing_original` swaps the cleaned text for the raw text
 /// in the inserted toast and review.
 pub fn build(
@@ -444,6 +506,28 @@ pub fn build_with(
     placement: Placement,
 ) -> ViewModel {
     let showing_chip = || chip(vec![ChipPart::Text("Showing what you said".into())]);
+    if cfg.position == CaptionPosition::Compact {
+        let compact = match view {
+            View::Listening {
+                caption, warming, ..
+            } => Some((
+                caption,
+                if *warming {
+                    "Getting ready"
+                } else {
+                    "Listening"
+                },
+            )),
+            View::Working { caption, .. } => Some((caption, "Tidying up")),
+            _ => None,
+        };
+        if let Some((caption, placeholder)) = compact {
+            return ViewModel {
+                ticker: Some(ticker(caption, placeholder, cfg, placement, measure)),
+                ..ViewModel::default()
+            };
+        }
+    }
     match view {
         View::Listening {
             elapsed,
@@ -452,13 +536,17 @@ pub fn build_with(
             shortcut,
             app,
             caption,
+            levels,
         } => {
             let mut lines = caption_lines(caption, cfg, placement, measure);
             if *warming && lines.is_empty() {
                 lines = plain_lines("\u{2022} \u{2022} \u{2022}", cfg, placement, measure);
             }
             ViewModel {
-                chips: chips(listening_chip(*elapsed, *warming, *toggle, shortcut), app),
+                chips: chips(
+                    listening_chip(*elapsed, *warming, *toggle, shortcut, *levels),
+                    app,
+                ),
                 lines,
                 ..ViewModel::default()
             }
@@ -633,6 +721,7 @@ mod tests {
                 text: text.to_string(),
                 stable_words: stable,
             },
+            levels: [0; 5],
         }
     }
 
@@ -669,7 +758,7 @@ mod tests {
             .iter()
             .map(|p| match p {
                 ChipPart::Text(t) | ChipPart::Dim(t) | ChipPart::Key(t) => t.as_str(),
-                ChipPart::Dot | ChipPart::Check | ChipPart::Dots => "",
+                ChipPart::Dot | ChipPart::Check | ChipPart::Dots | ChipPart::Meter(_) => "",
             })
             .filter(|t| !t.is_empty())
             .collect::<Vec<_>>()

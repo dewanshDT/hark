@@ -36,7 +36,7 @@ pub struct FfiSettings {
     pub start_sound: bool,
     /// Language code.
     pub language: String,
-    /// `bottom`, `top` or `corner`.
+    /// `bottom`, `top`, `corner` or `compact`.
     pub placement: String,
     /// `left` or `right`.
     pub corner_side: String,
@@ -187,6 +187,7 @@ fn settings_of(cfg: &Config, text: &str) -> FfiSettings {
             CaptionPosition::Bottom => "bottom",
             CaptionPosition::Top => "top",
             CaptionPosition::Corner => "corner",
+            CaptionPosition::Compact => "compact",
         }
         .into(),
         corner_side: match cfg.captions.corner {

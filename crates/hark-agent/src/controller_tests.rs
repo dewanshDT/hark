@@ -2207,6 +2207,51 @@ fn reopening_after_an_update_shows_about() {
     assert_eq!(env.count("settings_app(Some(\"settings\"))"), 1);
 }
 
+fn loud(c: &mut Controller, session: u64, n: usize) {
+    for _ in 0..n {
+        c.handle(Input::Audio {
+            session,
+            samples: vec![0.1; 480],
+        });
+    }
+}
+
+fn levels_of(v: Option<View>) -> [u8; 5] {
+    match v {
+        Some(View::Listening { levels, .. }) => levels,
+        other => panic!("not listening: {other:?}"),
+    }
+}
+
+#[test]
+fn listening_view_carries_the_mic_level_and_silence_adds_no_repaints() {
+    let (mut c, env) = setup("");
+    key(&mut c, &env, KeyEvent::FnDown);
+    frames(&mut c, 1, 40);
+    assert_eq!(levels_of(env.last_view()), [0; 5]);
+    let shown = env.log.borrow().shown.len();
+    frames(&mut c, 1, 40);
+    assert_eq!(
+        env.log.borrow().shown.len(),
+        shown,
+        "silence repaints nothing"
+    );
+    loud(&mut c, 1, 40);
+    assert!(levels_of(env.last_view()).iter().all(|l| *l > 0));
+    assert!(env.log.borrow().shown.len() > shown);
+}
+
+#[test]
+fn compact_captions_do_not_repaint_for_level() {
+    let (mut c, env) = setup("[captions]\nposition = \"compact\"\n");
+    key(&mut c, &env, KeyEvent::FnDown);
+    frames(&mut c, 1, 2);
+    let shown = env.log.borrow().shown.len();
+    loud(&mut c, 1, 40);
+    assert_eq!(env.log.borrow().shown.len(), shown);
+    assert_eq!(levels_of(env.last_view()), [0; 5]);
+}
+
 fn past(env: &Env, texts: &[&str]) {
     env.log.borrow_mut().past = texts
         .iter()

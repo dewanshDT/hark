@@ -10,7 +10,7 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use hark_config::{Config, MemoryLoad};
+use hark_config::{CaptionPosition, Config, MemoryLoad};
 use hark_core::Segment;
 use hark_core::session::{Effect, ErrorKind, Event, Machine, SessionConfig, State, StateKind};
 use hark_core::shortcut::{Shortcut, ShortcutError};
@@ -27,6 +27,7 @@ use hark_update::{CheckResult, Release};
 use hark_worker_client::{SessionParams, WorkerEvent};
 
 use crate::command::Command;
+use crate::level::LevelMeter;
 use crate::menu::{self, Facts, MenuAction, ModelFact};
 use crate::ports::{
     AppBus, Clock, Download, Entry as HistoryEntry, History, Host, Input, Mark, Mic, MicError,
@@ -104,6 +105,7 @@ struct Session {
     caption: Caption,
     first_partial_logged: bool,
     first_frame_marked: bool,
+    meter: LevelMeter,
     segments: Vec<Segment>,
     clean_ms: Vec<Option<u64>>,
     transcription_error: bool,
@@ -744,6 +746,7 @@ impl Controller {
             caption: Caption::default(),
             first_partial_logged: false,
             first_frame_marked: false,
+            meter: LevelMeter::default(),
             segments: Vec::new(),
             clean_ms: Vec::new(),
             transcription_error: false,
@@ -901,6 +904,7 @@ impl Controller {
             return;
         };
         s.samples_total += samples.len();
+        s.meter.feed(&samples);
         if keep && s.audio.len() < KEEP_AUDIO_MAX_SAMPLES {
             s.audio.extend_from_slice(&samples);
         }
@@ -1857,6 +1861,11 @@ impl Controller {
                     shortcut: self.key_label(),
                     app: s.target(),
                     caption: s.caption.clone(),
+                    levels: if self.cfg.captions.position == CaptionPosition::Compact {
+                        [0; 5]
+                    } else {
+                        s.meter.levels()
+                    },
                 }
             }
             State::Finishing | State::Cleaning => View::Working {

@@ -33,6 +33,7 @@ const _placement = {
   CaptionPlacement.bottom: 'bottom',
   CaptionPlacement.top: 'top',
   CaptionPlacement.corner: 'corner',
+  CaptionPlacement.compact: 'compact',
 };
 const _side = {Side.left: 'left', Side.right: 'right'};
 const _alignment = {

@@ -124,6 +124,24 @@ void main() {
       expect(s.captionBackground, closeTo(0.6, 1e-9));
     });
 
+    testWidgets(
+      'Compact shows the one-line preview and hides multi-line rows',
+      (t) async {
+        final rig = Rig(settings: _done);
+        await rig.pump(t, '/settings/captions');
+        await t.tap(_segment('Position', 'Compact'));
+        await t.pumpAndSettle();
+        expect(
+          t.widget<CaptionStage>(find.byType(CaptionStage)).placement,
+          CaptionAnchor.compact,
+        );
+        expect(find.byType(CaptionTicker), findsOneWidget);
+        expect(find.byType(CaptionBand), findsNothing);
+        expect(find.text('Lines on screen'), findsNothing);
+        expect((await rig.settings).placement, CaptionPlacement.compact);
+      },
+    );
+
     testWidgets('spacing and colours reach the preview and the config', (
       t,
     ) async {
