@@ -51,6 +51,12 @@ In Notes, Slack, Safari (a text field), Terminal and VS Code:
 5. Press fn+arrow and fn+F-keys. They must not start a dictation or flash captions.
 6. Captions must show over a full-screen app and on every Space, and Hark must never take focus from the app you're typing in, even when you click toast buttons.
 7. Menu bar: the icon is red while you talk and the bars ripple while tidying. The menu's first line describes the state, then comes the memory line. Check Pause and Quit.
+   - Ready menu: "Hark is ready", "Hold fn anywhere and talk", Start dictation, Paste last dictation (⌃⌥V), Recent ›, ✓ Clean up text, ✓ Insert automatically, ⌘, opens Hark, ⌘Q quits.
+   - Start dictation then Finish/Cancel from the menu; the header shows a live m:ss and the memory line reads "Using N MB while listening. Back to M MB … after you stop."
+   - Dictate, click in a text field, press ⌃⌥V: the last text is typed and the Inserted toast appears (esc undoes it). With no history the chord reaches the app unchanged.
+   - Recent › shows the last five (truncated); clicking one copies it and shows "Copied to the clipboard".
+   - Toggle both checkmarks: config.toml changes and the check follows within a second.
+   - Remove Accessibility: the amber-dot fix row is first, Start dictation and Paste are greyed.
 8. Settings: change Captions (Bottom/Top/Corner, size, lines) and watch the overlay change on the next dictation. Turn on "Let me review": now fn inserts and esc discards.
 9. History: check search, then "Insert again" (it types into the app you were using before), "Copy what I said", and "Always replace a word".
 

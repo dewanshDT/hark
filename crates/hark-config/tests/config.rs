@@ -221,6 +221,34 @@ fn shortcut_key_is_validated() {
 }
 
 #[test]
+fn paste_last_defaults_validates_and_can_be_switched_off() {
+    use hark_core::shortcut::Shortcut;
+    let c = Config::default();
+    assert_eq!(c.shortcut.paste_last, "ctrl+option+v");
+    assert!(matches!(
+        c.shortcut.paste_trigger(),
+        Some(Shortcut::Chord(..))
+    ));
+    for off in ["off", "OFF", ""] {
+        let c = Config::parse(&format!("[shortcut]\npaste_last = \"{off}\"\n")).unwrap();
+        assert_eq!(c.shortcut.paste_trigger(), None);
+    }
+    let c = Config::parse("[shortcut]\npaste_last = \"cmd+shift+v\"\n").unwrap();
+    assert_eq!(c.shortcut.paste_last, "cmd+shift+v");
+    for bad in ["fn", "right_option", "v", "banana", "esc"] {
+        assert_eq!(
+            invalid_key(&format!("[shortcut]\npaste_last = \"{bad}\"\n")),
+            "shortcut.paste_last",
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        invalid_key("[shortcut]\nkey = \"ctrl+option+v\"\n"),
+        "shortcut.paste_last"
+    );
+}
+
+#[test]
 fn caption_colours_are_normalised_to_upper_case() {
     let c = Config::parse("[captions]\ntext_color = \"#ffd60a\"\nline_gap = 6\n").unwrap();
     assert_eq!(
