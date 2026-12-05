@@ -8,8 +8,8 @@ publish = false
 description = "Hark Settings' side of the agent connection: subscribe to status, send commands, reconnect when the agent restarts. Links no engines."
 
 [dependencies]
-hark-core = { version = "0.3.0", path = "../hark-core" }
-hark-ipc = { version = "0.3.0", path = "../hark-ipc" }
+hark-core = { version = "0.4.0", path = "../hark-core" }
+hark-ipc = { version = "0.4.0", path = "../hark-ipc" }
 thiserror = "2"
 tracing = "0.1"
 
