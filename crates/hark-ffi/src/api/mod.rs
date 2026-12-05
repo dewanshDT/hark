@@ -5,3 +5,4 @@ pub mod config;
 pub mod history;
 pub mod models;
 pub mod setup;
+pub mod speech;
