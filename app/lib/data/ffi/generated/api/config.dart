@@ -67,7 +67,7 @@ class FfiSettings {
   /// Language code.
   final String language;
 
-  /// `bottom`, `top` or `corner`.
+  /// `bottom`, `top`, `corner` or `compact`.
   final String placement;
 
   /// `left` or `right`.

@@ -84,7 +84,7 @@ undo_seconds = 5     # how long esc can undo an insert
 first_run_done = false # set once the welcome flow has been finished
 
 [captions]
-position = "bottom"  # bottom | top | corner
+position = "bottom"  # bottom | top | corner | compact
 corner = "left"      # left | right (when position = "corner")
 align = "center"     # left | center | right
 size = 20            # text size in points

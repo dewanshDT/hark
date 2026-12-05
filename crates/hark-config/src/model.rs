@@ -33,6 +33,8 @@ choice_enum! {
         Top = "top",
         /// A screen corner (see [`CaptionCorner`]).
         Corner = "corner",
+        /// One narrow line at the bottom centre; older words slide off to the left.
+        Compact = "compact",
     }
 }
 

@@ -4,7 +4,7 @@ enum StartMode { hold, toggle }
 
 enum InsertMode { auto, review }
 
-enum CaptionPlacement { bottom, top, corner }
+enum CaptionPlacement { bottom, top, corner, compact }
 
 enum Side { left, right }
 
