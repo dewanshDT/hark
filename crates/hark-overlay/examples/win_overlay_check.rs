@@ -142,6 +142,7 @@ mod imp {
             elapsed: Duration::from_secs(3),
             warming: false,
             toggle: false,
+            levels: [12, 35, 70, 100, 55],
             shortcut: "right ctrl".into(),
             app: Some("Notepad".into()),
             caption: Caption {

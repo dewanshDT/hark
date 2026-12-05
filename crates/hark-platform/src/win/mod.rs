@@ -62,6 +62,14 @@ pub(crate) fn type_text(text: &str, _: Option<i32>) -> Result<()> {
     input::type_text(text)
 }
 
+pub(crate) fn fn_key_raw() -> Result<Option<i32>> {
+    Err(Error::Unsupported)
+}
+
+pub(crate) fn set_fn_key_raw(_: i32) -> Result<()> {
+    Err(Error::Unsupported)
+}
+
 pub(crate) fn play_sound(_: &str) {}
 
 pub(crate) fn secure_input() -> Option<SecureInput> {

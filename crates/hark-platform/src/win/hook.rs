@@ -107,6 +107,18 @@ impl HotkeyInner {
         }
     }
 
+    pub(crate) fn set_paste_shortcut(&self, shortcut: Option<Shortcut>) {
+        if let Some(l) = live().lock().unwrap().as_mut() {
+            l.machine.set_paste_shortcut(shortcut.as_ref());
+        }
+    }
+
+    pub(crate) fn set_can_paste(&self, can: bool) {
+        if let Some(l) = live().lock().unwrap().as_mut() {
+            l.machine.set_can_paste(can);
+        }
+    }
+
     pub(crate) fn set_recording(&self, on: bool) {
         if let Some(l) = live().lock().unwrap().as_mut() {
             l.machine.set_recording(on);
