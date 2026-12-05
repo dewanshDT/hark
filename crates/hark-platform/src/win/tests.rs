@@ -10,7 +10,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::AttachThreadInput;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, SendInput, SetFocus, VK_RCONTROL, VK_MENU,
+    KEYEVENTF_KEYUP, SendInput, SetFocus, VIRTUAL_KEY, VK_ESCAPE, VK_MENU, VK_RCONTROL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, GetWindowTextW,
@@ -24,29 +24,34 @@ use crate::{InsertMethod, InsertOutcome, KeyEvent, Shortcut};
 
 /// Runs on the window's own thread: focus is per input queue, so SetFocus must come from it.
 fn take_focus(top: HWND, edit: HWND) {
-    let alt = |up: bool| INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: VK_MENU,
-                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
-                dwExtraInfo: super::input::SYNTHETIC_MARK,
-                ..Default::default()
+    let tap = |vk: VIRTUAL_KEY| {
+        let ev = |up: bool| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: vk,
+                    dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                    dwExtraInfo: super::input::SYNTHETIC_MARK,
+                    ..Default::default()
+                },
             },
-        },
+        };
+        unsafe { SendInput(&[ev(false), ev(true)], size_of::<INPUT>() as i32) };
     };
     unsafe {
-        for _ in 0..10 {
-            SendInput(&[alt(false), alt(true)], size_of::<INPUT>() as i32);
-            let fg = GetForegroundWindow();
-            let fg_thread = GetWindowThreadProcessId(fg, None);
+        for attempt in 0..10 {
             let me = windows::Win32::System::Threading::GetCurrentThreadId();
+            let fg_thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
             let _ = AttachThreadInput(fg_thread, me, true);
             let _ = SetForegroundWindow(top);
             let _ = SetFocus(Some(edit));
             let _ = AttachThreadInput(fg_thread, me, false);
             if GetForegroundWindow() == top {
                 break;
+            }
+            if attempt >= 2 {
+                tap(VK_MENU);
+                tap(VK_ESCAPE);
             }
             std::thread::sleep(Duration::from_millis(100));
         }
@@ -155,6 +160,17 @@ impl Window {
         }
     }
 
+    fn wait_for(&self, want: &str) -> String {
+        let end = std::time::Instant::now() + Duration::from_secs(8);
+        loop {
+            let t = self.text();
+            if t == want || std::time::Instant::now() > end {
+                return t;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     fn clear(&self) {
         unsafe {
             let _ = windows::Win32::UI::WindowsAndMessaging::SetWindowTextW(self.edit, w!(""));
@@ -188,8 +204,7 @@ fn typing_unicode_lands_in_an_edit_control() {
     let win = Window::open();
     let out = crate::insert_text(SAMPLE, None, InsertMethod::Type).unwrap();
     assert_eq!(out, InsertOutcome::Typed);
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(win.text(), SAMPLE);
+    assert_eq!(win.wait_for(&SAMPLE), SAMPLE);
 }
 
 #[test]
@@ -198,8 +213,7 @@ fn typing_handles_newlines_and_long_text() {
     let win = Window::open();
     let long = "😀a".repeat(120);
     crate::insert_text(&format!("one\ntwo {long}"), None, InsertMethod::Type).unwrap();
-    std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(win.text(), format!("one\r\ntwo {long}"));
+    assert_eq!(win.wait_for(&format!("one\r\ntwo {long}")), format!("one\r\ntwo {long}"));
 }
 
 #[test]
@@ -209,8 +223,7 @@ fn clipboard_paste_fallback_inserts_and_restores() {
     super::copy_to_clipboard("previous clipboard").unwrap();
     win.clear();
     super::paste(SAMPLE).unwrap();
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(win.text(), SAMPLE);
+    assert_eq!(win.wait_for(&SAMPLE), SAMPLE);
     assert_eq!(super::clipboard_text().as_deref(), Some("previous clipboard"));
 }
 
