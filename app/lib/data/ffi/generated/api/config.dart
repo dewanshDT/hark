@@ -52,6 +52,9 @@ class FfiSettings {
   /// `hold` or `toggle`.
   final String startMode;
 
+  /// `[shortcut] auto_stop_s`: seconds of silence that finish a toggle dictation; 0 is off.
+  final int autoStopS;
+
   /// `insert` or `review`.
   final String insertMode;
 
@@ -64,7 +67,7 @@ class FfiSettings {
   /// Language code.
   final String language;
 
-  /// `bottom`, `top` or `corner`.
+  /// `bottom`, `top`, `corner` or `compact`.
   final String placement;
 
   /// `left` or `right`.
@@ -100,6 +103,9 @@ class FfiSettings {
   /// `qwen3-4b` or `gemma3-1b`.
   final String cleanupModelId;
 
+  /// Drop standalone filler words (um, uh), with or without clean-up.
+  final bool removeFillers;
+
   /// Words to bias toward.
   final List<String> vocabulary;
 
@@ -130,6 +136,7 @@ class FfiSettings {
   const FfiSettings({
     required this.shortcut,
     required this.startMode,
+    required this.autoStopS,
     required this.insertMode,
     required this.openAtLogin,
     required this.startSound,
@@ -146,6 +153,7 @@ class FfiSettings {
     required this.speechModelId,
     required this.cleanupEnabled,
     required this.cleanupModelId,
+    required this.removeFillers,
     required this.vocabulary,
     required this.replacements,
     required this.retentionDays,
@@ -161,6 +169,7 @@ class FfiSettings {
   int get hashCode =>
       shortcut.hashCode ^
       startMode.hashCode ^
+      autoStopS.hashCode ^
       insertMode.hashCode ^
       openAtLogin.hashCode ^
       startSound.hashCode ^
@@ -177,6 +186,7 @@ class FfiSettings {
       speechModelId.hashCode ^
       cleanupEnabled.hashCode ^
       cleanupModelId.hashCode ^
+      removeFillers.hashCode ^
       vocabulary.hashCode ^
       replacements.hashCode ^
       retentionDays.hashCode ^
@@ -194,6 +204,7 @@ class FfiSettings {
           runtimeType == other.runtimeType &&
           shortcut == other.shortcut &&
           startMode == other.startMode &&
+          autoStopS == other.autoStopS &&
           insertMode == other.insertMode &&
           openAtLogin == other.openAtLogin &&
           startSound == other.startSound &&
@@ -210,6 +221,7 @@ class FfiSettings {
           speechModelId == other.speechModelId &&
           cleanupEnabled == other.cleanupEnabled &&
           cleanupModelId == other.cleanupModelId &&
+          removeFillers == other.removeFillers &&
           vocabulary == other.vocabulary &&
           replacements == other.replacements &&
           retentionDays == other.retentionDays &&

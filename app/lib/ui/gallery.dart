@@ -551,6 +551,20 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'What it fixes',
+    'FixChips',
+    'The checked list of what clean-up repairs.',
+    (_) => const FixChips(
+      items: [
+        'Punctuation and capitals',
+        'Filler words like "um"',
+        'Spoken corrections',
+        'Repeated words',
+        'Your vocabulary',
+      ],
+    ),
+  ),
+  GalleryEntry(
     'Choice',
     'ChoiceCard',
     'One of a few exclusive choices with an explanation. Recommended is a badge, never a default you cannot change.',

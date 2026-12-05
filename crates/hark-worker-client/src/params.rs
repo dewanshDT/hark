@@ -18,6 +18,8 @@ pub struct SessionParams {
     pub replacements: Vec<(String, String)>,
     /// Clean-up model, if clean-up is on.
     pub cleanup: Option<CleanupSpec>,
+    /// Drop standalone filler words (um, uh) before clean-up.
+    pub remove_fillers: bool,
     /// CPU threads for the engine; 0 means automatic.
     pub threads: u32,
     /// Speech detection settings.
@@ -33,6 +35,7 @@ impl SessionParams {
             vocabulary_words: self.vocabulary_words,
             replacements: self.replacements,
             cleanup: self.cleanup,
+            remove_fillers: self.remove_fillers,
             threads: self.threads,
             vad: self.vad,
         }

@@ -1,8 +1,9 @@
 //! Cycles through every overlay state with fake data so the overlay can be judged over real apps.
-//! Usage: `overlay_demo [--position bottom|top|corner-left|corner-right] [--lines N]
-//! [--align left|center|right] [--size PX] [--background 0..1] [--line-gap 0..16] [--text-color #RRGGBB] [--background-color #RRGGBB] [--cycle-placements] [--smoke] [--backdrop]`.
+//! Usage: `overlay_demo [--position bottom|top|corner-left|corner-right|compact] [--lines N]
+//! [--align left|center|right] [--size PX] [--background 0..1] [--line-gap 0..16] [--text-color #RRGGBB] [--background-color #RRGGBB] [--cycle-placements] [--smoke] [--backdrop] [--hold SECS]`.
 //! Ctrl-C quits. On macOS `--snapshots DIR` instead renders every state with Core Animation to
-//! PNGs (no window) and exits. `--smoke` runs one fast pass of every state and quits.
+//! PNGs (no window) and exits. `--smoke` runs one fast pass of every state and quits. `--hold SECS`
+//! shows one listening state with a lit level meter for SECS seconds and quits.
 
 use std::thread;
 use std::time::Duration;
@@ -26,6 +27,7 @@ fn config() -> Captions {
         Some("top") => (CaptionPosition::Top, CaptionCorner::Left),
         Some("corner-left") => (CaptionPosition::Corner, CaptionCorner::Left),
         Some("corner-right") => (CaptionPosition::Corner, CaptionCorner::Right),
+        Some("compact") => (CaptionPosition::Compact, CaptionCorner::Left),
         _ => (CaptionPosition::Bottom, CaptionCorner::Left),
     };
     let align = match arg("--align").as_deref() {
@@ -56,6 +58,7 @@ fn listening(words: &[&str], secs: u64, warming: bool, toggle: bool) -> View {
         shortcut: "fn".into(),
         app: Some("Notes".into()),
         caption: caption(words),
+        levels: [12, 35, 70, 100, 55],
     }
 }
 
@@ -120,6 +123,13 @@ fn review(copied: bool) -> View {
         shortcut: "fn".into(),
         copied,
     }
+}
+
+fn hold(overlay: OverlayHandle, secs: f32) {
+    let words: Vec<&str> = SPOKEN.split_whitespace().collect();
+    overlay.set_view(listening(&words[..16], 6, false, false));
+    thread::sleep(Duration::from_secs_f32(secs));
+    overlay.quit();
 }
 
 fn script(overlay: OverlayHandle, pace: Pace, cycle: bool, once: bool) {
@@ -257,14 +267,23 @@ fn snapshots(dir: &str) {
         ),
         ("hint", View::Hint("Nothing to undo".into()), false),
     ];
-    for (i, cfg) in placements().iter().enumerate() {
-        if i > 2 {
-            break;
-        }
+    let compact = Captions {
+        position: CaptionPosition::Compact,
+        align: CaptionAlign::Center,
+        ..config()
+    };
+    let wanted: Vec<(String, Captions)> = placements()
+        .into_iter()
+        .take(3)
+        .enumerate()
+        .map(|(i, c)| (format!("p{i}"), c))
+        .chain([("compact".to_string(), compact)])
+        .collect();
+    for (prefix, cfg) in &wanted {
         for (name, view, original) in &views {
             let frame = snapshot(view, cfg, *original, 2.0).expect("render a frame");
             let corner_alpha = frame.rgba[3];
-            let path = format!("{dir}/p{i}-{name}.png");
+            let path = format!("{dir}/{prefix}-{name}.png");
             write_png(&path, &frame);
             println!(
                 "{path} {}x{} corner alpha {corner_alpha}",
@@ -361,6 +380,16 @@ fn main() {
             }
         }
     });
+    if let Some(secs) = args
+        .iter()
+        .position(|a| a == "--hold")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|v| v.parse().ok())
+    {
+        thread::spawn(move || hold(handle, secs));
+        overlay.run().expect("event loop");
+        return;
+    }
     let pace = Pace(if smoke { 0.12 } else { 1.0 });
     thread::spawn(move || script(handle, pace, cycle, smoke));
     overlay.run().expect("event loop");

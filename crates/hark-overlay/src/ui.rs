@@ -49,6 +49,41 @@ fn pill_data(p: &Pill, index: usize) -> PillData {
     }
 }
 
+fn color_of(c: layout::Rgba, alpha: f32) -> Color {
+    let c = c.scaled(alpha);
+    Color::from_argb_u8(c.a, c.r, c.g, c.b)
+}
+
+fn apply_ticker(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions, alpha: &dyn Fn(usize) -> f32) {
+    ui.set_has_ticker(vm.ticker.is_some());
+    if vm.ticker.is_none() {
+        ui.set_ticker_items(model_of(Vec::new()));
+        return;
+    }
+    let plan = layout::layout(vm, cfg, &crate::text::InterMeasure);
+    let mut items = Vec::new();
+    for item in &plan.items {
+        match item {
+            layout::Item::Rect(r) => {
+                ui.set_ticker_width(r.rect.w);
+                ui.set_ticker_height(r.rect.h);
+                ui.set_ticker_fill(color_of(r.fill, 1.0));
+            }
+            layout::Item::Text(t) => items.push(TickItem {
+                text: t.text.as_str().into(),
+                x: t.rect.x,
+                y: t.rect.y,
+                w: t.rect.w.ceil() + 1.0,
+                h: t.rect.h,
+                color: color_of(t.color, t.word.map_or(1.0, alpha)),
+            }),
+            layout::Item::Check(_) => {}
+        }
+    }
+    ui.set_ticker_size(model::text_size(cfg));
+    ui.set_ticker_items(model_of(items));
+}
+
 /// Push `vm` and the style settings of `cfg` into the window. `alpha` gives the opacity of the
 /// word at an index, for fading new words in.
 pub fn apply(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions, alpha: &dyn Fn(usize) -> f32) {
@@ -67,10 +102,19 @@ pub fn apply(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions, alpha: &dyn Fn(
                         ChipPart::Text(t) => (3, t.as_str()),
                         ChipPart::Dim(t) => (4, t.as_str()),
                         ChipPart::Key(t) => (5, t.as_str()),
+                        ChipPart::Meter(_) => (6, ""),
+                    };
+                    let bars = match p {
+                        ChipPart::Meter(levels) => levels
+                            .iter()
+                            .map(|l| layout::meter_bar_height(*l))
+                            .collect(),
+                        _ => Vec::new(),
                     };
                     PartData {
                         kind,
                         text: text.into(),
+                        bars: model_of(bars),
                     }
                 })
                 .collect();
@@ -84,6 +128,8 @@ pub fn apply(ui: &OverlayWindow, vm: &ViewModel, cfg: &Captions, alpha: &dyn Fn(
     ui.set_lines(model_of(
         vm.lines.iter().map(|l| line_data(l, alpha)).collect(),
     ));
+
+    apply_ticker(ui, vm, cfg, alpha);
 
     let mut next = 0;
     ui.set_has_toast(vm.toast.is_some());

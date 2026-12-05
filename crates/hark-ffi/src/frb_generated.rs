@@ -1880,6 +1880,7 @@ impl SseDecode for crate::api::models::FfiModel {
         let mut var_status = <String>::sse_decode(deserializer);
         let mut var_accuracy = <f64>::sse_decode(deserializer);
         let mut var_speed = <Option<f64>>::sse_decode(deserializer);
+        let mut var_secondsPerSegment = <Option<f64>>::sse_decode(deserializer);
         let mut var_memoryMb = <u32>::sse_decode(deserializer);
         let mut var_diskMb = <u32>::sse_decode(deserializer);
         let mut var_recommended = <bool>::sse_decode(deserializer);
@@ -1891,6 +1892,7 @@ impl SseDecode for crate::api::models::FfiModel {
             status: var_status,
             accuracy: var_accuracy,
             speed: var_speed,
+            seconds_per_segment: var_secondsPerSegment,
             memory_mb: var_memoryMb,
             disk_mb: var_diskMb,
             recommended: var_recommended,
@@ -1931,6 +1933,7 @@ impl SseDecode for crate::api::config::FfiSettings {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_shortcut = <Vec<String>>::sse_decode(deserializer);
         let mut var_startMode = <String>::sse_decode(deserializer);
+        let mut var_autoStopS = <i32>::sse_decode(deserializer);
         let mut var_insertMode = <String>::sse_decode(deserializer);
         let mut var_openAtLogin = <bool>::sse_decode(deserializer);
         let mut var_startSound = <bool>::sse_decode(deserializer);
@@ -1947,6 +1950,7 @@ impl SseDecode for crate::api::config::FfiSettings {
         let mut var_speechModelId = <String>::sse_decode(deserializer);
         let mut var_cleanupEnabled = <bool>::sse_decode(deserializer);
         let mut var_cleanupModelId = <String>::sse_decode(deserializer);
+        let mut var_removeFillers = <bool>::sse_decode(deserializer);
         let mut var_vocabulary = <Vec<String>>::sse_decode(deserializer);
         let mut var_replacements =
             <Vec<crate::api::config::FfiReplacement>>::sse_decode(deserializer);
@@ -1960,6 +1964,7 @@ impl SseDecode for crate::api::config::FfiSettings {
         return crate::api::config::FfiSettings {
             shortcut: var_shortcut,
             start_mode: var_startMode,
+            auto_stop_s: var_autoStopS,
             insert_mode: var_insertMode,
             open_at_login: var_openAtLogin,
             start_sound: var_startSound,
@@ -1976,6 +1981,7 @@ impl SseDecode for crate::api::config::FfiSettings {
             speech_model_id: var_speechModelId,
             cleanup_enabled: var_cleanupEnabled,
             cleanup_model_id: var_cleanupModelId,
+            remove_fillers: var_removeFillers,
             vocabulary: var_vocabulary,
             replacements: var_replacements,
             retention_days: var_retentionDays,
@@ -2699,6 +2705,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::models::FfiModel {
             self.status.into_into_dart().into_dart(),
             self.accuracy.into_into_dart().into_dart(),
             self.speed.into_into_dart().into_dart(),
+            self.seconds_per_segment.into_into_dart().into_dart(),
             self.memory_mb.into_into_dart().into_dart(),
             self.disk_mb.into_into_dart().into_dart(),
             self.recommended.into_into_dart().into_dart(),
@@ -2761,6 +2768,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::config::FfiSettings {
         [
             self.shortcut.into_into_dart().into_dart(),
             self.start_mode.into_into_dart().into_dart(),
+            self.auto_stop_s.into_into_dart().into_dart(),
             self.insert_mode.into_into_dart().into_dart(),
             self.open_at_login.into_into_dart().into_dart(),
             self.start_sound.into_into_dart().into_dart(),
@@ -2777,6 +2785,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::config::FfiSettings {
             self.speech_model_id.into_into_dart().into_dart(),
             self.cleanup_enabled.into_into_dart().into_dart(),
             self.cleanup_model_id.into_into_dart().into_dart(),
+            self.remove_fillers.into_into_dart().into_dart(),
             self.vocabulary.into_into_dart().into_dart(),
             self.replacements.into_into_dart().into_dart(),
             self.retention_days.into_into_dart().into_dart(),
@@ -3117,6 +3126,7 @@ impl SseEncode for crate::api::models::FfiModel {
         <String>::sse_encode(self.status, serializer);
         <f64>::sse_encode(self.accuracy, serializer);
         <Option<f64>>::sse_encode(self.speed, serializer);
+        <Option<f64>>::sse_encode(self.seconds_per_segment, serializer);
         <u32>::sse_encode(self.memory_mb, serializer);
         <u32>::sse_encode(self.disk_mb, serializer);
         <bool>::sse_encode(self.recommended, serializer);
@@ -3146,6 +3156,7 @@ impl SseEncode for crate::api::config::FfiSettings {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<String>>::sse_encode(self.shortcut, serializer);
         <String>::sse_encode(self.start_mode, serializer);
+        <i32>::sse_encode(self.auto_stop_s, serializer);
         <String>::sse_encode(self.insert_mode, serializer);
         <bool>::sse_encode(self.open_at_login, serializer);
         <bool>::sse_encode(self.start_sound, serializer);
@@ -3162,6 +3173,7 @@ impl SseEncode for crate::api::config::FfiSettings {
         <String>::sse_encode(self.speech_model_id, serializer);
         <bool>::sse_encode(self.cleanup_enabled, serializer);
         <String>::sse_encode(self.cleanup_model_id, serializer);
+        <bool>::sse_encode(self.remove_fillers, serializer);
         <Vec<String>>::sse_encode(self.vocabulary, serializer);
         <Vec<crate::api::config::FfiReplacement>>::sse_encode(self.replacements, serializer);
         <i32>::sse_encode(self.retention_days, serializer);

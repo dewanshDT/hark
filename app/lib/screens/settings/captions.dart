@@ -34,6 +34,7 @@ CaptionAnchor anchorOf(CaptionPlacement p) => switch (p) {
   CaptionPlacement.bottom => CaptionAnchor.bottom,
   CaptionPlacement.top => CaptionAnchor.top,
   CaptionPlacement.corner => CaptionAnchor.corner,
+  CaptionPlacement.compact => CaptionAnchor.compact,
 };
 
 TextAlign textAlignOf(TextAlignment a) => switch (a) {
@@ -52,6 +53,7 @@ class CaptionsSection extends ConsumerWidget {
     final ctl = ref.read(settingsProvider.notifier);
     final caps = ref.watch(platformCapabilitiesProvider);
     final corner = !caps.android && s.placement == CaptionPlacement.corner;
+    final compact = !caps.android && s.placement == CaptionPlacement.compact;
     return SectionPage(
       title: 'Captions',
       subtitle:
@@ -81,6 +83,7 @@ class CaptionsSection extends ConsumerWidget {
                     SegmentOption(CaptionPlacement.bottom, 'Bottom'),
                     SegmentOption(CaptionPlacement.top, 'Top'),
                     SegmentOption(CaptionPlacement.corner, 'Corner'),
+                    SegmentOption(CaptionPlacement.compact, 'Compact'),
                   ],
                   onChanged: (v) => ctl.change((s) => s.copyWith(placement: v)),
                 ),
@@ -99,7 +102,7 @@ class CaptionsSection extends ConsumerWidget {
                       ctl.change((s) => s.copyWith(cornerSide: v)),
                 ),
               )
-            else
+            else if (!compact)
               SettingRow(
                 title: 'Text alignment',
                 trailing: Segmented<TextAlignment>(
@@ -126,35 +129,40 @@ class CaptionsSection extends ConsumerWidget {
                     ctl.change((s) => s.copyWith(captionSize: v.round())),
               ),
             ),
-            SettingRow(
-              title: 'Lines on screen',
-              description: 'Older lines scroll away as you keep talking.',
-              trailing: Segmented<int>(
-                semanticLabel: 'Lines on screen',
-                value: s.captionLines,
-                options: const [
-                  SegmentOption(1, '1'),
-                  SegmentOption(2, '2'),
-                  SegmentOption(3, '3'),
-                  SegmentOption(4, '4'),
-                ],
-                onChanged: (v) =>
-                    ctl.change((s) => s.copyWith(captionLines: v)),
+            if (!compact)
+              SettingRow(
+                title: 'Lines on screen',
+                description: 'Older lines scroll away as you keep talking.',
+                trailing: Segmented<int>(
+                  semanticLabel: 'Lines on screen',
+                  value: s.captionLines,
+                  options: const [
+                    SegmentOption(1, '1'),
+                    SegmentOption(2, '2'),
+                    SegmentOption(3, '3'),
+                    SegmentOption(4, '4'),
+                  ],
+                  onChanged: (v) =>
+                      ctl.change((s) => s.copyWith(captionLines: v)),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: HarkSlider(
-                label: 'Line spacing',
-                value: s.captionLineGap.toDouble(),
-                min: 0,
-                max: 16,
-                divisions: 16,
-                valueText: '${s.captionLineGap} px',
-                onChanged: (v) =>
-                    ctl.change((s) => s.copyWith(captionLineGap: v.round())),
+            if (!compact)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: HarkSlider(
+                  label: 'Line spacing',
+                  value: s.captionLineGap.toDouble(),
+                  min: 0,
+                  max: 16,
+                  divisions: 16,
+                  valueText: '${s.captionLineGap} px',
+                  onChanged: (v) =>
+                      ctl.change((s) => s.copyWith(captionLineGap: v.round())),
+                ),
               ),
-            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: HarkSlider(
