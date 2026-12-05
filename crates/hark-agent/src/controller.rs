@@ -101,6 +101,8 @@ struct Session {
     samples_total: usize,
     caption: Caption,
     first_partial_logged: bool,
+    heard_speech: bool,
+    quiet_since: Option<Instant>,
     first_frame_marked: bool,
     segments: Vec<Segment>,
     clean_ms: Vec<Option<u64>>,
@@ -366,6 +368,13 @@ impl Controller {
             self.send_start();
         }
         self.expire_machine();
+        if self.auto_stop_at().is_some_and(|t| now >= t) {
+            if let Some(s) = self.session.as_mut() {
+                s.quiet_since = None;
+            }
+            tracing::info!("auto-stop after silence");
+            self.step(Event::KeyDown);
+        }
         let stuck = self.session.as_ref().is_some_and(|s| {
             s.finish_requested
                 .is_some_and(|t| now >= t + FINISH_TIMEOUT)
@@ -455,12 +464,27 @@ impl Controller {
             {
                 next = next.min(t + FINISH_TIMEOUT);
             }
+            if let Some(t) = self.auto_stop_at() {
+                next = next.min(t);
+            }
             if self.state_kind() == StateKind::Listening {
                 let secs = now.saturating_duration_since(s.fn_down_at).as_secs() + 1;
                 next = next.min(s.fn_down_at + Duration::from_secs(secs));
             }
         }
         next.saturating_duration_since(now)
+    }
+
+    fn auto_stop_at(&self) -> Option<Instant> {
+        let secs = self.cfg.shortcut.auto_stop_s;
+        if secs == 0
+            || self.cfg.shortcut.mode != hark_core::session::ShortcutMode::Toggle
+            || self.state_kind() != StateKind::Listening
+        {
+            return None;
+        }
+        let quiet = self.session.as_ref()?.quiet_since?;
+        Some(quiet + Duration::from_secs(u64::from(secs)))
     }
 
     fn expire_machine(&mut self) {
@@ -721,6 +745,8 @@ impl Controller {
                 samples_total: 0,
                 caption: Caption::default(),
                 first_partial_logged: false,
+                heard_speech: false,
+                quiet_since: None,
                 first_frame_marked: false,
                 segments: Vec::new(),
                 clean_ms: Vec::new(),
@@ -979,6 +1005,20 @@ impl Controller {
                             "metric=first_partial ms={ms} warm={}",
                             s.warm
                         );
+                    }
+                }
+            }
+            WorkerEvent::Speech { active } => {
+                if awaiting || state != StateKind::Listening {
+                    return;
+                }
+                let now = self.now();
+                if let Some(s) = self.session.as_mut() {
+                    if active {
+                        s.heard_speech = true;
+                        s.quiet_since = None;
+                    } else if s.heard_speech {
+                        s.quiet_since = Some(now);
                     }
                 }
             }

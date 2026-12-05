@@ -25,6 +25,7 @@ class HarkSettings {
   const HarkSettings({
     this.shortcut = const ['fn'],
     this.startMode = StartMode.hold,
+    this.autoStopSeconds = 4,
     this.insertMode = InsertMode.auto,
     this.openAtLogin = true,
     this.startSound = false,
@@ -64,6 +65,9 @@ class HarkSettings {
 
   final List<String> shortcut;
   final StartMode startMode;
+
+  /// Tap mode: seconds of silence after speech that finish the dictation; 0 is off.
+  final int autoStopSeconds;
   final InsertMode insertMode;
   final bool openAtLogin;
   final bool startSound;
@@ -99,6 +103,7 @@ class HarkSettings {
   HarkSettings copyWith({
     List<String>? shortcut,
     StartMode? startMode,
+    int? autoStopSeconds,
     InsertMode? insertMode,
     bool? openAtLogin,
     bool? startSound,
@@ -127,6 +132,7 @@ class HarkSettings {
   }) => HarkSettings(
     shortcut: shortcut ?? this.shortcut,
     startMode: startMode ?? this.startMode,
+    autoStopSeconds: autoStopSeconds ?? this.autoStopSeconds,
     insertMode: insertMode ?? this.insertMode,
     openAtLogin: openAtLogin ?? this.openAtLogin,
     startSound: startSound ?? this.startSound,

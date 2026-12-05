@@ -28,6 +28,8 @@ pub struct FfiSettings {
     pub shortcut: Vec<String>,
     /// `hold` or `toggle`.
     pub start_mode: String,
+    /// `[shortcut] auto_stop_s`: seconds of silence that finish a toggle dictation; 0 is off.
+    pub auto_stop_s: i32,
     /// `insert` or `review`.
     pub insert_mode: String,
     /// `[app] open_at_login`.
@@ -173,6 +175,7 @@ fn settings_of(cfg: &Config, text: &str) -> FfiSettings {
             _ => "hold",
         }
         .into(),
+        auto_stop_s: cfg.shortcut.auto_stop_s as i32,
         insert_mode: match cfg.behaviour.after {
             AfterMode::Review => "review",
             _ => "insert",
@@ -241,6 +244,7 @@ fn entries(s: &FfiSettings) -> Vec<Entry> {
     let v = vec![
         ("shortcut", "key", s.shortcut.join("+").into()),
         ("shortcut", "mode", s.start_mode.as_str().into()),
+        ("shortcut", "auto_stop_s", i64::from(s.auto_stop_s).into()),
         ("behaviour", "after", s.insert_mode.as_str().into()),
         ("app", "open_at_login", s.open_at_login.into()),
         ("app", "start_sound", s.start_sound.into()),

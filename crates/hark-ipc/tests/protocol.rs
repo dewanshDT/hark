@@ -54,6 +54,7 @@ fn every_message() -> Vec<Message> {
             text: "hello wor".into(),
             stable_words: 1,
         },
+        Message::Speech { active: true },
         Message::Segment(seg),
         Message::Segment(cleaned),
         Message::Cleaned {

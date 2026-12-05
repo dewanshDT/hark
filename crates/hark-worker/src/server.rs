@@ -129,6 +129,7 @@ struct Session {
     last_partial: String,
     last_partial_at: Option<Instant>,
     last_open_samples: usize,
+    speaking: bool,
 }
 
 struct Worker {
@@ -254,6 +255,7 @@ impl Worker {
             last_partial: String::new(),
             last_partial_at: None,
             last_open_samples: 0,
+            speaking: false,
         });
         tracing::info!(session = params.session_id, load_ms, "session ready");
         emit(&self.send, &Message::Ready { load_ms })?;
@@ -262,7 +264,17 @@ impl Worker {
 
     fn audio(&mut self, session: &mut Session, samples: &[f32]) -> Result<(), Error> {
         let queued = Instant::now();
-        for chunk in session.segmenter.push(samples) {
+        let chunks = session.segmenter.push(samples);
+        let now = session.segmenter.in_speech();
+        if !chunks.is_empty() && !now && !session.speaking {
+            emit(&self.send, &Message::Speech { active: true })?;
+            session.speaking = true;
+        }
+        if now != session.speaking {
+            session.speaking = now;
+            emit(&self.send, &Message::Speech { active: now })?;
+        }
+        for chunk in chunks {
             self.process_chunk(session, chunk, queued)?;
         }
         Ok(())

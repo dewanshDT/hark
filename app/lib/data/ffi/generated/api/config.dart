@@ -52,6 +52,9 @@ class FfiSettings {
   /// `hold` or `toggle`.
   final String startMode;
 
+  /// `[shortcut] auto_stop_s`: seconds of silence that finish a toggle dictation; 0 is off.
+  final int autoStopS;
+
   /// `insert` or `review`.
   final String insertMode;
 
@@ -130,6 +133,7 @@ class FfiSettings {
   const FfiSettings({
     required this.shortcut,
     required this.startMode,
+    required this.autoStopS,
     required this.insertMode,
     required this.openAtLogin,
     required this.startSound,
@@ -161,6 +165,7 @@ class FfiSettings {
   int get hashCode =>
       shortcut.hashCode ^
       startMode.hashCode ^
+      autoStopS.hashCode ^
       insertMode.hashCode ^
       openAtLogin.hashCode ^
       startSound.hashCode ^
@@ -194,6 +199,7 @@ class FfiSettings {
           runtimeType == other.runtimeType &&
           shortcut == other.shortcut &&
           startMode == other.startMode &&
+          autoStopS == other.autoStopS &&
           insertMode == other.insertMode &&
           openAtLogin == other.openAtLogin &&
           startSound == other.startSound &&

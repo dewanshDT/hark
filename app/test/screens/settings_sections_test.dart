@@ -48,6 +48,18 @@ void main() {
       expect(s.startSound, isTrue);
     });
 
+    testWidgets('stop after silence shows only in tap mode', (t) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/general');
+      expect(find.text('Stop after silence'), findsNothing);
+      await t.tap(_segment('Start and stop', 'Press to toggle'));
+      await t.pumpAndSettle();
+      expect(find.text('Stop after silence'), findsOneWidget);
+      await t.tap(_segment('Stop after silence', '8 s'));
+      await t.pumpAndSettle();
+      expect((await rig.settings).autoStopSeconds, 8);
+    });
+
     testWidgets('the shortcut prefix follows the start mode', (t) async {
       await Rig(settings: _done).pump(t, '/settings/general');
       expect(

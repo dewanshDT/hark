@@ -73,6 +73,7 @@ pub fn run(
             WorkerEvent::Partial { text, stable_words } => {
                 println!("[{t:7.2}s] partial ({stable_words} stable) {text}");
             }
+            WorkerEvent::Speech { active } => println!("[{t:7.2}s] speech {active}"),
             WorkerEvent::Segment(s) => println!(
                 "[{t:7.2}s] segment {:.2}-{:.2}s (engine {:.2}s, latency {:.2}s) {}",
                 s.start, s.end, s.proc_s, s.latency_s, s.text

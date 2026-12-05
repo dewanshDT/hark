@@ -6,7 +6,7 @@ use hark_core::vad::VadConfig;
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol. Bump on any incompatible change to frames or messages.
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 7;
 
 /// Which process is speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -317,6 +317,11 @@ pub enum Message {
         text: String,
         /// How many leading words are stable.
         stable_words: usize,
+    },
+    /// Worker → agent: the voice detector started or stopped hearing speech.
+    Speech {
+        /// True while speech is in progress.
+        active: bool,
     },
     /// Worker → agent: a transcribed chunk.
     Segment(Segment),

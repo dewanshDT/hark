@@ -6,6 +6,7 @@ import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../permission_rows.dart';
 import '../section_page.dart';
+import 'auto_stop_row.dart';
 import 'shortcut_setting.dart';
 
 class GeneralSection extends ConsumerWidget {
@@ -39,6 +40,7 @@ class GeneralSection extends ConsumerWidget {
                 onChanged: (v) => ctl.change((s) => s.copyWith(startMode: v)),
               ),
             ),
+            if (s.startMode == StartMode.toggle) const AutoStopRow(),
             SettingRow(
               title: 'When you finish',
               trailing: Segmented<InsertMode>(
