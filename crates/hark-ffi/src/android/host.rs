@@ -32,7 +32,11 @@ pub fn start(mut on_event: Box<dyn FnMut(String) + Send>) -> std::io::Result<()>
             Err(e) => tracing::warn!("event not serialisable: {e}"),
         }
     };
-    let controller = Controller::spawn(Box::new(AndroidBackend::default()), Box::new(sink), None)?;
+    let controller = Controller::spawn(
+        Box::new(AndroidBackend::default()),
+        Box::new(sink),
+        Some(hark_core::fillers::remove_fillers),
+    )?;
     let old = lock().replace(Host { controller, loaded });
     drop(old);
     Ok(())

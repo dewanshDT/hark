@@ -56,7 +56,7 @@ pub(crate) fn settings_from(cfg: &Config, models: &ModelStore) -> Result<Setting
         replacements: cfg.vocabulary.replace.clone(),
         vad: cfg.vad,
         session: cfg.session_config(),
-        remove_fillers: false,
+        remove_fillers: cfg.cleanup.remove_fillers,
         cleanup_key: None,
         unload_after: unload_after(&cfg.memory),
         keep_audio: cfg.history.keep_audio && cfg.history.keep_days != 0,
