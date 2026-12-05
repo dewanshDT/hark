@@ -2,6 +2,8 @@ name: android
 
 on:
   workflow_dispatch:
+  push:
+    branches: [spike/android-core]
   pull_request:
     paths:
       - ".github/workflows/android.yml"
