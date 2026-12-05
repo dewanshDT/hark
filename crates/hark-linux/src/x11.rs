@@ -142,7 +142,8 @@ pub fn type_text(text: &str) -> Result<()> {
                 c if (*c as u32) < 0x100 => *c as u32,
                 c => 0x0100_0000 + *c as u32,
             };
-            conn.change_keyboard_mapping(1, *code, 1, &[sym]).map_err(Error::sys)?;
+            // Filling every column keeps the server from reading a lone letter as a lower/upper pair.
+            conn.change_keyboard_mapping(1, *code, per as u8, &vec![sym; per]).map_err(Error::sys)?;
         }
         sync(&conn)?;
         for c in chunk {
@@ -156,7 +157,7 @@ pub fn type_text(text: &str) -> Result<()> {
         sync(&conn)?;
         std::thread::sleep(std::time::Duration::from_millis(60));
         for code in free.iter().take(distinct.len()) {
-            conn.change_keyboard_mapping(1, *code, 1, &[0]).map_err(Error::sys)?;
+            conn.change_keyboard_mapping(1, *code, per as u8, &vec![0; per]).map_err(Error::sys)?;
         }
         sync(&conn)?;
     }

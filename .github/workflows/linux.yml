@@ -47,7 +47,7 @@ jobs:
           P=$PWD/target/debug/hark-linux-probe
           xvfb-run -a $P x11-selftest
           xvfb-run -a bash -c "
-            $P x11-sink --seconds 8 --want 15 > x11-typed.txt &
+            $P x11-sink --seconds 8 --want 17 > x11-typed.txt &
             sleep 1.5
             $P type 'Héllo wörld 👋 日本語'
             wait
@@ -69,7 +69,7 @@ jobs:
           export SWAYSOCK=$(ls $XDG_RUNTIME_DIR/sway-ipc.*.sock | head -1)
 
           echo "--- insertion"
-          $P sink --seconds 10 --want 15 > wl-typed.txt &
+          $P sink --seconds 10 --want 17 > wl-typed.txt &
           SINK=$!
           sleep 2
           $P type 'Héllo wörld 👋 日本語'
