@@ -49,28 +49,36 @@ class SettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HarkColors.of(context);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: HarkType.label.copyWith(color: c.text)),
+        if (description != null) ...[
+          const SizedBox(height: 3),
+          Text(description!, style: HarkType.small.copyWith(color: c.muted)),
+        ],
+      ],
+    );
     return Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final t = trailing;
+          if (t != null && box.maxWidth < 480 && t is! HarkSwitch) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: HarkType.label.copyWith(color: c.text)),
-                if (description != null) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    description!,
-                    style: HarkType.small.copyWith(color: c.muted),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 20), trailing!],
-        ],
+              spacing: 10,
+              children: [text, t],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: text),
+              if (t != null) ...[const SizedBox(width: 20), t],
+            ],
+          );
+        },
       ),
     );
   }
@@ -198,7 +206,7 @@ class NavRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(title, style: HarkType.label.copyWith(color: c.text)),
-                  if (description != null) ...[
+                  if (description != null && description!.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
                       description!,

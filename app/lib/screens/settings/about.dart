@@ -224,7 +224,7 @@ class AboutSection extends ConsumerWidget {
             ),
           ],
         ),
-        Row(
+        Wrap(
           children: [
             HarkButton(
               label: 'Release notes on GitHub',

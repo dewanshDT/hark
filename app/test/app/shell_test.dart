@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/app/router.dart';
 import 'package:hark_settings/app/sections.dart';
 import 'package:hark_settings/data/platform.dart';
-import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/ui/ui.dart';
 
 Future<void> pumpApp(WidgetTester t, String location) async {

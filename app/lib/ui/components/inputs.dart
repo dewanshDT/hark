@@ -171,32 +171,36 @@ class Segmented<T> extends StatelessWidget {
             children: [
               for (var i = 0; i < options.length; i++) ...[
                 if (i > 0) const SizedBox(width: 2),
-                HarkPressable(
-                  onTap: onChanged == null
-                      ? null
-                      : () => onChanged!(options[i].value),
-                  semanticLabel: options[i].label,
-                  selected: options[i].value == value,
-                  radius: 8,
-                  builder: (context, hovered, _) {
-                    final on = options[i].value == value;
-                    return Container(
-                      height: 26,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: on ? c.hover : Colors.transparent,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        options[i].label,
-                        style: HarkType.label.copyWith(
-                          color: on || hovered ? c.text : c.muted,
-                          fontWeight: on ? FontWeight.w500 : FontWeight.w400,
+                Flexible(
+                  child: HarkPressable(
+                    onTap: onChanged == null
+                        ? null
+                        : () => onChanged!(options[i].value),
+                    semanticLabel: options[i].label,
+                    selected: options[i].value == value,
+                    radius: 8,
+                    builder: (context, hovered, _) {
+                      final on = options[i].value == value;
+                      return Container(
+                        height: 26,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: on ? c.hover : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                      ),
-                    );
-                  },
+                        child: Text(
+                          options[i].label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: HarkType.label.copyWith(
+                            color: on || hovered ? c.text : c.muted,
+                            fontWeight: on ? FontWeight.w500 : FontWeight.w400,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ],
             ],
