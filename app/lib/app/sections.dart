@@ -65,8 +65,11 @@ enum WelcomeStep {
     return null;
   }
 
-  /// The steps this platform walks through: six on the Mac, four on the phone.
+  /// The steps this platform walks through: six on the Mac, five on Windows (no Accessibility
+  /// grant), four on the phone.
   static List<WelcomeStep> of(PlatformCapabilities caps) => caps.compact
       ? const [welcome, permissions, cleanup, tryIt]
+      : caps.windows
+      ? const [welcome, microphone, startMode, cleanup, tryIt]
       : const [welcome, microphone, accessibility, startMode, cleanup, tryIt];
 }

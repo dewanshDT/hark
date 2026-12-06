@@ -298,7 +298,7 @@ impl Config {
         if name.is_empty() {
             return Err(ConfigError::invalid("engine.name", "must not be empty"));
         }
-        let shortcut_key = shortcut.string("key", "fn")?;
+        let shortcut_key = shortcut.string("key", hark_core::shortcut::DEFAULT_KEY)?;
         if let Err(e) = Shortcut::parse(&shortcut_key) {
             return Err(ConfigError::invalid("shortcut.key", e.to_string()));
         }

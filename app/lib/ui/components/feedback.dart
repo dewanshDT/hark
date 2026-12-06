@@ -121,15 +121,20 @@ class HarkSpinner extends StatelessWidget {
   );
 }
 
-/// A strip of menu bar with Hark's caption-band mark in it, to show where Hark lives.
+/// A strip of menu bar (or Windows system tray) with Hark's caption-band mark in it, to show where Hark lives.
 class MenuBarHint extends StatelessWidget {
-  const MenuBarHint({super.key});
+  const MenuBarHint({super.key, this.taskbar = false});
+
+  /// The Windows wording: the strip is the taskbar with its system tray.
+  final bool taskbar;
 
   @override
   Widget build(BuildContext context) {
     final c = HarkColors.of(context);
     return Semantics(
-      label: 'The Hark icon in the menu bar, near the clock',
+      label: taskbar
+          ? 'The Hark icon in the system tray, near the clock'
+          : 'The Hark icon in the menu bar, near the clock',
       child: ExcludeSemantics(
         child: Container(
           height: 28,

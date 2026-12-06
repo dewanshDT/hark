@@ -50,6 +50,8 @@ mod mac {
         icon: IconState,
         frame: usize,
         ripple: Timer,
+        #[cfg(windows)]
+        light: bool,
     }
 
     thread_local! {
@@ -59,11 +61,16 @@ mod mac {
     fn icon(state: IconState, frame: usize) -> (Icon, bool) {
         #[cfg_attr(not(windows), allow(unused_mut))]
         let mut img = icons::render(state, frame);
-        // The taskbar has no template tinting; the default dark taskbar needs a light glyph.
+        // The taskbar has no template tinting: a light glyph on a dark taskbar, dark on a light one.
         #[cfg(windows)]
         if img.template {
+            let shade = if hark_platform::taskbar_is_light() {
+                0
+            } else {
+                255
+            };
             for px in img.rgba.chunks_mut(4) {
-                px[..3].fill(255);
+                px[..3].fill(shade);
             }
         }
         let icon = Icon::from_rgba(img.rgba, icons::SIZE, icons::SIZE)
@@ -117,6 +124,8 @@ mod mac {
                         icon: IconState::Ready,
                         frame: 0,
                         ripple: Timer::default(),
+                        #[cfg(windows)]
+                        light: hark_platform::taskbar_is_light(),
                     });
                 }),
                 Err(e) => tracing::error!("cannot create the menu bar item: {e}"),
@@ -139,6 +148,15 @@ mod mac {
         tray_icon::menu::Icon::from_rgba(rgba, SIZE, SIZE).expect("the dot is a valid RGBA buffer")
     }
 
+    /// Config-style accelerators name the Mac keys; Windows menus show Ctrl and Alt.
+    fn native_accel(a: &str) -> String {
+        if cfg!(windows) {
+            a.replace("cmd", "ctrl").replace("option", "alt")
+        } else {
+            a.to_owned()
+        }
+    }
+
     fn make_rows(entries: &[Entry], add: &dyn Fn(&dyn IsMenuItem)) -> Vec<Row> {
         entries
             .iter()
@@ -156,7 +174,10 @@ mod mac {
                     accel,
                 } => {
                     let id = action.map_or_else(|| "info".to_owned(), MenuAction::id);
-                    let accel = accel.as_deref().and_then(|a| a.parse::<Accelerator>().ok());
+                    let accel = accel
+                        .as_deref()
+                        .map(native_accel)
+                        .and_then(|a| a.parse::<Accelerator>().ok());
                     match (checked, highlight) {
                         (Some(on), _) => {
                             let item = CheckMenuItem::with_id(id, label, *enabled, *on, accel);
@@ -273,6 +294,11 @@ mod mac {
                 } else {
                     st.ripple.stop();
                 }
+            }
+            #[cfg(windows)]
+            if st.light != hark_platform::taskbar_is_light() {
+                st.light = !st.light;
+                set_icon(st);
             }
             st.model = Some(model);
         });

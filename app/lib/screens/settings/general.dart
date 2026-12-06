@@ -74,11 +74,11 @@ class GeneralSection extends ConsumerWidget {
           children: [
             if (!caps.android)
               SettingRow(
-                title: 'Open at login',
+                title: caps.loginLabel,
                 description:
-                    'Hark waits in the menu bar and uses a few MB until you talk.',
+                    'Hark waits in the ${caps.trayName} and uses a few MB until you talk.',
                 trailing: HarkSwitch(
-                  semanticLabel: 'Open at login',
+                  semanticLabel: caps.loginLabel,
                   value: s.openAtLogin,
                   onChanged: (v) =>
                       ctl.change((s) => s.copyWith(openAtLogin: v)),
@@ -107,7 +107,8 @@ class GeneralSection extends ConsumerWidget {
             ),
             const HarkPermissionRow(HarkPermission.microphone),
             if (caps.android) const HarkPermissionRow(HarkPermission.overlay),
-            const HarkPermissionRow(HarkPermission.accessibility),
+            if (!caps.windows)
+              const HarkPermissionRow(HarkPermission.accessibility),
             if (caps.android) ...const [
               HarkPermissionRow(HarkPermission.notifications),
               HarkPermissionRow(HarkPermission.battery),

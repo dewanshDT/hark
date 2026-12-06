@@ -107,6 +107,18 @@ impl Hotkey {
     pub fn stop(self) {}
 }
 
+/// Whether the Windows taskbar uses the light theme; false elsewhere and when unknown.
+pub fn taskbar_is_light() -> bool {
+    #[cfg(windows)]
+    {
+        sys::taskbar_is_light()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// Current state of the permissions Hark needs.
 pub fn permissions() -> Permissions {
     sys::permissions()

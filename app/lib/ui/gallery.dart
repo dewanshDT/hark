@@ -484,6 +484,12 @@ final galleryEntries = <GalleryEntry>[
     (_) => const MenuBarHint(),
   ),
   GalleryEntry(
+    'System tray hint',
+    'MenuBarHint',
+    'The Windows wording of the same strip.',
+    (_) => const MenuBarHint(taskbar: true),
+  ),
+  GalleryEntry(
     'Empty state',
     'EmptyState',
     'Says what will appear and where it lives.',

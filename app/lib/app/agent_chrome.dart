@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,7 +40,9 @@ class AgentChrome extends ConsumerWidget {
             onPressed: () => _run(
               ref,
               repo.startHark,
-              "Couldn't start Hark. Open it from Applications.",
+              defaultTargetPlatform == TargetPlatform.windows
+                  ? "Couldn't start Hark. Open it from the Start menu."
+                  : "Couldn't start Hark. Open it from Applications.",
             ),
           ),
         ],
@@ -53,7 +56,9 @@ class AgentChrome extends ConsumerWidget {
             onPressed: () => _run(
               ref,
               repo.restartHark,
-              "Couldn't restart Hark. Quit it from the menu bar and open it again.",
+              defaultTargetPlatform == TargetPlatform.windows
+                  ? "Couldn't restart Hark. Quit it from the system tray and open it again."
+                  : "Couldn't restart Hark. Quit it from the menu bar and open it again.",
             ),
           ),
         ],

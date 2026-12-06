@@ -6,6 +6,7 @@ mod hook;
 mod input;
 mod login;
 pub(crate) mod machine;
+mod privacy;
 
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -16,13 +17,17 @@ pub(crate) use focus::{activate_app, focused_field, frontmost_app};
 pub(crate) use hook::HotkeyInner;
 pub use input::clipboard_text;
 pub(crate) use input::{copy_to_clipboard, paste, send_undo};
-pub(crate) use login::{enabled as login_item_enabled, set as set_login_item};
+pub(crate) use login::{enabled as login_item_enabled, set as set_login_item, taskbar_is_light};
 
 use crate::{Error, Permission, Permissions, Result, SecureInput};
 
 pub(crate) fn permissions() -> Permissions {
     Permissions {
-        microphone: Permission::Granted,
+        microphone: if privacy::microphone_blocked() {
+            Permission::Denied
+        } else {
+            Permission::Granted
+        },
         accessibility: Permission::Granted,
     }
 }

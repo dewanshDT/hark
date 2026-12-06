@@ -1,3 +1,5 @@
+use hark_core::shortcut::DEFAULT_KEY;
+
 /// Engine used when the config does not name one.
 pub const DEFAULT_ENGINE: &str = "moonshine-base";
 /// Chord that inserts the last dictation again.
@@ -73,7 +75,7 @@ remove_fillers = true # drop um, uh, er, ah, hmm before anything else; works wit
 url = ""             # server: e.g. "http://127.0.0.1:11434/v1" (Ollama) or "http://127.0.0.1:8080/v1" (llama.cpp)
 
 [shortcut]
-key = "fn"           # the key to hold (or press) to dictate
+key = "{DEFAULT_KEY}" # the key to hold (or press) to dictate
 mode = "hold"        # hold | toggle
 auto_stop_s = 4      # toggle mode: finish after this many seconds of silence once you have spoken (0 = off)
 paste_last = "ctrl+option+v" # insert the last dictation again; "off" turns it off

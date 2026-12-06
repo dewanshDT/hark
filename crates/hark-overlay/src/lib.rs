@@ -7,6 +7,8 @@
 //! toolkit-free.
 
 pub mod diff;
+#[cfg(feature = "soft")]
+mod fallback;
 mod frame;
 #[cfg(not(target_os = "macos"))]
 pub mod headless;

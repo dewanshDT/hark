@@ -238,7 +238,7 @@ fn highlighted(mut e: Entry) -> Entry {
 
 /// What to call the shortcut in a sentence: "the fn key" for one key, "your shortcut" for a chord.
 fn the_key(f: &Facts) -> String {
-    if f.shortcut.contains(' ') && !f.shortcut.starts_with("right ") {
+    if f.shortcut.contains(' ') && !f.shortcut.to_lowercase().starts_with("right ") {
         "your shortcut".into()
     } else {
         format!("the {} key", f.shortcut)
