@@ -17,10 +17,11 @@ use serde::{Deserialize, Serialize};
 
 pub use download::Cancel;
 pub use error::{Error, Result};
-pub use release::{Asset, Release, Target, parse_release, parse_release_for};
+pub use release::{Asset, Release, Target, parse_newest_for, parse_release, parse_release_for};
 pub use semver::Version;
 
 const LATEST_URL: &str = "https://api.github.com/repos/dewanshDT/hark/releases/latest";
+const LIST_URL: &str = "https://api.github.com/repos/dewanshDT/hark/releases?per_page=30";
 const HOSTS: &[&str] = &[
     "api.github.com",
     "github.com",
@@ -29,6 +30,7 @@ const HOSTS: &[&str] = &[
 ];
 const MAX_REDIRECTS: usize = 6;
 const CACHE_FILE: &str = "update.json";
+const LIST_CACHE_FILE: &str = "update-list.json";
 
 /// What a check found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +75,7 @@ struct Cached {
 pub struct Updater {
     agent: ureq::Agent,
     latest_url: String,
+    list_url: String,
     cache_dir: PathBuf,
     restrict_hosts: bool,
 }
@@ -89,6 +92,7 @@ impl Updater {
         Self {
             agent,
             latest_url: LATEST_URL.to_owned(),
+            list_url: LIST_URL.to_owned(),
             cache_dir: cache_dir(),
             restrict_hosts: true,
         }
@@ -97,6 +101,7 @@ impl Updater {
     #[cfg(test)]
     fn for_test(latest_url: String, cache_dir: PathBuf) -> Self {
         Self {
+            list_url: latest_url.replace("/latest", "/list"),
             latest_url,
             cache_dir,
             restrict_hosts: false,
@@ -115,12 +120,19 @@ impl Updater {
     /// Asks GitHub for the latest release and compares it with `current`. Uses a cached
     /// response when GitHub says it has not changed (`ETag`), which costs no rate limit.
     pub fn check(&self, current: &Version) -> Result<CheckResult> {
-        self.check_for(current, Target::MacosArm64)
+        self.check_for(current, Target::host())
     }
 
-    /// [`Updater::check`] for another build of Hark.
+    /// [`Updater::check`] for another build of Hark. A stable `current` only sees stable
+    /// releases (GitHub's `latest`); a pre-release `current` also sees newer pre-releases.
     pub fn check_for(&self, current: &Version, target: Target) -> Result<CheckResult> {
-        let cache_path = self.cache_dir.join(CACHE_FILE);
+        let beta = !current.pre.is_empty();
+        let (url, file) = if beta {
+            (&self.list_url, LIST_CACHE_FILE)
+        } else {
+            (&self.latest_url, CACHE_FILE)
+        };
+        let cache_path = self.cache_dir.join(file);
         let cached: Option<Cached> = fs::read_to_string(&cache_path)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok());
@@ -128,7 +140,7 @@ impl Updater {
         if let Some(c) = &cached {
             headers.push(("If-None-Match", c.etag.as_str()));
         }
-        let response = self.get(&self.latest_url, &headers)?;
+        let response = self.get(url, &headers)?;
         let body = if response.status() == 304 {
             cached
                 .map(|c| c.body)
@@ -149,7 +161,11 @@ impl Updater {
             }
             body
         };
-        let release = parse_release_for(&body, target)?;
+        let release = if beta {
+            parse_newest_for(&body, target)?
+        } else {
+            parse_release_for(&body, target)?
+        };
         Ok(if release.version > *current {
             CheckResult::Available(Box::new(release))
         } else {
@@ -266,12 +282,61 @@ mod tests {
         let body = fixture("0.4.0");
         let base = serve(move |_| Response::from_string(body.clone()));
         let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());
-        match u.check(&v("0.3.0")).unwrap() {
+        match u.check_for(&v("0.3.0"), Target::MacosArm64).unwrap() {
             CheckResult::Available(r) => assert_eq!(r.version, v("0.4.0")),
             other => panic!("{other:?}"),
         }
-        assert_eq!(u.check(&v("0.4.0")).unwrap(), CheckResult::UpToDate);
-        assert_eq!(u.check(&v("0.5.0")).unwrap(), CheckResult::UpToDate);
+        assert_eq!(
+            u.check_for(&v("0.4.0"), Target::MacosArm64).unwrap(),
+            CheckResult::UpToDate
+        );
+        assert_eq!(
+            u.check_for(&v("0.5.0"), Target::MacosArm64).unwrap(),
+            CheckResult::UpToDate
+        );
+    }
+
+    #[test]
+    fn a_beta_sees_newer_betas_and_a_stable_does_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let asset = |v: &str| {
+            let zip = format!("Hark-{v}-windows-x64.zip");
+            format!(
+                r#"{{"name":"{zip}","size":1,"browser_download_url":"https://github.com/x/{zip}"}},
+                {{"name":"{zip}.sha256","size":1,"browser_download_url":"https://github.com/x/{zip}.sha256"}}"#
+            )
+        };
+        let rel = |v: &str| {
+            format!(
+                r#"{{"tag_name":"v{v}","html_url":"u","assets":[{}]}}"#,
+                asset(v)
+            )
+        };
+        let (latest, list) = (
+            rel("0.5.0"),
+            format!("[{},{}]", rel("0.6.0-beta.2"), rel("0.5.0")),
+        );
+        let base = serve(move |req| {
+            Response::from_string(if req.url().starts_with("/list") {
+                list.clone()
+            } else {
+                latest.clone()
+            })
+        });
+        let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());
+        let beta = v("0.6.0-beta.1");
+        match u.check_for(&beta, Target::WindowsX64).unwrap() {
+            CheckResult::Available(r) => assert_eq!(r.version, v("0.6.0-beta.2")),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(
+            u.check_for(&v("0.6.0-beta.2"), Target::WindowsX64).unwrap(),
+            CheckResult::UpToDate
+        );
+        assert_eq!(
+            u.check_for(&v("0.5.0"), Target::WindowsX64).unwrap(),
+            CheckResult::UpToDate
+        );
     }
 
     #[test]
@@ -291,11 +356,11 @@ mod tests {
         });
         let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());
         assert!(matches!(
-            u.check(&v("0.3.0")).unwrap(),
+            u.check_for(&v("0.3.0"), Target::MacosArm64).unwrap(),
             CheckResult::Available(_)
         ));
         assert!(matches!(
-            u.check(&v("0.3.0")).unwrap(),
+            u.check_for(&v("0.3.0"), Target::MacosArm64).unwrap(),
             CheckResult::Available(_)
         ));
         assert_eq!(*seen.lock().unwrap(), vec![None, Some("\"v1\"".to_owned())]);
@@ -315,8 +380,14 @@ mod tests {
             Response::from_string("").with_status_code(code)
         });
         let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());
-        assert!(matches!(u.check(&v("0.1.0")), Err(Error::RateLimited)));
-        assert!(matches!(u.check(&v("0.1.0")), Err(Error::Status(500))));
+        assert!(matches!(
+            u.check_for(&v("0.1.0"), Target::MacosArm64),
+            Err(Error::RateLimited)
+        ));
+        assert!(matches!(
+            u.check_for(&v("0.1.0"), Target::MacosArm64),
+            Err(Error::Status(500))
+        ));
     }
 
     #[test]

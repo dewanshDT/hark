@@ -21,6 +21,19 @@ pub enum Target {
     MacosArm64,
     /// `Hark-<ver>-android-arm64-v8a.apk`.
     AndroidArm64,
+    /// `Hark-<ver>-windows-x64.zip`.
+    WindowsX64,
+}
+
+impl Target {
+    /// The build this binary is: the Mac zip, or the Windows zip on Windows.
+    pub fn host() -> Self {
+        if cfg!(windows) {
+            Self::WindowsX64
+        } else {
+            Self::MacosArm64
+        }
+    }
 }
 
 impl Target {
@@ -28,6 +41,7 @@ impl Target {
         match self {
             Self::MacosArm64 => format!("Hark-{version}-macos-arm64.zip"),
             Self::AndroidArm64 => format!("Hark-{version}-android-arm64-v8a.apk"),
+            Self::WindowsX64 => format!("Hark-{version}-windows-x64.zip"),
         }
     }
 }
@@ -66,6 +80,8 @@ struct RawRelease {
     #[serde(default)]
     published_at: Option<String>,
     #[serde(default)]
+    draft: bool,
+    #[serde(default)]
     assets: Vec<RawAsset>,
 }
 
@@ -77,6 +93,26 @@ pub fn parse_release(json: &str) -> Result<Release> {
 /// Parses the body of GitHub's `releases/latest` response for `target`.
 pub fn parse_release_for(json: &str, target: Target) -> Result<Release> {
     let raw: RawRelease = serde_json::from_str(json).map_err(|e| Error::Parse(e.to_string()))?;
+    release_from(raw, target)
+}
+
+/// Parses GitHub's `releases` list (pre-releases included) and returns the highest version that
+/// has the package for `target`. Drafts and tags that are not versions are skipped.
+pub fn parse_newest_for(json: &str, target: Target) -> Result<Release> {
+    let raws: Vec<RawRelease> =
+        serde_json::from_str(json).map_err(|e| Error::Parse(e.to_string()))?;
+    let mut newest: Option<Release> = None;
+    for raw in raws.into_iter().filter(|r| !r.draft) {
+        if let Ok(release) = release_from(raw, target)
+            && newest.as_ref().is_none_or(|n| release.version > n.version)
+        {
+            newest = Some(release);
+        }
+    }
+    newest.ok_or_else(|| Error::MissingAssets("any release".into()))
+}
+
+fn release_from(raw: RawRelease, target: Target) -> Result<Release> {
     let version = Version::parse(raw.tag_name.trim_start_matches('v'))
         .map_err(|e| Error::Parse(format!("tag {:?}: {e}", raw.tag_name)))?;
     let zip_name = target.package_name(&version);
@@ -152,6 +188,58 @@ mod tests {
         assert_eq!(r.zip.name, "Hark-0.5.0-android-arm64-v8a.apk");
         assert!(r.sha256.url.ends_with("a.apk.sha256"));
         assert!(parse_release_for(&fixture("0.5.0"), Target::AndroidArm64).is_err());
+    }
+
+    fn asset_json(name: &str) -> String {
+        format!(
+            r#"{{"name":"{name}","size":9,"browser_download_url":"https://github.com/x/{name}"}}"#
+        )
+    }
+
+    fn release_json(tag: &str, draft: bool, assets: &[String]) -> String {
+        format!(
+            r#"{{"tag_name":"{tag}","html_url":"u","draft":{draft},"assets":[{}]}}"#,
+            assets.join(",")
+        )
+    }
+
+    fn windows_assets(version: &str) -> Vec<String> {
+        let zip = format!("Hark-{version}-windows-x64.zip");
+        vec![asset_json(&zip), asset_json(&format!("{zip}.sha256"))]
+    }
+
+    #[test]
+    fn picks_the_windows_zip() {
+        let json = release_json("v0.6.0-beta.1", false, &windows_assets("0.6.0-beta.1"));
+        let r = parse_release_for(&json, Target::WindowsX64).unwrap();
+        assert_eq!(r.zip.name, "Hark-0.6.0-beta.1-windows-x64.zip");
+        assert!(r.version > Version::parse("0.5.0").unwrap());
+        assert!(parse_release_for(&json, Target::MacosArm64).is_err());
+    }
+
+    #[test]
+    fn the_list_yields_the_highest_version_with_the_package() {
+        let list = format!(
+            "[{}]",
+            [
+                release_json("v0.6.0-beta.2", false, &windows_assets("0.6.0-beta.2")),
+                release_json("v0.7.0", true, &windows_assets("0.7.0")),
+                release_json("v0.6.1", false, &[]),
+                release_json("v0.6.0-beta.1", false, &windows_assets("0.6.0-beta.1")),
+                release_json("nightly", false, &[]),
+            ]
+            .join(",")
+        );
+        let r = parse_newest_for(&list, Target::WindowsX64).unwrap();
+        assert_eq!(r.version, Version::parse("0.6.0-beta.2").unwrap());
+        let stable = format!(
+            "[{},{}]",
+            release_json("v0.6.0", false, &windows_assets("0.6.0")),
+            release_json("v0.6.0-beta.2", false, &windows_assets("0.6.0-beta.2")),
+        );
+        let r = parse_newest_for(&stable, Target::WindowsX64).unwrap();
+        assert_eq!(r.version, Version::parse("0.6.0").unwrap());
+        assert!(parse_newest_for("[]", Target::WindowsX64).is_err());
     }
 
     #[test]

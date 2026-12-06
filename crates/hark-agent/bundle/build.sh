@@ -30,15 +30,15 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
 cp target/release/hark-agent target/release/hark-worker target/release/hark-rs "$app/Contents/MacOS/"
 cp "$icns" "$app/Contents/Resources/Hark.icns"
 cp scripts/install.sh "$app/Contents/Resources/install.sh"
-sed "s/__VERSION__/$version/g" crates/hark-agent/bundle/Info.plist >"$app/Contents/Info.plist"
+sed "s/__VERSION__/${version%%-*}/g" crates/hark-agent/bundle/Info.plist >"$app/Contents/Info.plist"
 
 helper="$app/Contents/Helpers/Hark Settings.app"
 ditto "$settings" "$helper"
 cp "$icns" "$helper/Contents/Resources/Hark.icns"
 pb=/usr/libexec/PlistBuddy
 "$pb" -c "Set :CFBundleIconFile Hark" "$helper/Contents/Info.plist"
-"$pb" -c "Set :CFBundleShortVersionString $version" "$helper/Contents/Info.plist"
-"$pb" -c "Set :CFBundleVersion $version" "$helper/Contents/Info.plist"
+"$pb" -c "Set :CFBundleShortVersionString ${version%%-*}" "$helper/Contents/Info.plist"
+"$pb" -c "Set :CFBundleVersion ${version%%-*}" "$helper/Contents/Info.plist"
 
 # Inside-out: nested frameworks and dylibs, the helper, the loose executables, then the bundle.
 find "$helper" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.xpc' \) -exec codesign --force --sign - {} \;

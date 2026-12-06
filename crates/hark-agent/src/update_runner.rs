@@ -12,6 +12,7 @@ use hark_update::{Cancel, Release, Version};
 
 use crate::ports::{Input, UpdateEvent};
 
+const SCRIPT_EXT: &str = if cfg!(windows) { "ps1" } else { "sh" };
 const IDENTITY: &str = "Hark Local Signing";
 
 /// Runs update work off the controller's thread and reports back as [`Input::Update`].
@@ -80,8 +81,9 @@ impl UpdateRunner {
         self.cancel.cancel();
     }
 
-    /// Starts `install.sh --from-zip <zip> --after-update` in its own session with its output
-    /// in `update.log`, so it outlives the agent it is about to quit.
+    /// Starts the bundled installer (`install.sh` on macOS, `install.ps1` on Windows) with
+    /// `--from-zip <zip> --after-update` detached and its output in `update.log`, so it outlives
+    /// the agent it is about to quit.
     pub fn install(&mut self, zip: &Path) -> Result<(), String> {
         let bundled = bundled_script().ok_or("this copy of Hark has no installer")?;
         let script = copy_script(&bundled, &hark_update::updates_dir(), zip)?;
@@ -93,14 +95,8 @@ impl UpdateRunner {
             .open(dir.join("update.log"))
             .map_err(|e| e.to_string())?;
         let err = log.try_clone().map_err(|e| e.to_string())?;
-        let mut cmd = Command::new("/bin/sh");
-        cmd.arg(script)
-            .arg("--from-zip")
-            .arg(zip)
-            .arg("--after-update")
-            .stdin(Stdio::null())
-            .stdout(log)
-            .stderr(err);
+        let mut cmd = installer_command(&script, zip);
+        cmd.stdin(Stdio::null()).stdout(log).stderr(err);
         detach(&mut cmd);
         self.installer = Some(cmd.spawn().map_err(|e| e.to_string())?);
         Ok(())
@@ -112,6 +108,39 @@ impl UpdateRunner {
         self.installer = None;
         Some(status.success())
     }
+}
+
+#[cfg(not(windows))]
+fn installer_command(script: &Path, zip: &Path) -> Command {
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg(script)
+        .arg("--from-zip")
+        .arg(zip)
+        .arg("--after-update");
+    cmd
+}
+
+#[cfg(windows)]
+fn installer_command(script: &Path, zip: &Path) -> Command {
+    let mut cmd = Command::new("powershell.exe");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+    ])
+    .arg("-File")
+    .arg(script)
+    .arg("-ZipPath")
+    .arg(zip)
+    .arg("-AfterUpdate");
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    {
+        cmd.arg("-InstallDir").arg(dir);
+    }
+    cmd
 }
 
 fn spawn(name: &str, f: impl FnOnce() + Send + 'static) {
@@ -126,14 +155,20 @@ fn script_copy_path(dir: &Path, zip: &Path) -> PathBuf {
     let version = zip
         .file_name()
         .and_then(|n| n.to_str())
-        .and_then(|n| n.strip_prefix("Hark-")?.split("-macos").next())
+        .and_then(|n| {
+            n.strip_prefix("Hark-")?
+                .split("-macos")
+                .next()?
+                .split("-windows")
+                .next()
+        })
         .filter(|v| {
             !v.is_empty()
                 && v.chars()
                     .all(|c| c.is_ascii_alphanumeric() || ".-+".contains(c))
         })
         .unwrap_or("update");
-    dir.join(format!("install-{version}.sh"))
+    dir.join(format!("install-{version}.{SCRIPT_EXT}"))
 }
 
 fn copy_script(bundled: &Path, dir: &Path, zip: &Path) -> Result<PathBuf, String> {
@@ -156,16 +191,22 @@ fn remove_stale_scripts(dir: &Path) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with("install-") && name.ends_with(".sh") {
+        if name.starts_with("install-") && name.ends_with(SCRIPT_EXT) {
             let _ = fs::remove_file(entry.path());
         }
     }
 }
 
-/// `Contents/Resources/install.sh` next to `Contents/MacOS/hark-agent`.
+/// `Contents/Resources/install.sh` next to `Contents/MacOS/hark-agent`, or `install.ps1` next to
+/// `hark-agent.exe`.
 fn bundled_script() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let script = exe.parent()?.parent()?.join("Resources").join("install.sh");
+    let dir = exe.parent()?;
+    let script = if cfg!(windows) {
+        dir.join("install.ps1")
+    } else {
+        dir.parent()?.join("Resources").join("install.sh")
+    };
     script.is_file().then_some(script)
 }
 
@@ -181,7 +222,16 @@ fn detach(cmd: &mut Command) {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn detach(cmd: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+}
+
+#[cfg(not(any(unix, windows)))]
 fn detach(_: &mut Command) {}
 
 /// Whether `security find-identity` output lists the local signing identity.
@@ -194,6 +244,9 @@ pub fn lists_identity(output: &str) -> bool {
 /// Whether the local signing identity exists in the keychain. Without `-v`, as install.sh does:
 /// a self-signed certificate is not "valid" to `security` but still signs.
 pub fn identity_present() -> bool {
+    if !cfg!(target_os = "macos") {
+        return true;
+    }
     Command::new("security")
         .args(["find-identity", "-p", "codesigning"])
         .stdin(Stdio::null())
@@ -211,11 +264,17 @@ mod tests {
         let zip = Path::new("/c/updates/Hark-0.4.0-macos-arm64.zip");
         assert_eq!(
             script_copy_path(dir.path(), zip),
-            dir.path().join("install-0.4.0.sh")
+            dir.path().join(format!("install-0.4.0.{SCRIPT_EXT}"))
+        );
+        let beta = Path::new("C:/c/updates/Hark-0.6.0-beta.1-windows-x64.zip");
+        assert_eq!(
+            script_copy_path(dir.path(), beta),
+            dir.path()
+                .join(format!("install-0.6.0-beta.1.{SCRIPT_EXT}"))
         );
         assert_eq!(
             script_copy_path(dir.path(), Path::new("/x/odd.zip")),
-            dir.path().join("install-update.sh")
+            dir.path().join(format!("install-update.{SCRIPT_EXT}"))
         );
         let bundled = dir.path().join("bundled.sh");
         fs::write(&bundled, "echo hi\n").unwrap();

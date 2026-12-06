@@ -4,6 +4,12 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Dry run: which builds to run (nothing is released from a manual run)"
+        type: choice
+        options: [all, macos, windows, android]
+        default: all
 
 permissions:
   contents: write
@@ -13,6 +19,7 @@ env:
 
 jobs:
   release:
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -56,8 +63,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.name }}" "${{ steps.pkg.outputs.name }}.sha256" \
-            --title "Hark $GITHUB_REF_NAME" --notes-file notes.md
+            --title "Hark $GITHUB_REF_NAME" --notes-file notes.md $pre
       - name: Upload as an artifact (manual runs)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
@@ -68,8 +77,30 @@ jobs:
             ${{ steps.pkg.outputs.name }}.sha256
           retention-days: 7
 
-  android:
+  android-gate:
     needs: release
+    if: ${{ !cancelled() && needs.release.result != 'failure' }}
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.gate.outputs.build }}
+    steps:
+      - id: gate
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          DISPATCH: ${{ github.event_name == 'workflow_dispatch' && inputs.platforms || 'all' }}
+        run: |
+          build=true
+          case "$DISPATCH" in all|android) ;; *) build=false ;; esac
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ -z "$KEYSTORE_B64" ]; then
+            case "$GITHUB_REF_NAME" in
+              *-*) build=false; echo "::notice::pre-release tag without the Android signing secrets: skipping the Android build" ;;
+            esac
+          fi
+          echo "build=$build" >>"$GITHUB_OUTPUT"
+
+  android:
+    needs: [release, android-gate]
+    if: ${{ !cancelled() && needs.android-gate.outputs.build == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -146,4 +177,100 @@ jobs:
         with:
           name: hark-android
           path: android-dist/*
+          retention-days: 7
+
+  windows:
+    needs: release
+    if: ${{ !cancelled() && needs.release.result != 'failure' && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'windows') }}
+    runs-on: windows-latest
+    env:
+      LLAMA_STATIC_CRT: "1"
+      CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-release
+          cache-on-failure: true
+      - name: Fresh sherpa-onnx prebuilt libs
+        shell: bash
+        run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: Build agent, worker and CLI
+        shell: bash
+        run: cargo build --release -p hark-agent -p hark-worker -p hark-cli
+      - name: Build Settings
+        shell: bash
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build windows --release
+          test -f build/windows/x64/runner/Release/hark_settings.exe
+      - name: Assemble and package
+        id: pkg
+        shell: pwsh
+        run: |
+          $version = ((& target/release/hark-agent.exe --version) -split ' ')[1].Trim()
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "tag $env:GITHUB_REF_NAME does not match app version $version"
+          }
+          $root = "dist/Hark"
+          New-Item -ItemType Directory -Force "$root/settings" | Out-Null
+          Copy-Item target/release/hark-agent.exe, target/release/hark-worker.exe, target/release/hark-rs.exe $root
+          Copy-Item scripts/install.ps1 $root
+          Copy-Item -Recurse app/build/windows/x64/runner/Release/* "$root/settings"
+          foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+            Copy-Item "$env:SystemRoot/System32/$dll" "$root/settings" -Force
+          }
+          Set-Content -NoNewline -Path "$root/VERSION" -Value $version
+          $name = "Hark-$version-windows-x64.zip"
+          Compress-Archive -Path "$root/*" -DestinationPath $name
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          Set-Content -NoNewline -Path "$name.sha256" -Value "$hash  $name`n"
+          Get-ChildItem $root -Recurse -File | Measure-Object Length -Sum | ForEach-Object { "unpacked: {0:N1} MB" -f ($_.Sum / 1MB) }
+          Get-Item $name | ForEach-Object { "zip: {0:N1} MB" -f ($_.Length / 1MB) }
+          "name=$name" >> $env:GITHUB_OUTPUT
+      - name: Smoke test the package
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP/smoke"
+          Expand-Archive "${{ steps.pkg.outputs.name }}" $out
+          & "$out/hark-rs.exe" --version
+          & "$out/hark-agent.exe" --version
+          $p = Start-Process "$out/hark-agent.exe" -PassThru -RedirectStandardError "$out/err.txt" -RedirectStandardOutput "$out/out.txt"
+          Start-Sleep -Seconds 8
+          $p.Refresh()
+          Get-Content "$out/err.txt", "$out/out.txt" -ErrorAction SilentlyContinue | Select-Object -First 20
+          if ($p.HasExited) { throw "the agent exited early with $($p.ExitCode)" }
+          "agent alive, working set {0:N1} MB" -f ($p.WorkingSet64 / 1MB)
+          Stop-Process -Id $p.Id -Force
+      - name: Lint the PowerShell scripts
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $r = 'scripts/install.ps1', 'scripts/install-test.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseApprovedVerbs, PSUseShouldProcessForStateChangingFunctions, PSAvoidUsingEmptyCatchBlock, PSAvoidUsingInvokeExpression }
+          $r | Format-Table -AutoSize | Out-String -Width 200
+          if ($r) { throw 'PSScriptAnalyzer findings' }
+      - name: install.ps1 against the package
+        shell: pwsh
+        run: scripts/install-test.ps1 -Zip "${{ steps.pkg.outputs.name }}"
+      - name: Attach to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.name }}" "${{ steps.pkg.outputs.name }}.sha256" --clobber
+      - name: Upload as an artifact (manual runs)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hark-windows
+          path: |
+            ${{ steps.pkg.outputs.name }}
+            ${{ steps.pkg.outputs.name }}.sha256
           retention-days: 7
