@@ -16,12 +16,12 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-hark-cleanup = { version = "0.5.0", path = "../hark-cleanup" }
-hark-core = { version = "0.5.0", path = "../hark-core" }
-hark-engines = { version = "0.5.0", path = "../hark-engines" }
-hark-ipc = { version = "0.5.0", path = "../hark-ipc" }
-hark-session = { version = "0.5.0", path = "../hark-session" }
-hark-worker-client = { version = "0.5.0", path = "../hark-worker-client" }
+hark-cleanup = { version = "0.6.0-beta.1", path = "../hark-cleanup" }
+hark-core = { version = "0.6.0-beta.1", path = "../hark-core" }
+hark-engines = { version = "0.6.0-beta.1", path = "../hark-engines" }
+hark-ipc = { version = "0.6.0-beta.1", path = "../hark-ipc" }
+hark-session = { version = "0.6.0-beta.1", path = "../hark-session" }
+hark-worker-client = { version = "0.6.0-beta.1", path = "../hark-worker-client" }
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
