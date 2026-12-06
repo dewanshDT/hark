@@ -58,6 +58,20 @@ class FfiSystemRepository implements SystemRepository {
   }
 
   Future<void> _open(List<String> args) async {
+    if (Platform.isWindows) {
+      final target = args.single;
+      final result = target.contains('://')
+          ? await Process.run('rundll32', [
+              'url.dll,FileProtocolHandler',
+              target,
+            ])
+          : await Process.run('explorer.exe', [target]);
+      // explorer.exe reports 1 even when it opened the folder.
+      if (result.exitCode != 0 && result.exitCode != 1) {
+        throw ProcessException('explorer.exe', args, '${result.stderr}');
+      }
+      return;
+    }
     final result = await Process.run('/usr/bin/open', args);
     if (result.exitCode != 0) {
       throw ProcessException('open', args, '${result.stderr}');

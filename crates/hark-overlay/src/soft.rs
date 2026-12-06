@@ -231,11 +231,19 @@ fn draw_text(pix: &mut Pixmap, ts: Transform, t: &TextItem, st: &State<'_>) {
     let mut pen = x0;
     let mut builder = Outline(PathBuilder::new(), 0.0, 0.0, scale);
     for ch in t.text.chars() {
-        let Some(g) = face.glyph_index(ch) else {
-            continue;
-        };
         builder.1 = pen;
         builder.2 = baseline;
+        let Some(g) = face.glyph_index(ch) else {
+            pen += crate::fallback::with_glyph(ch, |fb, g| {
+                let s = t.size / f32::from(fb.units_per_em());
+                builder.3 = s;
+                fb.outline_glyph(g, &mut builder);
+                builder.3 = scale;
+                f32::from(fb.glyph_hor_advance(g).unwrap_or(0)) * s
+            })
+            .unwrap_or(0.0);
+            continue;
+        };
         face.outline_glyph(g, &mut builder);
         pen += f32::from(face.glyph_hor_advance(g).unwrap_or(0)) * scale;
     }

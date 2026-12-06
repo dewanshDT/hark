@@ -10,6 +10,7 @@ class PlatformCapabilities {
     required this.hasShortcut,
     required this.hasFolders,
     required this.deviceName,
+    this.windows = false,
   });
 
   static const desktop = PlatformCapabilities(
@@ -18,6 +19,15 @@ class PlatformCapabilities {
     hasShortcut: true,
     hasFolders: true,
     deviceName: 'Mac',
+  );
+
+  static const windowsDesktop = PlatformCapabilities(
+    android: false,
+    compact: false,
+    hasShortcut: true,
+    hasFolders: true,
+    deviceName: 'PC',
+    windows: true,
   );
 
   static const phone = PlatformCapabilities(
@@ -41,12 +51,32 @@ class PlatformCapabilities {
 
   /// "Everything stays on this Mac".
   final String deviceName;
+
+  /// Windows desktop: no Accessibility or fn key, a taskbar tray instead of a menu bar.
+  final bool windows;
+
+  /// What the file manager is called.
+  String get fileManager => windows ? 'File Explorer' : 'Finder';
+
+  /// Where the Hark icon lives.
+  String get trayName => windows ? 'system tray' : 'menu bar';
+
+  /// The OS settings app and the verb for opening it.
+  String get systemSettings => windows ? 'Settings' : 'System Settings';
+
+  /// The label of the start-at-login row.
+  String get loginLabel => windows ? 'Start with Windows' : 'Open at login';
+
+  /// The shortcut a fresh install dictates with, as config tokens.
+  List<String> get defaultShortcut => [windows ? 'right_ctrl' : 'fn'];
 }
 
 final platformCapabilitiesProvider = Provider<PlatformCapabilities>(
-  (_) => !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-      ? PlatformCapabilities.phone
-      : PlatformCapabilities.desktop,
+  (_) => switch (kIsWeb ? null : defaultTargetPlatform) {
+    TargetPlatform.android => PlatformCapabilities.phone,
+    TargetPlatform.windows => PlatformCapabilities.windowsDesktop,
+    _ => PlatformCapabilities.desktop,
+  },
 );
 
 extension PlatformText on PlatformCapabilities {

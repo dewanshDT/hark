@@ -116,7 +116,7 @@ class AboutSection extends ConsumerWidget {
               trailing: !caps.hasFolders
                   ? null
                   : HarkButton(
-                      label: 'Reveal in Finder',
+                      label: 'Reveal in ${caps.fileManager}',
                       onPressed: paths == null
                           ? null
                           : () => revealPath(ref, paths.dataDir),
@@ -129,7 +129,7 @@ class AboutSection extends ConsumerWidget {
                 trailing: !caps.hasFolders
                     ? null
                     : HarkButton(
-                        label: 'Reveal in Finder',
+                        label: 'Reveal in ${caps.fileManager}',
                         onPressed: paths == null
                             ? null
                             : () => revealPath(ref, paths.logDir),

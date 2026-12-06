@@ -47,6 +47,16 @@ pub(crate) trait Surface {
         false
     }
 
+    /// The backend draws pulses itself, so the overlay ticks while the plan has any.
+    fn animates_pulses(&self) -> bool {
+        false
+    }
+
+    /// The overlay is part-way through its fade-out and needs ticks until it is gone.
+    fn is_fading(&self) -> bool {
+        false
+    }
+
     /// A pointer event at `(x, y)` in window points, top-left origin. Returns the index of a
     /// button that was just clicked.
     fn pointer(&mut self, _event: Pointer, _x: f32, _y: f32) -> Option<usize> {

@@ -16,7 +16,7 @@ fn defaults_match_the_brief() {
     assert_eq!(c.engine.name, "moonshine-base");
     assert_eq!(
         (c.shortcut.key.as_str(), c.shortcut.mode),
-        ("fn", ShortcutMode::Hold)
+        (hark_core::shortcut::DEFAULT_KEY, ShortcutMode::Hold)
     );
     assert_eq!(
         (c.behaviour.after, c.behaviour.undo_seconds),
@@ -218,7 +218,10 @@ fn shortcut_key_is_validated() {
     use hark_core::shortcut::Shortcut;
     let c = Config::parse("[shortcut]\nkey = \"ctrl+option+space\"\n").unwrap();
     assert_eq!(c.shortcut.trigger().to_string(), "ctrl+option+space");
-    assert_eq!(Config::parse("").unwrap().shortcut.trigger(), Shortcut::Fn);
+    assert_eq!(
+        Config::parse("").unwrap().shortcut.trigger(),
+        Shortcut::parse(hark_core::shortcut::DEFAULT_KEY).unwrap()
+    );
     for bad in ["a", "esc", "banana", ""] {
         assert_eq!(
             invalid_key(&format!("[shortcut]\nkey = \"{bad}\"\n")),

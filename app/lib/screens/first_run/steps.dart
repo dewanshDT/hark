@@ -112,8 +112,11 @@ class _WelcomeBody extends ConsumerWidget {
     final c = HarkColors.of(context);
     final s = ref.watch(settingsProvider).value;
     final hold = s?.startMode != StartMode.toggle;
-    final caps = shortcutCaps(s?.shortcut ?? const ['fn']);
     final platform = ref.watch(platformCapabilitiesProvider);
+    final caps = shortcutCaps(
+      s?.shortcut ?? platform.defaultShortcut,
+      windows: platform.windows,
+    );
     return _steps([
       if (platform.android)
         Text(
@@ -157,6 +160,8 @@ class _WelcomeBody extends ConsumerWidget {
       _Body(
         platform.android
             ? "Setup takes about a minute. We'll ask for three permissions (microphone, showing over other apps, and Accessibility) and say why for each."
+            : platform.windows
+            ? "Setup takes about a minute. We'll check the microphone, get the speech model, and let you try it."
             : "Setup takes about a minute. We'll ask for two permissions (microphone and Accessibility) and say why for each.",
       ),
     ]);
@@ -172,11 +177,14 @@ class _MicrophoneBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ctl = ref.read(permissionsProvider.notifier);
     final reachable = ref.watch(agentReachableProvider);
+    final platform = ref.watch(platformCapabilitiesProvider);
     final state = _permissionState(status);
     final denied = state == PermissionState.denied;
     return _steps([
-      const _Body(
-        "The microphone is used only while you hold the shortcut. A red dot in the menu bar shows whenever it's on.",
+      _Body(
+        platform.windows
+            ? "The microphone is used only while you hold the shortcut. Windows shows a microphone icon in the ${platform.trayName} whenever it's on."
+            : "The microphone is used only while you hold the shortcut. A red dot in the ${platform.trayName} shows whenever it's on.",
       ),
       PermissionRow(
         icon: HarkIcons.mic,
@@ -187,12 +195,16 @@ class _MicrophoneBody extends ConsumerWidget {
             : switch (state) {
                 PermissionState.granted => 'Allowed.',
                 PermissionState.denied =>
-                  'Microphone access is off. Turn it on in System Settings, and this screen will notice.',
+                  'Microphone access is off. Turn it on in ${platform.systemSettings}, and this screen will notice.',
                 PermissionState.needed =>
-                  'macOS will show its own prompt. Choose Allow.',
+                  platform.windows
+                      ? 'Windows has not been asked yet.'
+                      : 'macOS will show its own prompt. Choose Allow.',
               },
         state: state,
-        actionLabel: denied ? 'Open System Settings' : 'Allow microphone',
+        actionLabel: denied
+            ? 'Open ${platform.windows ? 'Windows Settings' : 'System Settings'}'
+            : 'Allow microphone',
         onAction: () => denied
             ? ctl.openPane(HarkPermission.microphone)
             : ctl.request(HarkPermission.microphone),
@@ -265,8 +277,12 @@ class _StartModeBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider).value;
     final ctl = ref.read(settingsProvider.notifier);
-    final usesFn = s?.shortcut.contains('fn') ?? true;
-    final label = shortcutLabel(s?.shortcut ?? const ['fn']);
+    final platform = ref.watch(platformCapabilitiesProvider);
+    final usesFn = !platform.windows && (s?.shortcut.contains('fn') ?? true);
+    final label = shortcutLabel(
+      s?.shortcut ?? platform.defaultShortcut,
+      windows: platform.windows,
+    );
     return _steps([
       const _Body('You can change this any time in settings.'),
       ChoiceCard(
@@ -370,10 +386,13 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
     final s = ref.watch(settingsProvider).value;
     final agent = ref.watch(agentStateProvider).value;
     final hold = s?.startMode != StartMode.toggle;
-    final caps = shortcutCaps(s?.shortcut ?? const ['fn']);
+    final platform = ref.watch(platformCapabilitiesProvider);
+    final caps = shortcutCaps(
+      s?.shortcut ?? platform.defaultShortcut,
+      windows: platform.windows,
+    );
     final listening = agent?.phase == AgentPhase.listening;
     final working = agent?.phase == AgentPhase.working;
-    final platform = ref.watch(platformCapabilitiesProvider);
     final done =
         _inserted != null || (platform.android && _field.text.isNotEmpty);
     final model = ref.watch(speechModelProvider);
@@ -383,6 +402,7 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
     final reachable = ref.watch(agentReachableProvider);
     final hotkeyBlind =
         !platform.android &&
+        !platform.windows &&
         reachable &&
         (agent?.hotkeyOk == false || ax == PermissionStatus.denied);
     return _steps([
@@ -511,10 +531,10 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
         Row(
           spacing: 14,
           children: [
-            const MenuBarHint(),
+            MenuBarHint(taskbar: platform.windows),
             Expanded(
               child: Text(
-                'Hark lives in the menu bar. Closing this window keeps it running.',
+                'Hark lives in the ${platform.trayName}. Closing this window keeps it running.',
                 style: HarkType.body.copyWith(color: c.muted),
               ),
             ),

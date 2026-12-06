@@ -172,6 +172,15 @@ impl Plan {
         !self.hits.is_empty()
     }
 
+    /// Whether anything in the plan pulses, so a backend that draws pulses itself must keep ticking.
+    pub fn pulses(&self) -> bool {
+        self.items.iter().any(|i| match i {
+            Item::Rect(r) => r.pulse.is_some(),
+            Item::Text(t) => t.pulse.is_some(),
+            Item::Check(_) => false,
+        })
+    }
+
     /// The button under `(x, y)`.
     pub fn hit_at(&self, x: f32, y: f32) -> Option<usize> {
         self.hits.iter().position(|h| {
