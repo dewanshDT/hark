@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../app/agent_chrome.dart';
 import '../app/sections.dart';
+import '../data/platform.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
 
@@ -28,10 +29,11 @@ class WelcomeFrame extends ConsumerWidget {
   final String? skipLabel;
 
   Future<void> _move(WidgetRef ref, BuildContext context, int to) async {
+    final steps = WelcomeStep.of(ref.read(platformCapabilitiesProvider));
     final settings = ref.read(settingsProvider.notifier);
     await ref.read(settingsProvider.future);
     await settings.change((s) => s.copyWith(firstRunStep: to));
-    if (context.mounted) context.go(WelcomeStep.values[to].path);
+    if (context.mounted) context.go(steps[to].path);
   }
 
   Future<void> _finish(WidgetRef ref, BuildContext context) async {
@@ -39,17 +41,116 @@ class WelcomeFrame extends ConsumerWidget {
     await ref
         .read(settingsProvider.notifier)
         .change((s) => s.copyWith(firstRunDone: true, firstRunStep: 0));
-    if (context.mounted) context.go(SettingsSection.general.path);
+    if (context.mounted) {
+      context.go(entryPath(ref.read(platformCapabilitiesProvider)));
+    }
+  }
+
+  Widget _compact(
+    BuildContext context,
+    WidgetRef ref,
+    HarkColors c,
+    int index,
+    int count,
+    bool last,
+    bool canGo,
+    SpeechModelStatus model,
+  ) {
+    final caps = ref.read(platformCapabilitiesProvider);
+    return Scaffold(
+      backgroundColor: c.surface,
+      body: SafeArea(
+        child: AgentChrome(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                child: StepBars(count: count, current: index),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          step.title,
+                          style: HarkType.title.copyWith(color: c.text),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      child ?? const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    const SpeechModelFooter(),
+                    HarkButton(
+                      label: last ? 'Done' : 'Continue',
+                      variant: HarkButtonVariant.primary,
+                      onPressed: canGo
+                          ? () => last
+                                ? _finish(ref, context)
+                                : _move(ref, context, index + 1)
+                          : null,
+                    ),
+                    if (skipLabel != null && !canContinue)
+                      HarkButton(
+                        label: skipLabel!,
+                        variant: HarkButtonVariant.ghost,
+                        onPressed: () => _move(ref, context, index + 1),
+                      ),
+                    if (last &&
+                        model.phase == SpeechModelPhase.failed &&
+                        canContinue)
+                      HarkButton(
+                        label: 'Finish anyway',
+                        variant: HarkButtonVariant.ghost,
+                        onPressed: () => _finish(ref, context),
+                      ),
+                    if (index > 0)
+                      HarkButton(
+                        label: 'Back',
+                        variant: HarkButtonVariant.ghost,
+                        onPressed: () => _move(ref, context, index - 1),
+                      )
+                    else
+                      HarkButton(
+                        label: 'Set up later',
+                        variant: HarkButtonVariant.ghost,
+                        onPressed: () => context.go(entryPath(caps)),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = HarkColors.of(context);
-    final index = step.index;
-    final last = index == WelcomeStep.values.length - 1;
+    final caps = ref.watch(platformCapabilitiesProvider);
+    final steps = WelcomeStep.of(caps);
+    final index = steps.indexOf(step);
+    final last = index == steps.length - 1;
     final model = ref.watch(speechModelProvider);
     final modelBlocks = last && !model.ready;
     final canGo = canContinue && !modelBlocks;
+    if (caps.compact) {
+      return _compact(context, ref, c, index, steps.length, last, canGo, model);
+    }
     return Scaffold(
       backgroundColor: c.surface,
       body: Column(
@@ -96,18 +197,14 @@ class WelcomeFrame extends ConsumerWidget {
                     ),
                     child: Row(
                       children: [
-                        StepDots(
-                          count: WelcomeStep.values.length,
-                          current: index,
-                        ),
+                        StepDots(count: steps.length, current: index),
                         const SizedBox(width: 24),
                         const Expanded(child: SpeechModelFooter()),
                         if (index == 0)
                           HarkButton(
                             label: 'Set up later',
                             variant: HarkButtonVariant.ghost,
-                            onPressed: () =>
-                                context.go(SettingsSection.general.path),
+                            onPressed: () => context.go(entryPath(caps)),
                           ),
                         if (index > 0)
                           HarkButton(

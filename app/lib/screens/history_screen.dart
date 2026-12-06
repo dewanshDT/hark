@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/history_list.dart';
 import '../data/models.dart';
+import '../data/platform.dart';
 import '../data/providers.dart';
+import 'section_page.dart';
 import '../data/toast.dart';
 import '../ui/ui.dart';
 import 'settings/history_settings.dart';
@@ -177,6 +179,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       }
     });
     final c = HarkColors.of(context);
+    final caps = ref.watch(platformCapabilitiesProvider);
+    final compact = caps.compact;
     final query = ref.watch(historyQueryProvider);
     final total = ref.watch(historyCountProvider).value;
     final list = ref.watch(historyListProvider);
@@ -193,13 +197,15 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final subtitle = keepsNothing
         ? 'History is off, so nothing is kept.'
         : total == null
-        ? 'What you said, only on this Mac.'
+        ? 'What you said, only on this ${caps.deviceName}.'
         : '${_grouped(total)} ${total == 1 ? 'dictation' : 'dictations'}'
-              '${filtered ? ' match' : ''}, only on this Mac.';
+              '${filtered ? ' match' : ''}, only on this ${caps.deviceName}.';
 
     return Container(
       color: c.surface,
-      padding: const EdgeInsets.fromLTRB(40, 32, 40, 24),
+      padding: compact
+          ? const EdgeInsets.fromLTRB(16, 8, 16, 16)
+          : const EdgeInsets.fromLTRB(40, 32, 40, 24),
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -207,13 +213,16 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'History',
-                  style: HarkType.heading.copyWith(color: c.text),
+              if (compact)
+                const PhoneBackRow(title: 'History')
+              else
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'History',
+                    style: HarkType.heading.copyWith(color: c.text),
+                  ),
                 ),
-              ),
               const SizedBox(height: 6),
               Text(
                 subtitle,
@@ -224,53 +233,104 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: HarkTextField(
-                      controller: _search,
-                      hint: 'Search everything you\'ve said',
-                      semanticLabel: 'Search history',
-                      icon: HarkIcons.search,
-                      onChanged: _onSearch,
-                      enabled: !keepsNothing,
+              if (compact) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: HarkTextField(
+                    controller: _search,
+                    hint: 'Search everything you\'ve said',
+                    semanticLabel: 'Search history',
+                    icon: HarkIcons.search,
+                    onChanged: _onSearch,
+                    enabled: !keepsNothing,
+                  ),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    HarkSelect<String?>(
+                      semanticLabel: 'App',
+                      value: query.app,
+                      onChanged: keepsNothing
+                          ? null
+                          : (a) => _setQuery(
+                              a == null
+                                  ? query.copyWith(clearApp: true)
+                                  : query.copyWith(app: a),
+                            ),
+                      options: [
+                        const SelectOption(null, 'All apps'),
+                        for (final a in apps) SelectOption(a, a),
+                      ],
                     ),
-                  ),
-                  HarkSelect<String?>(
-                    semanticLabel: 'App',
-                    value: query.app,
-                    onChanged: keepsNothing
-                        ? null
-                        : (a) => _setQuery(
-                            a == null
-                                ? query.copyWith(clearApp: true)
-                                : query.copyWith(app: a),
-                          ),
-                    options: [
-                      const SelectOption(null, 'All apps'),
-                      for (final a in apps) SelectOption(a, a),
-                    ],
-                  ),
-                  HarkSelect<_When>(
-                    semanticLabel: 'When',
-                    value: _when,
-                    onChanged: keepsNothing ? null : _setWhen,
-                    options: const [
-                      SelectOption(_When.any, 'Any time'),
-                      SelectOption(_When.today, 'Today'),
-                      SelectOption(_When.week, 'This week'),
-                      SelectOption(_When.month, 'This month'),
-                    ],
-                  ),
-                  HarkButton(
-                    label: _showSettings ? 'Done' : 'Settings',
-                    variant: HarkButtonVariant.ghost,
-                    onPressed: () =>
-                        setState(() => _showSettings = !_showSettings),
-                  ),
-                ],
-              ),
+                    HarkSelect<_When>(
+                      semanticLabel: 'When',
+                      value: _when,
+                      onChanged: keepsNothing ? null : _setWhen,
+                      options: const [
+                        SelectOption(_When.any, 'Any time'),
+                        SelectOption(_When.today, 'Today'),
+                        SelectOption(_When.week, 'This week'),
+                        SelectOption(_When.month, 'This month'),
+                      ],
+                    ),
+                    HarkButton(
+                      label: _showSettings ? 'Done' : 'Settings',
+                      variant: HarkButtonVariant.ghost,
+                      onPressed: () =>
+                          setState(() => _showSettings = !_showSettings),
+                    ),
+                  ],
+                ),
+              ] else
+                Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: HarkTextField(
+                        controller: _search,
+                        hint: 'Search everything you\'ve said',
+                        semanticLabel: 'Search history',
+                        icon: HarkIcons.search,
+                        onChanged: _onSearch,
+                        enabled: !keepsNothing,
+                      ),
+                    ),
+                    HarkSelect<String?>(
+                      semanticLabel: 'App',
+                      value: query.app,
+                      onChanged: keepsNothing
+                          ? null
+                          : (a) => _setQuery(
+                              a == null
+                                  ? query.copyWith(clearApp: true)
+                                  : query.copyWith(app: a),
+                            ),
+                      options: [
+                        const SelectOption(null, 'All apps'),
+                        for (final a in apps) SelectOption(a, a),
+                      ],
+                    ),
+                    HarkSelect<_When>(
+                      semanticLabel: 'When',
+                      value: _when,
+                      onChanged: keepsNothing ? null : _setWhen,
+                      options: const [
+                        SelectOption(_When.any, 'Any time'),
+                        SelectOption(_When.today, 'Today'),
+                        SelectOption(_When.week, 'This week'),
+                        SelectOption(_When.month, 'This month'),
+                      ],
+                    ),
+                    HarkButton(
+                      label: _showSettings ? 'Done' : 'Settings',
+                      variant: HarkButtonVariant.ghost,
+                      onPressed: () =>
+                          setState(() => _showSettings = !_showSettings),
+                    ),
+                  ],
+                ),
               if (_showSettings) ...[
                 const SizedBox(height: 14),
                 const HistorySettingsPanel(),
@@ -313,6 +373,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       );
     }
     if (!list.loaded) return const SizedBox.shrink();
+    final caps = ref.read(platformCapabilitiesProvider);
     if (list.entries.isEmpty) {
       final searching = query.search.trim().isNotEmpty;
       return Center(
@@ -326,7 +387,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           body: Text(
             filtered
                 ? 'Search looks through cleaned text and what you actually said.'
-                : 'What you say will show up here, kept only on this Mac.',
+                : caps.say(
+                    'What you say will show up here, kept only on this Mac.',
+                  ),
           ),
         ),
       );

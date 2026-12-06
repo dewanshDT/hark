@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/sections.dart';
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
+import '../../data/toast.dart';
+import '../permission_rows.dart';
 import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
@@ -50,6 +54,15 @@ class FirstRunStep extends ConsumerWidget {
         step: step,
         child: const _WelcomeBody(),
       ),
+      WelcomeStep.permissions => WelcomeFrame(
+        step: step,
+        canContinue:
+            mic == PermissionStatus.granted &&
+            permissions?[HarkPermission.overlay] == PermissionStatus.granted &&
+            ax == PermissionStatus.granted,
+        skipLabel: "Skip, I'll copy and paste",
+        child: const _PermissionsBody(),
+      ),
       WelcomeStep.microphone => WelcomeFrame(
         step: step,
         canContinue: mic == PermissionStatus.granted,
@@ -74,6 +87,23 @@ class FirstRunStep extends ConsumerWidget {
   }
 }
 
+class _PermissionsBody extends StatelessWidget {
+  const _PermissionsBody();
+
+  @override
+  Widget build(BuildContext context) => _steps(const [
+    _Body(
+      'Keep the keyboard you already use. Hark adds a small bubble on top of it.',
+    ),
+    HarkPermissionRow(HarkPermission.microphone),
+    HarkPermissionRow(HarkPermission.overlay),
+    HarkPermissionRow(HarkPermission.accessibility),
+    _Body(
+      "Android shows a strong warning for Accessibility. Hark uses it only to insert your words. It doesn't read or send what's on screen, and everything stays on this phone.",
+    ),
+  ]);
+}
+
 class _WelcomeBody extends ConsumerWidget {
   const _WelcomeBody();
 
@@ -83,24 +113,33 @@ class _WelcomeBody extends ConsumerWidget {
     final s = ref.watch(settingsProvider).value;
     final hold = s?.startMode != StartMode.toggle;
     final caps = shortcutCaps(s?.shortcut ?? const ['fn']);
+    final platform = ref.watch(platformCapabilitiesProvider);
     return _steps([
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 6,
-        children: [
-          Text(
-            hold ? 'Hold' : 'Tap',
-            style: HarkType.large.copyWith(color: c.text),
-          ),
-          Keycaps(caps),
-          Text(
-            ', say what you want to write, and let go.',
-            style: HarkType.large.copyWith(color: c.text),
-          ),
-        ],
-      ),
-      const _Body(
-        'Your words show up as captions, get tidied, and land wherever you were typing. Everything runs on this Mac. Nothing is uploaded.',
+      if (platform.android)
+        Text(
+          'Tap the bubble over your keyboard, say what you want to write, and let go.',
+          style: HarkType.large.copyWith(color: c.text),
+        )
+      else
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          children: [
+            Text(
+              hold ? 'Hold' : 'Tap',
+              style: HarkType.large.copyWith(color: c.text),
+            ),
+            Keycaps(caps),
+            Text(
+              ', say what you want to write, and let go.',
+              style: HarkType.large.copyWith(color: c.text),
+            ),
+          ],
+        ),
+      _Body(
+        platform.say(
+          'Your words show up as captions, get tidied, and land wherever you were typing. Everything runs on this Mac. Nothing is uploaded.',
+        ),
       ),
       Container(
         padding: const EdgeInsets.all(20),
@@ -115,8 +154,10 @@ class _WelcomeBody extends ConsumerWidget {
           settling: 0,
         ),
       ),
-      const _Body(
-        "Setup takes about a minute. We'll ask for two permissions (microphone and Accessibility) and say why for each.",
+      _Body(
+        platform.android
+            ? "Setup takes about a minute. We'll ask for three permissions (microphone, showing over other apps, and Accessibility) and say why for each."
+            : "Setup takes about a minute. We'll ask for two permissions (microphone and Accessibility) and say why for each.",
       ),
     ]);
   }
@@ -257,17 +298,21 @@ class _CleanupBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider).value;
     final ctl = ref.read(settingsProvider.notifier);
+    final platform = ref.watch(platformCapabilitiesProvider);
     return _steps([
-      const _Body(
-        'A small language model on this Mac removes "um"s, fixes punctuation, and applies corrections like "Tuesday, no, Wednesday". What you actually said is always kept, one click away.',
+      _Body(
+        platform.say(
+          'A small language model on this Mac removes "um"s, fixes punctuation, and applies corrections like "Tuesday, no, Wednesday". What you actually said is always kept, one click away.',
+        ),
       ),
       BeforeAfter(said: cleanupExample.said, wrote: cleanupExample.wrote),
       SettingGroup(
         children: [
           SettingRow(
             title: 'Clean up my text',
-            description:
-                'Downloads a 2.4 GB model once. Hark checks it is fast enough on this Mac before turning it on, and unloads it when you are not talking.',
+            description: platform.say(
+              'Downloads a 2.4 GB model once. Hark checks it is fast enough on this Mac before turning it on, and unloads it when you are not talking.',
+            ),
             trailing: HarkSwitch(
               semanticLabel: 'Clean up text',
               value: s?.cleanupEnabled ?? false,
@@ -301,6 +346,19 @@ class _TryItBody extends ConsumerStatefulWidget {
 
 class _TryItBodyState extends ConsumerState<_TryItBody> {
   InsertedEvent? _inserted;
+  final _field = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _field.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -315,33 +373,42 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
     final caps = shortcutCaps(s?.shortcut ?? const ['fn']);
     final listening = agent?.phase == AgentPhase.listening;
     final working = agent?.phase == AgentPhase.working;
-    final done = _inserted != null;
+    final platform = ref.watch(platformCapabilitiesProvider);
+    final done =
+        _inserted != null || (platform.android && _field.text.isNotEmpty);
     final model = ref.watch(speechModelProvider);
     final ax = ref
         .watch(permissionsProvider)
         .value?[HarkPermission.accessibility];
     final reachable = ref.watch(agentReachableProvider);
     final hotkeyBlind =
+        !platform.android &&
         reachable &&
         (agent?.hotkeyOk == false || ax == PermissionStatus.denied);
     return _steps([
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 6,
-        children: [
-          Text(
-            hold ? 'Hold' : 'Tap',
-            style: HarkType.body.copyWith(color: c.muted),
-          ),
-          Keycaps(caps),
-          Text(
-            hold
-                ? 'and say a sentence, then let go.'
-                : 'to start, say a sentence, then tap again.',
-            style: HarkType.body.copyWith(color: c.muted),
-          ),
-        ],
-      ),
+      if (platform.android)
+        Text(
+          'Tap the box below, then tap the bubble over your keyboard and say a sentence. Or tap Try it here.',
+          style: HarkType.body.copyWith(color: c.muted),
+        )
+      else
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          children: [
+            Text(
+              hold ? 'Hold' : 'Tap',
+              style: HarkType.body.copyWith(color: c.muted),
+            ),
+            Keycaps(caps),
+            Text(
+              hold
+                  ? 'and say a sentence, then let go.'
+                  : 'to start, say a sentence, then tap again.',
+              style: HarkType.body.copyWith(color: c.muted),
+            ),
+          ],
+        ),
       if (hotkeyBlind)
         HarkBanner(
           message:
@@ -381,7 +448,7 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
             : done
             ? CaptionStatus(
                 kind: CaptionStatusKind.inserted,
-                app: _inserted!.app,
+                app: _inserted?.app ?? "",
               )
             : !model.ready
             ? Text(
@@ -401,10 +468,32 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
                 style: HarkType.body.copyWith(color: c.muted),
               ),
       ),
-      const HarkTextField(
+      HarkTextField(
+        controller: _field,
         hint: 'Your words land here',
         semanticLabel: 'Try dictating here',
       ),
+      if (platform.android)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: HarkButton(
+            label: 'Try it',
+            variant: HarkButtonVariant.primary,
+            onPressed: model.ready
+                ? () async {
+                    try {
+                      await ref.read(harkServiceProvider).testDictation();
+                    } catch (e) {
+                      ref
+                          .read(toastProvider.notifier)
+                          .show(
+                            'Couldn\'t start: ${e is PlatformException ? e.message : e}',
+                          );
+                    }
+                  }
+                : null,
+          ),
+        ),
       if (done)
         Row(
           children: [
@@ -418,18 +507,19 @@ class _TryItBodyState extends ConsumerState<_TryItBody> {
             ),
           ],
         ),
-      Row(
-        spacing: 14,
-        children: [
-          const MenuBarHint(),
-          Expanded(
-            child: Text(
-              'Hark lives in the menu bar. Closing this window keeps it running.',
-              style: HarkType.body.copyWith(color: c.muted),
+      if (!platform.android)
+        Row(
+          spacing: 14,
+          children: [
+            const MenuBarHint(),
+            Expanded(
+              child: Text(
+                'Hark lives in the menu bar. Closing this window keeps it running.',
+                style: HarkType.body.copyWith(color: c.muted),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
     ]);
   }
 }

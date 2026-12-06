@@ -20,14 +20,25 @@ hark-app-client = { version = "0.5.0", path = "../hark-app-client" }
 hark-platform = { version = "0.5.0", path = "../hark-platform" }
 hark-models = { version = "0.5.0", path = "../hark-models" }
 hark-store = { version = "0.5.0", path = "../hark-store" }
+hark-update = { version = "0.5.0", path = "../hark-update" }
 serde_json = "1"
 time = "0.3"
 toml_edit = "0.25.21"
 tracing = "0.1"
 
+hark-engines = { version = "0.5.0", path = "../hark-engines", optional = true }
+hark-session = { version = "0.5.0", path = "../hark-session", optional = true }
+jni = { version = "0.21", optional = true }
+
+[features]
+# Builds the Android service host (JNI, session host) on any target, so it can be tested off-device.
+android-host = ["dep:hark-engines", "dep:hark-session", "dep:jni"]
+
 [target.'cfg(target_os = "android")'.dependencies]
 hark-audio = { version = "0.5.0", path = "../hark-audio", default-features = false }
 hark-engines = { version = "0.5.0", path = "../hark-engines" }
+hark-session = { version = "0.5.0", path = "../hark-session" }
+jni = "0.21"
 
 [dev-dependencies]
 tempfile = "3.27.0"

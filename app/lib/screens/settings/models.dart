@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
@@ -108,6 +109,7 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
 
   @override
   Widget build(BuildContext context) {
+    final caps = ref.watch(platformCapabilitiesProvider);
     ref.listen(downloadProgressProvider, (_, next) {
       final p = next.value;
       if (p == null) return;
@@ -141,13 +143,17 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
       title: speech ? 'Speech model' : 'Clean-up',
       subtitle: speech
           ? 'The model that turns your voice into words. It loads when you start talking and unloads after you stop.'
-          : 'A small language model on this Mac tidies your words before they are inserted. What you actually said is always kept.',
+          : caps.say(
+              'A small language model on this Mac tidies your words before they are inserted. What you actually said is always kept.',
+            ),
       children: [
         if (speech && measurable)
           Align(
             alignment: Alignment.centerLeft,
             child: HarkButton(
-              label: _measuring ? 'Measuring…' : 'Measure on this Mac',
+              label: _measuring
+                  ? 'Measuring…'
+                  : caps.say('Measure on this Mac'),
               onPressed: _measuring ? null : () => _measureAll(models),
             ),
           ),
@@ -231,7 +237,9 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
           ),
         if (speech)
           Text(
-            'Accuracy is the share of words right on a standard English test set (LibriSpeech), so models compare fairly. Your voice and mic will differ. Speed is how much faster than you talk, measured on this Mac.',
+            caps.say(
+              'Accuracy is the share of words right on a standard English test set (LibriSpeech), so models compare fairly. Your voice and mic will differ. Speed is how much faster than you talk, measured on this Mac.',
+            ),
             style: HarkType.small.copyWith(color: HarkColors.of(context).muted),
           ),
       ],

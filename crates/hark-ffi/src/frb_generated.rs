@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1345776922;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1382476164;
 
 // Section: executor
 
@@ -589,6 +589,112 @@ fn wire__crate__api__agent__agent_watch_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::agent::agent_watch(api_sink)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__update__android_update_cancel_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "android_update_cancel",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>({
+                        crate::api::update::android_update_cancel();
+                    })?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__update__android_update_check_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "android_update_check",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::update::android_update_check()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__update__android_update_download_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "android_update_download",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_sink = <StreamSink<
+                crate::api::update::FfiUpdateProgress,
+                flutter_rust_bridge::for_generated::SseCodec,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::update::android_update_download(api_sink)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1405,6 +1511,67 @@ fn wire__crate__api__models__models_measure_impl(
         },
     )
 }
+fn wire__crate__api__service__service_model_loaded_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "service_model_loaded",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::service::service_model_loaded())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__service__service_unload_models_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "service_unload_models",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok = Ok::<_, ()>(crate::api::service::service_unload_models())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__speech__speech_transcribe_file_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1524,6 +1691,19 @@ impl SseDecode
     }
 }
 
+impl SseDecode
+    for StreamSink<
+        crate::api::update::FfiUpdateProgress,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <String>::sse_decode(deserializer);
+        return StreamSink::deserialize(inner);
+    }
+}
+
 impl SseDecode for String {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1612,6 +1792,22 @@ impl SseDecode for crate::api::agent::FfiAgentStatus {
             model_download: var_modelDownload,
             paused: var_paused,
             hotkey_ok: var_hotkeyOk,
+        };
+    }
+}
+
+impl SseDecode for crate::api::update::FfiAndroidRelease {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_version = <String>::sse_decode(deserializer);
+        let mut var_notes = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_size = <u64>::sse_decode(deserializer);
+        return crate::api::update::FfiAndroidRelease {
+            version: var_version,
+            notes: var_notes,
+            url: var_url,
+            size: var_size,
         };
     }
 }
@@ -1900,6 +2096,22 @@ impl SseDecode for crate::api::speech::FfiTranscription {
     }
 }
 
+impl SseDecode for crate::api::update::FfiUpdateProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_doneBytes = <u64>::sse_decode(deserializer);
+        let mut var_totalBytes = <u64>::sse_decode(deserializer);
+        let mut var_path = <Option<String>>::sse_decode(deserializer);
+        let mut var_error = <Option<String>>::sse_decode(deserializer);
+        return crate::api::update::FfiUpdateProgress {
+            done_bytes: var_doneBytes,
+            total_bytes: var_totalBytes,
+            path: var_path,
+            error: var_error,
+        };
+    }
+}
+
 impl SseDecode for crate::api::agent::FfiUpdateStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2049,6 +2261,19 @@ impl SseDecode for Option<crate::api::agent::FfiAgentStatus> {
     }
 }
 
+impl SseDecode for Option<crate::api::update::FfiAndroidRelease> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::update::FfiAndroidRelease>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::history::FfiCursor> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2182,43 +2407,58 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         15 => wire__crate__api__agent__agent_test_dictation_impl(port, ptr, rust_vec_len, data_len),
         16 => wire__crate__api__agent__agent_watch_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__config__config_get_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__config__config_set_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__config__config_watch_impl(port, ptr, rust_vec_len, data_len),
-        20 => {
-            wire__crate__api__agent__ffi_agent_event_default_impl(port, ptr, rust_vec_len, data_len)
+        17 => {
+            wire__crate__api__update__android_update_cancel_impl(port, ptr, rust_vec_len, data_len)
         }
-        21 => {
-            wire__crate__api__setup__fn_key_set_do_nothing_impl(port, ptr, rust_vec_len, data_len)
+        18 => {
+            wire__crate__api__update__android_update_check_impl(port, ptr, rust_vec_len, data_len)
         }
-        22 => wire__crate__api__setup__fn_key_state_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__history__history_apply_retention_impl(
+        19 => wire__crate__api__update__android_update_download_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        25 => wire__crate__api__history__history_apps_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__history__history_clear_all_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__history__history_clear_day_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__history__history_count_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__history__history_day_groups_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__history__history_delete_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__history__history_page_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__setup__init_app_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__setup__init_paths_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__models__models_cancel_impl(port, ptr, rust_vec_len, data_len),
-        35 => {
+        20 => wire__crate__api__config__config_get_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__config__config_set_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__config__config_watch_impl(port, ptr, rust_vec_len, data_len),
+        23 => {
+            wire__crate__api__agent__ffi_agent_event_default_impl(port, ptr, rust_vec_len, data_len)
+        }
+        24 => {
+            wire__crate__api__setup__fn_key_set_do_nothing_impl(port, ptr, rust_vec_len, data_len)
+        }
+        25 => wire__crate__api__setup__fn_key_state_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__history__history_apply_retention_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        28 => wire__crate__api__history__history_apps_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__history__history_clear_all_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__history__history_clear_day_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__history__history_count_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__history__history_day_groups_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__history__history_delete_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__history__history_page_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__setup__init_app_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__setup__init_paths_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__models__models_cancel_impl(port, ptr, rust_vec_len, data_len),
+        38 => {
             wire__crate__api__models__models_check_cleanup_impl(port, ptr, rust_vec_len, data_len)
         }
-        36 => wire__crate__api__models__models_delete_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
-        40 => {
+        39 => wire__crate__api__models__models_delete_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
+        44 => {
+            wire__crate__api__service__service_unload_models_impl(port, ptr, rust_vec_len, data_len)
+        }
+        45 => {
             wire__crate__api__speech__speech_transcribe_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        41 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2231,7 +2471,8 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        23 => wire__crate__api__setup__hark_version_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__setup__hark_version_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__service__service_model_loaded_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2315,6 +2556,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::agent::FfiAgentStatus>
     for crate::api::agent::FfiAgentStatus
 {
     fn into_into_dart(self) -> crate::api::agent::FfiAgentStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::update::FfiAndroidRelease {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.version.into_into_dart().into_dart(),
+            self.notes.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+            self.size.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::update::FfiAndroidRelease
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::update::FfiAndroidRelease>
+    for crate::api::update::FfiAndroidRelease
+{
+    fn into_into_dart(self) -> crate::api::update::FfiAndroidRelease {
         self
     }
 }
@@ -2662,6 +2926,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::speech::FfiTranscription>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::update::FfiUpdateProgress {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.done_bytes.into_into_dart().into_dart(),
+            self.total_bytes.into_into_dart().into_dart(),
+            self.path.into_into_dart().into_dart(),
+            self.error.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::update::FfiUpdateProgress
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::update::FfiUpdateProgress>
+    for crate::api::update::FfiUpdateProgress
+{
+    fn into_into_dart(self) -> crate::api::update::FfiUpdateProgress {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::agent::FfiUpdateStatus {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -2719,6 +3006,18 @@ impl SseEncode
 
 impl SseEncode
     for StreamSink<crate::api::config::FfiSettings, flutter_rust_bridge::for_generated::SseCodec>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        unimplemented!("")
+    }
+}
+
+impl SseEncode
+    for StreamSink<
+        crate::api::update::FfiUpdateProgress,
+        flutter_rust_bridge::for_generated::SseCodec,
+    >
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2785,6 +3084,16 @@ impl SseEncode for crate::api::agent::FfiAgentStatus {
         <Option<u8>>::sse_encode(self.model_download, serializer);
         <bool>::sse_encode(self.paused, serializer);
         <bool>::sse_encode(self.hotkey_ok, serializer);
+    }
+}
+
+impl SseEncode for crate::api::update::FfiAndroidRelease {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.version, serializer);
+        <String>::sse_encode(self.notes, serializer);
+        <String>::sse_encode(self.url, serializer);
+        <u64>::sse_encode(self.size, serializer);
     }
 }
 
@@ -2966,6 +3275,16 @@ impl SseEncode for crate::api::speech::FfiTranscription {
     }
 }
 
+impl SseEncode for crate::api::update::FfiUpdateProgress {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.done_bytes, serializer);
+        <u64>::sse_encode(self.total_bytes, serializer);
+        <Option<String>>::sse_encode(self.path, serializer);
+        <Option<String>>::sse_encode(self.error, serializer);
+    }
+}
+
 impl SseEncode for crate::api::agent::FfiUpdateStatus {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3080,6 +3399,16 @@ impl SseEncode for Option<crate::api::agent::FfiAgentStatus> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::agent::FfiAgentStatus>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::update::FfiAndroidRelease> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::update::FfiAndroidRelease>::sse_encode(value, serializer);
         }
     }
 }

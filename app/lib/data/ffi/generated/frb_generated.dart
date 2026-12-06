@@ -7,8 +7,10 @@ import 'api/agent.dart';
 import 'api/config.dart';
 import 'api/history.dart';
 import 'api/models.dart';
+import 'api/service.dart';
 import 'api/setup.dart';
 import 'api/speech.dart';
+import 'api/update.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -72,7 +74,7 @@ class HarkNative
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1345776922;
+  int get rustContentHash => -1382476164;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -115,6 +117,12 @@ abstract class HarkNativeApi extends BaseApi {
   Future<void> crateApiAgentAgentTestDictation({required bool start});
 
   Stream<FfiAgentEvent> crateApiAgentAgentWatch();
+
+  Future<void> crateApiUpdateAndroidUpdateCancel();
+
+  Future<FfiAndroidRelease?> crateApiUpdateAndroidUpdateCheck();
+
+  Stream<FfiUpdateProgress> crateApiUpdateAndroidUpdateDownload();
 
   Future<FfiSettings> crateApiConfigConfigGet();
 
@@ -179,6 +187,10 @@ abstract class HarkNativeApi extends BaseApi {
   Future<List<FfiModel>> crateApiModelsModelsList({required String kind});
 
   Future<FfiModel> crateApiModelsModelsMeasure({required String id});
+
+  bool crateApiServiceServiceModelLoaded();
+
+  Future<bool> crateApiServiceServiceUnloadModels();
 
   Future<FfiTranscription> crateApiSpeechSpeechTranscribeFile({
     required String modelId,
@@ -650,7 +662,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "agent_watch", argNames: ["sink"]);
 
   @override
-  Future<FfiSettings> crateApiConfigConfigGet() {
+  Future<void> crateApiUpdateAndroidUpdateCancel() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -659,6 +671,95 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
             generalizedFrbRustBinding,
             serializer,
             funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiUpdateAndroidUpdateCancelConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpdateAndroidUpdateCancelConstMeta =>
+      const TaskConstMeta(debugName: "android_update_cancel", argNames: []);
+
+  @override
+  Future<FfiAndroidRelease?> crateApiUpdateAndroidUpdateCheck() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_ffi_android_release,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiUpdateAndroidUpdateCheckConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpdateAndroidUpdateCheckConstMeta =>
+      const TaskConstMeta(debugName: "android_update_check", argNames: []);
+
+  @override
+  Stream<FfiUpdateProgress> crateApiUpdateAndroidUpdateDownload() {
+    final sink = RustStreamSink<FfiUpdateProgress>();
+    unawaited(
+      handler.executeNormal(
+        NormalTask(
+          callFfi: (port_) {
+            final serializer = SseSerializer(generalizedFrbRustBinding);
+            sse_encode_StreamSink_ffi_update_progress_Sse(sink, serializer);
+            pdeCallFfi(
+              generalizedFrbRustBinding,
+              serializer,
+              funcId: 19,
+              port: port_,
+            );
+          },
+          codec: SseCodec(
+            decodeSuccessData: sse_decode_unit,
+            decodeErrorData: sse_decode_AnyhowException,
+          ),
+          constMeta: kCrateApiUpdateAndroidUpdateDownloadConstMeta,
+          argValues: [sink],
+          apiImpl: this,
+        ),
+      ),
+    );
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiUpdateAndroidUpdateDownloadConstMeta =>
+      const TaskConstMeta(
+        debugName: "android_update_download",
+        argNames: ["sink"],
+      );
+
+  @override
+  Future<FfiSettings> crateApiConfigConfigGet() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
             port: port_,
           );
         },
@@ -686,7 +787,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 21,
             port: port_,
           );
         },
@@ -716,7 +817,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 19,
+              funcId: 22,
               port: port_,
             );
           },
@@ -745,7 +846,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 23,
             port: port_,
           );
         },
@@ -772,7 +873,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 24,
             port: port_,
           );
         },
@@ -799,7 +900,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 25,
             port: port_,
           );
         },
@@ -823,7 +924,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -851,7 +952,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 27,
             port: port_,
           );
         },
@@ -881,7 +982,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 28,
             port: port_,
           );
         },
@@ -908,7 +1009,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 29,
             port: port_,
           );
         },
@@ -944,7 +1045,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 30,
             port: port_,
           );
         },
@@ -977,7 +1078,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1009,7 +1110,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1040,7 +1141,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1074,7 +1175,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1103,7 +1204,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1131,7 +1232,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1159,7 +1260,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1189,7 +1290,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1217,7 +1318,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1248,7 +1349,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 37,
+              funcId: 40,
               port: port_,
             );
           },
@@ -1281,7 +1382,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1309,7 +1410,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1328,6 +1429,55 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "models_measure", argNames: ["id"]);
 
   @override
+  bool crateApiServiceServiceModelLoaded() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiServiceServiceModelLoadedConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiServiceServiceModelLoadedConstMeta =>
+      const TaskConstMeta(debugName: "service_model_loaded", argNames: []);
+
+  @override
+  Future<bool> crateApiServiceServiceUnloadModels() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 44,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiServiceServiceUnloadModelsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiServiceServiceUnloadModelsConstMeta =>
+      const TaskConstMeta(debugName: "service_unload_models", argNames: []);
+
+  @override
   Future<FfiTranscription> crateApiSpeechSpeechTranscribeFile({
     required String modelId,
     required String wavPath,
@@ -1343,7 +1493,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 45,
             port: port_,
           );
         },
@@ -1373,7 +1523,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 46,
             port: port_,
           );
         },
@@ -1422,6 +1572,13 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  RustStreamSink<FfiUpdateProgress>
+  dco_decode_StreamSink_ffi_update_progress_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
@@ -1443,6 +1600,12 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiAgentStatus dco_decode_box_autoadd_ffi_agent_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_ffi_agent_status(raw);
+  }
+
+  @protected
+  FfiAndroidRelease dco_decode_box_autoadd_ffi_android_release(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_ffi_android_release(raw);
   }
 
   @protected
@@ -1555,6 +1718,20 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       modelDownload: dco_decode_opt_box_autoadd_u_8(arr[7]),
       paused: dco_decode_bool(arr[8]),
       hotkeyOk: dco_decode_bool(arr[9]),
+    );
+  }
+
+  @protected
+  FfiAndroidRelease dco_decode_ffi_android_release(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return FfiAndroidRelease(
+      version: dco_decode_String(arr[0]),
+      notes: dco_decode_String(arr[1]),
+      url: dco_decode_String(arr[2]),
+      size: dco_decode_u_64(arr[3]),
     );
   }
 
@@ -1778,6 +1955,20 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  FfiUpdateProgress dco_decode_ffi_update_progress(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return FfiUpdateProgress(
+      doneBytes: dco_decode_u_64(arr[0]),
+      totalBytes: dco_decode_u_64(arr[1]),
+      path: dco_decode_opt_String(arr[2]),
+      error: dco_decode_opt_String(arr[3]),
+    );
+  }
+
+  @protected
   FfiUpdateStatus dco_decode_ffi_update_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1859,6 +2050,14 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiAgentStatus? dco_decode_opt_box_autoadd_ffi_agent_status(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_ffi_agent_status(raw);
+  }
+
+  @protected
+  FfiAndroidRelease? dco_decode_opt_box_autoadd_ffi_android_release(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_ffi_android_release(raw);
   }
 
   @protected
@@ -1953,6 +2152,13 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  RustStreamSink<FfiUpdateProgress>
+  sse_decode_StreamSink_ffi_update_progress_Sse(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -1977,6 +2183,14 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_ffi_agent_status(deserializer));
+  }
+
+  @protected
+  FfiAndroidRelease sse_decode_box_autoadd_ffi_android_release(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_ffi_android_release(deserializer));
   }
 
   @protected
@@ -2106,6 +2320,23 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       modelDownload: var_modelDownload,
       paused: var_paused,
       hotkeyOk: var_hotkeyOk,
+    );
+  }
+
+  @protected
+  FfiAndroidRelease sse_decode_ffi_android_release(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_version = sse_decode_String(deserializer);
+    var var_notes = sse_decode_String(deserializer);
+    var var_url = sse_decode_String(deserializer);
+    var var_size = sse_decode_u_64(deserializer);
+    return FfiAndroidRelease(
+      version: var_version,
+      notes: var_notes,
+      url: var_url,
+      size: var_size,
     );
   }
 
@@ -2365,6 +2596,23 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  FfiUpdateProgress sse_decode_ffi_update_progress(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_doneBytes = sse_decode_u_64(deserializer);
+    var var_totalBytes = sse_decode_u_64(deserializer);
+    var var_path = sse_decode_opt_String(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    return FfiUpdateProgress(
+      doneBytes: var_doneBytes,
+      totalBytes: var_totalBytes,
+      path: var_path,
+      error: var_error,
+    );
+  }
+
+  @protected
   FfiUpdateStatus sse_decode_ffi_update_status(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_current = sse_decode_String(deserializer);
@@ -2502,6 +2750,19 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_ffi_agent_status(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  FfiAndroidRelease? sse_decode_opt_box_autoadd_ffi_android_release(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_ffi_android_release(deserializer));
     } else {
       return null;
     }
@@ -2661,6 +2922,23 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  void sse_encode_StreamSink_ffi_update_progress_Sse(
+    RustStreamSink<FfiUpdateProgress> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+      self.setupAndSerialize(
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_update_progress,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+      ),
+      serializer,
+    );
+  }
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
@@ -2685,6 +2963,15 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_ffi_agent_status(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_ffi_android_release(
+    FfiAndroidRelease self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_ffi_android_release(self, serializer);
   }
 
   @protected
@@ -2810,6 +3097,18 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_opt_box_autoadd_u_8(self.modelDownload, serializer);
     sse_encode_bool(self.paused, serializer);
     sse_encode_bool(self.hotkeyOk, serializer);
+  }
+
+  @protected
+  void sse_encode_ffi_android_release(
+    FfiAndroidRelease self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.version, serializer);
+    sse_encode_String(self.notes, serializer);
+    sse_encode_String(self.url, serializer);
+    sse_encode_u_64(self.size, serializer);
   }
 
   @protected
@@ -2988,6 +3287,18 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   }
 
   @protected
+  void sse_encode_ffi_update_progress(
+    FfiUpdateProgress self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.doneBytes, serializer);
+    sse_encode_u_64(self.totalBytes, serializer);
+    sse_encode_opt_String(self.path, serializer);
+    sse_encode_opt_String(self.error, serializer);
+  }
+
+  @protected
   void sse_encode_ffi_update_status(
     FfiUpdateStatus self,
     SseSerializer serializer,
@@ -3112,6 +3423,19 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_ffi_agent_status(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_ffi_android_release(
+    FfiAndroidRelease? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_ffi_android_release(self, serializer);
     }
   }
 

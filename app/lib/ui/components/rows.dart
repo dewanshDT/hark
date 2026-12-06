@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../tokens.dart';
 import 'inputs.dart';
+import 'pressable.dart';
+import '../icons.dart';
 
 class SettingGroup extends StatelessWidget {
   const SettingGroup({super.key, required this.children});
@@ -47,28 +49,36 @@ class SettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = HarkColors.of(context);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: HarkType.label.copyWith(color: c.text)),
+        if (description != null) ...[
+          const SizedBox(height: 3),
+          Text(description!, style: HarkType.small.copyWith(color: c.muted)),
+        ],
+      ],
+    );
     return Container(
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final t = trailing;
+          if (t != null && box.maxWidth < 480 && t is! HarkSwitch) {
+            return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: HarkType.label.copyWith(color: c.text)),
-                if (description != null) ...[
-                  const SizedBox(height: 3),
-                  Text(
-                    description!,
-                    style: HarkType.small.copyWith(color: c.muted),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 20), trailing!],
-        ],
+              spacing: 10,
+              children: [text, t],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: text),
+              if (t != null) ...[const SizedBox(width: 20), t],
+            ],
+          );
+        },
       ),
     );
   }
@@ -84,7 +94,7 @@ class WordChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = HarkColors.of(context);
     return Container(
-      height: 28,
+      height: HarkSpace.phoneWidth(context) ? HarkSpace.touch : 28,
       padding: const EdgeInsets.only(left: 10, right: 4),
       decoration: BoxDecoration(
         color: c.raised,
@@ -156,6 +166,71 @@ class ReplaceRow extends StatelessWidget {
           onPressed: onRemove,
         ),
       ],
+    );
+  }
+}
+
+/// A tappable row that opens a page: touch-sized, with a title, one line of current state and a
+/// chevron. The phone's home list is a [SettingGroup] of these.
+class NavRow extends StatelessWidget {
+  const NavRow({
+    super.key,
+    required this.title,
+    this.description,
+    required this.onTap,
+    this.attention = false,
+  });
+
+  final String title;
+  final String? description;
+  final VoidCallback? onTap;
+
+  /// Something on the page needs the user; adds an amber dot.
+  final bool attention;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HarkColors.of(context);
+    return HarkPressable(
+      onTap: onTap,
+      semanticLabel: attention ? '$title, needs attention' : title,
+      radius: 0,
+      builder: (context, hovered, _) => Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        color: hovered ? c.hover : Colors.transparent,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: HarkType.label.copyWith(color: c.text)),
+                  if (description != null && description!.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      description!,
+                      style: HarkType.small.copyWith(color: c.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (attention) ...[
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: c.attention,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            HarkIcon(HarkIcons.chevronRight, size: 18, color: c.muted),
+          ],
+        ),
+      ),
     );
   }
 }

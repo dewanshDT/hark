@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 pub use download::Cancel;
 pub use error::{Error, Result};
-pub use release::{Asset, Release, parse_release};
+pub use release::{Asset, Release, Target, parse_release, parse_release_for};
 pub use semver::Version;
 
 const LATEST_URL: &str = "https://api.github.com/repos/dewanshDT/hark/releases/latest";
@@ -104,9 +104,22 @@ impl Updater {
         }
     }
 
+    /// Like [`Updater::new`], keeping the ETag cache in `dir` (platforms without a home folder).
+    pub fn with_cache_dir(current: &Version, dir: PathBuf) -> Self {
+        Self {
+            cache_dir: dir,
+            ..Self::new(current)
+        }
+    }
+
     /// Asks GitHub for the latest release and compares it with `current`. Uses a cached
     /// response when GitHub says it has not changed (`ETag`), which costs no rate limit.
     pub fn check(&self, current: &Version) -> Result<CheckResult> {
+        self.check_for(current, Target::MacosArm64)
+    }
+
+    /// [`Updater::check`] for another build of Hark.
+    pub fn check_for(&self, current: &Version, target: Target) -> Result<CheckResult> {
         let cache_path = self.cache_dir.join(CACHE_FILE);
         let cached: Option<Cached> = fs::read_to_string(&cache_path)
             .ok()
@@ -136,7 +149,7 @@ impl Updater {
             }
             body
         };
-        let release = parse_release(&body)?;
+        let release = parse_release_for(&body, target)?;
         Ok(if release.version > *current {
             CheckResult::Available(Box::new(release))
         } else {

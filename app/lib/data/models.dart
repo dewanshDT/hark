@@ -417,7 +417,14 @@ class AgentState {
   final InsertedEvent? inserted;
 }
 
-enum HarkPermission { microphone, accessibility }
+/// Overlay, notifications and battery exist on Android only.
+enum HarkPermission {
+  microphone,
+  accessibility,
+  overlay,
+  notifications,
+  battery,
+}
 
 enum PermissionStatus { granted, notDetermined, denied }
 

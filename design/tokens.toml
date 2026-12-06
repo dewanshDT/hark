@@ -125,6 +125,27 @@ tickerPaddingX = 16.0
 tickerPaddingY = 6.0
 tickerFade = 40.0
 
+# Android overlay geometry in dp (AndroidOverlay board).
+[android]
+handleHeight = 36.0
+handlePaddingX = 12.0
+handleTextSize = 13.0
+panelRadius = 18.0
+panelPaddingX = 16.0
+panelPaddingTop = 14.0
+panelPaddingBottom = 16.0
+panelGap = 12.0
+panelStatusSize = 13.0
+panelTextSize = 17.0
+panelTextLine = 1.5
+stripHeight = 48.0
+iconButton = 32.0
+touchTarget = 48.0
+textButtonHeight = 36.0
+textButtonTextSize = 14.0
+foldAfterSeconds = 5.0
+holdToTalkMs = 350.0
+
 [type]
 family = "Inter"
 title = [28.0, 600, 1.2]

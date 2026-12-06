@@ -6,6 +6,7 @@ import 'package:hark_settings/app/agent_chrome.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/history_list.dart';
 import 'package:hark_settings/data/models.dart';
+import 'package:hark_settings/data/platform.dart';
 import 'package:hark_settings/data/providers.dart';
 import 'package:hark_settings/screens/history_screen.dart';
 import 'package:hark_settings/ui/ui.dart';
@@ -24,6 +25,9 @@ Future<void> _pump(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
+        platformCapabilitiesProvider.overrideWithValue(
+          PlatformCapabilities.desktop,
+        ),
         historyRepositoryProvider.overrideWithValue(history),
         configRepositoryProvider.overrideWithValue(
           config ?? FakeConfigRepository(),

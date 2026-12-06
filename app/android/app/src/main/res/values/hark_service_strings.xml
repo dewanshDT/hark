@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hark_accessibility_description">Hark types what you dictate into the text field you are using. It does not read, store or send what is on your screen.</string>
+</resources>

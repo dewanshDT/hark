@@ -291,3 +291,42 @@ class StepDots extends StatelessWidget {
     );
   }
 }
+
+/// Full-width step progress for the phone: done steps green, the current one bright.
+class StepBars extends StatelessWidget {
+  const StepBars({super.key, required this.count, required this.current});
+
+  final int count;
+
+  /// Zero-based index of the current step.
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HarkColors.of(context);
+    return Semantics(
+      container: true,
+      label: 'Step ${current + 1} of $count',
+      child: ExcludeSemantics(
+        child: Row(
+          children: [
+            for (var i = 0; i < count; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Container(
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i < current
+                        ? c.done
+                        : (i == current ? c.text : c.line),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

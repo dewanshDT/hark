@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/models.dart';
+import '../data/platform.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
 import 'agent_chrome.dart';
@@ -18,6 +19,12 @@ class SettingsShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = HarkColors.of(context);
+    if (ref.watch(platformCapabilitiesProvider).compact) {
+      return Scaffold(
+        backgroundColor: c.surface,
+        body: SafeArea(child: AgentChrome(child: child)),
+      );
+    }
     final current = SettingsSection.fromLocation(location);
     final perms = ref.watch(permissionsProvider).value;
     final needsAttention =
