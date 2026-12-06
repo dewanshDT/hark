@@ -28,7 +28,7 @@ Check ($cli -like "*$ver*") "hark-rs --version ($cli) matches VERSION ($ver)"
 Check (-not (Test-Path (Join-Path $dir 'hark-agent.exe:Zone.Identifier'))) 'no Mark of the Web'
 
 Write-Host '--- reinstall over a running agent, as the updater does'
-$p = Start-Process (Join-Path $dir 'hark-agent.exe') -PassThru
+Start-Process (Join-Path $dir 'hark-agent.exe')
 Start-Sleep -Seconds 4
 Check (AgentRunning) 'agent running before the update'
 & $script -ZipPath $Zip -AfterUpdate
