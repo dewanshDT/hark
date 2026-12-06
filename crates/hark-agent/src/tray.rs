@@ -4,16 +4,17 @@ use crate::menu::MenuModel;
 use crate::ports::Tray;
 
 /// A tray that shows nothing.
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
 pub struct NullTray;
 
 impl Tray for NullTray {
     fn update(&mut self, _: MenuModel) {}
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub use mac::{MacTray, install};
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod mac {
     use std::cell::RefCell;
     use std::sync::Arc;
@@ -56,7 +57,15 @@ mod mac {
     }
 
     fn icon(state: IconState, frame: usize) -> (Icon, bool) {
-        let img = icons::render(state, frame);
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut img = icons::render(state, frame);
+        // The taskbar has no template tinting; the default dark taskbar needs a light glyph.
+        #[cfg(windows)]
+        if img.template {
+            for px in img.rgba.chunks_mut(4) {
+                px[..3].fill(255);
+            }
+        }
         let icon = Icon::from_rgba(img.rgba, icons::SIZE, icons::SIZE)
             .expect("the icon canvas is a valid RGBA buffer");
         (icon, img.template)
@@ -64,9 +73,15 @@ mod mac {
 
     fn set_icon(st: &State) {
         let (icon, template) = icon(st.icon, st.frame);
+        #[cfg(target_os = "macos")]
         let result = if template {
             st.tray.set_icon_templated(Some(icon))
         } else {
+            st.tray.set_icon(Some(icon))
+        };
+        #[cfg(not(target_os = "macos"))]
+        let result = {
+            let _ = template;
             st.tray.set_icon(Some(icon))
         };
         if let Err(e) = result {
@@ -85,11 +100,14 @@ mod mac {
                 });
             MenuEvent::set_event_handler(Some(handler));
             let (first, _) = icon(IconState::Ready, 0);
-            let tray = TrayIconBuilder::new()
+            let builder = TrayIconBuilder::new()
                 .with_menu(Box::new(Menu::new()))
-                .with_icon_templated(first)
-                .with_tooltip("Hark")
-                .build();
+                .with_tooltip("Hark");
+            #[cfg(target_os = "macos")]
+            let builder = builder.with_icon_templated(first);
+            #[cfg(not(target_os = "macos"))]
+            let builder = builder.with_icon(first);
+            let tray = builder.build();
             match tray {
                 Ok(tray) => STATE.with(|s| {
                     *s.borrow_mut() = Some(State {

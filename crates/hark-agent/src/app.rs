@@ -44,13 +44,13 @@ pub fn run_loop(controller: &mut Controller, rx: &Receiver<Input>) {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn tray(tx: &mpsc::Sender<Input>) -> Box<dyn crate::ports::Tray> {
     crate::tray::install(tx.clone());
     Box::new(crate::tray::MacTray)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn tray(_: &mpsc::Sender<Input>) -> Box<dyn crate::ports::Tray> {
     Box::new(crate::tray::NullTray)
 }

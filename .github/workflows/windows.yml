@@ -1,0 +1,159 @@
+name: windows
+
+on:
+  push:
+    branches: [spike/windows]
+  pull_request:
+    paths:
+      - "crates/hark-platform/**"
+      - "crates/hark-overlay/**"
+      - "crates/hark-agent/**"
+      - "crates/hark-ipc/**"
+      - "app/windows/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  LLAMA_STATIC_CRT: "1"
+  CMAKE_MSVC_RUNTIME_LIBRARY: MultiThreaded
+
+jobs:
+  ipc:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-ipc
+          cache-on-failure: true
+      - name: hark-ipc and hark-app-client tests (AF_UNIX sockets)
+        timeout-minutes: 12
+        shell: bash
+        run: cargo test -p hark-ipc -p hark-app-client --no-fail-fast -- --nocapture
+
+  platform:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-platform
+          cache-on-failure: true
+      - name: hark-platform tests (hook, SendInput, clipboard, UIA, autostart)
+        shell: bash
+        run: cargo test -p hark-platform -- --test-threads=1 --nocapture
+      - name: hark-overlay tests with the soft renderer
+        if: success() || failure()
+        shell: bash
+        run: cargo test -p hark-overlay --features soft
+      - name: Overlay over a coloured window, screenshot and transparency check
+        if: success() || failure()
+        shell: bash
+        run: cargo run --release -p hark-overlay --features soft --example win_overlay_check -- win-overlay.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-overlay
+          path: win-overlay.png
+          retention-days: 14
+
+  flutter:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-flutter
+          cache-on-failure: true
+      - name: Fresh sherpa-onnx prebuilt libs
+        shell: bash
+        run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.44.8
+          channel: stable
+          cache: true
+      - name: FFI tests against the Windows library
+        shell: bash
+        run: |
+          cargo build -p hark-ffi --lib --examples
+          cd app
+          flutter pub get
+          HARK_FFI_LIB=../target/debug/hark_ffi.dll flutter test test/data/ffi_test.dart
+      - name: flutter build windows
+        shell: bash
+        run: |
+          cd app
+          flutter build windows --release -v 2>&1 | tee ../flutter-build.log | grep -E 'cargokit|error|Error|rror:|cargo' | head -60 || true
+          test -f build/windows/x64/runner/Release/hark_settings.exe
+          ls -l build/windows/x64/runner/Release
+          du -sk build/windows/x64/runner/Release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-build-log
+          path: flutter-build.log
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-settings-windows
+          path: app/build/windows/x64/runner/Release
+          retention-days: 14
+
+  rust:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: win-rust
+          cache-on-failure: true
+      - name: Fresh sherpa-onnx prebuilt libs
+        shell: bash
+        run: rm -rf target/sherpa-onnx-prebuilt && cargo clean -p sherpa-onnx-sys
+      - name: Build release binaries
+        shell: bash
+        run: cargo build --release -p hark-agent -p hark-worker -p hark-cli
+      - name: Binary sizes
+        shell: bash
+        run: ls -l target/release/*.exe | awk '{print $5, $9}'
+      - name: Test workspace
+        timeout-minutes: 30
+        shell: bash
+        run: cargo test --workspace
+      - name: Worker speed, moonshine-base on jfk.wav
+        shell: bash
+        run: |
+          target/release/hark-rs.exe models download moonshine-base
+          curl -sSL -o jfk.wav https://github.com/ggml-org/whisper.cpp/raw/master/samples/jfk.wav
+          target/release/hark-rs.exe transcribe jfk.wav --engine moonshine-base --no-store | tee rtf.txt
+      - name: Agent idle memory after 20 s
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath target/release/hark-agent.exe -PassThru -RedirectStandardError agent-err.txt -RedirectStandardOutput agent-out.txt
+          Start-Sleep -Seconds 20
+          $p.Refresh()
+          if ($p.HasExited) { "agent exited with $($p.ExitCode)" } else {
+            "working set MB: {0:N1}" -f ($p.WorkingSet64/1MB)
+            "private MB: {0:N1}" -f ($p.PrivateMemorySize64/1MB)
+            "threads: $($p.Threads.Count)  handles: $($p.HandleCount)"
+            Stop-Process -Id $p.Id
+          }
+          Get-Content agent-err.txt, agent-out.txt -ErrorAction SilentlyContinue | Select-Object -First 30
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hark-windows-bins
+          path: |
+            target/release/hark-agent.exe
+            target/release/hark-worker.exe
+            target/release/hark-rs.exe
+          retention-days: 14

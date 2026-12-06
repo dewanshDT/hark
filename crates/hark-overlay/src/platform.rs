@@ -127,6 +127,8 @@ pub fn set_accessory_policy() {
 pub fn screen() -> Option<Screen> {
     #[cfg(target_os = "macos")]
     return mac::screen();
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(windows, feature = "soft"))]
+    return crate::winlayer::screen();
+    #[cfg(not(any(target_os = "macos", all(windows, feature = "soft"))))]
     None
 }

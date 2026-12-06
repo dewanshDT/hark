@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use directories::ProjectDirs;
+#[cfg(not(windows))]
 use interprocess::local_socket::{
     GenericFilePath, ListenerNonblockingMode, ListenerOptions, Name, ToFsName,
     traits::{Listener as _, Stream as _},
@@ -12,7 +13,13 @@ use interprocess::local_socket::{
 
 use crate::Role;
 
+#[cfg(not(windows))]
 pub use interprocess::local_socket::{Listener, Stream};
+/// Windows named pipes on synchronous handles serialise a blocked read against writes from other
+/// threads, which deadlocks the reader-thread-plus-writers pattern every Hark connection uses.
+/// AF_UNIX sockets (Windows 10 1803+) are full duplex and keep the same path-based API.
+#[cfg(windows)]
+pub use uds_windows::{UnixListener as Listener, UnixStream as Stream};
 
 fn file_name(role: Role) -> &'static str {
     match role {
@@ -38,10 +45,12 @@ pub fn socket_path(role: Role) -> io::Result<PathBuf> {
 }
 
 /// The local-socket name for `role`, ready for `interprocess`.
+#[cfg(not(windows))]
 pub fn socket_name(role: Role) -> io::Result<Name<'static>> {
     path_name(&socket_path(role)?)
 }
 
+#[cfg(not(windows))]
 fn path_name(path: &Path) -> io::Result<Name<'static>> {
     path.to_path_buf().to_fs_name::<GenericFilePath>()
 }
@@ -57,6 +66,7 @@ pub fn connect(role: Role) -> io::Result<Stream> {
 }
 
 /// Listens on an explicit socket path.
+#[cfg(not(windows))]
 pub fn listen_at(path: &Path) -> io::Result<Listener> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -67,14 +77,42 @@ pub fn listen_at(path: &Path) -> io::Result<Listener> {
         .create_sync()
 }
 
+/// Listens on an explicit socket path.
+#[cfg(windows)]
+pub fn listen_at(path: &Path) -> io::Result<Listener> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    Listener::bind(path)
+}
+
 /// Blocks until a client connects.
+#[cfg(not(windows))]
 pub fn accept(listener: &Listener) -> io::Result<Stream> {
     listener.accept()
 }
 
+/// Blocks until a client connects.
+#[cfg(windows)]
+pub fn accept(listener: &Listener) -> io::Result<Stream> {
+    listener.accept().map(|(stream, _)| stream)
+}
+
 /// Connects to an explicit socket path.
+#[cfg(not(windows))]
 pub fn connect_at(path: &Path) -> io::Result<Stream> {
     Stream::connect(path_name(path)?)
+}
+
+/// Connects to an explicit socket path.
+#[cfg(windows)]
+pub fn connect_at(path: &Path) -> io::Result<Stream> {
+    Stream::connect(path)
 }
 
 /// Waits up to `timeout` for a connection, polling `give_up` every few milliseconds (for
@@ -85,10 +123,13 @@ pub fn accept_within(
     timeout: Duration,
     mut give_up: impl FnMut() -> bool,
 ) -> io::Result<Option<Stream>> {
+    #[cfg(not(windows))]
     listener.set_nonblocking(ListenerNonblockingMode::Accept)?;
+    #[cfg(windows)]
+    listener.set_nonblocking(true)?;
     let deadline = Instant::now() + timeout;
     let accepted = loop {
-        match listener.accept() {
+        match accept(listener) {
             Ok(stream) => break Some(stream),
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 if Instant::now() >= deadline || give_up() {
@@ -119,6 +160,7 @@ mod tests {
                 && paths[1].ends_with("worker.sock")
                 && paths[2].ends_with("app.sock")
         );
+        #[cfg(not(windows))]
         assert!(socket_name(Role::Agent).is_ok());
     }
 }
