@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/models.dart';
+import '../../data/platform.dart';
 import '../../data/providers.dart';
 import '../../data/repositories.dart';
 import '../../data/shortcut.dart';
@@ -118,7 +119,10 @@ class _ShortcutSettingState extends ConsumerState<ShortcutSetting> {
   }
 
   bool _commit(List<String> tokens) {
-    final warning = shortcutWarning(tokens);
+    final warning = shortcutWarning(
+      tokens,
+      windows: ref.read(platformCapabilitiesProvider).windows,
+    );
     if (warning != null) {
       setState(() => _warning = warning);
       return false;
@@ -172,14 +176,15 @@ class _ShortcutSettingState extends ConsumerState<ShortcutSetting> {
   Widget build(BuildContext context) {
     final s = ref.watch(settingsProvider).value;
     if (s == null) return const SizedBox.shrink();
+    final windows = ref.watch(platformCapabilitiesProvider).windows;
     final field = ShortcutField(
-      keys: shortcutCaps(s.shortcut),
+      keys: shortcutCaps(s.shortcut, windows: windows),
       prefix: s.startMode == StartMode.hold ? 'Hold' : 'Tap',
       recording: _recording,
       warning: _warning,
       onChange: _begin,
       onCancel: _stop,
-      onUseFn: () => _commit(const ['fn']),
+      onUseFn: windows ? null : () => _commit(const ['fn']),
     );
     if (!_recording) return field;
     return ConstrainedBox(

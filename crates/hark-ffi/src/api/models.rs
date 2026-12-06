@@ -227,7 +227,9 @@ pub fn models_measure(id: String) -> Result<FfiModel> {
     let clip = tmp.join("clip.wav");
     let json = tmp.join("result.json");
     std::fs::write(&clip, MEASURE_CLIP)?;
-    let status = Command::new(&rs)
+    let mut cmd = Command::new(&rs);
+    no_window(&mut cmd);
+    let status = cmd
         .arg("bench")
         .arg(&clip)
         .args(["--engines", s.manifest_id, "--threads", "0", "--json"])
@@ -250,6 +252,14 @@ pub fn models_measure(id: String) -> Result<FfiModel> {
         .ok_or_else(|| anyhow!("the speed test returned no result"))?;
     save_speed(s.id, 1.0 / rtf)?;
     model_of(&store, s, &speeds())
+}
+
+/// Keeps a console window from flashing up when the settings app runs a CLI helper on Windows.
+fn no_window(cmd: &mut Command) {
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(cmd, 0x0800_0000);
+    #[cfg(not(windows))]
+    let _ = cmd;
 }
 
 fn tempdir() -> Result<PathBuf> {
@@ -276,6 +286,7 @@ fn find_hark_rs() -> Option<PathBuf> {
         .and_then(|e| e.parent().map(Path::to_path_buf))
     {
         dirs.push(exe_dir.join("../Resources"));
+        dirs.push(exe_dir.join(".."));
         // Hark.app/Contents/Helpers/Hark Settings.app/Contents/MacOS → Hark.app/Contents/MacOS (D44)
         dirs.push(exe_dir.join("../../../../MacOS"));
         dirs.push(exe_dir);
@@ -307,7 +318,9 @@ pub fn models_check_cleanup(id: String) -> Result<FfiCleanupCheck> {
         bail!("download {} first", s.name);
     }
     let rs = find_hark_rs().ok_or_else(|| anyhow!("hark-rs was not found next to the app"))?;
-    let out = Command::new(&rs)
+    let mut cmd = Command::new(&rs);
+    no_window(&mut cmd);
+    let out = cmd
         .args(["bench-cleanup-child", s.manifest_id, "0", "--json"])
         .env("HARK_MODELS_DIR", store.root())
         .stderr(Stdio::null())

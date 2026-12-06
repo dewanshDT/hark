@@ -2,7 +2,7 @@ name: windows
 
 on:
   push:
-    branches: [spike/windows]
+    branches: [spike/windows, feat/windows-runtime]
   pull_request:
     paths:
       - "crates/hark-platform/**"
@@ -57,11 +57,17 @@ jobs:
         if: success() || failure()
         shell: bash
         run: cargo run --release -p hark-overlay --features soft --example win_overlay_check -- win-overlay.png
+      - name: Every caption state and placement with the soft renderer
+        if: success() || failure()
+        shell: bash
+        run: HARK_SOFT=1 cargo run --release -p hark-overlay --features soft --example render_states -- win-states
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: win-overlay
-          path: win-overlay.png
+          path: |
+            win-overlay.png
+            win-states
           retention-days: 14
 
   flutter:
@@ -88,6 +94,17 @@ jobs:
           cd app
           flutter pub get
           HARK_FFI_LIB=../target/debug/hark_ffi.dll flutter test test/data/ffi_test.dart
+      - name: Windows screenshots of Settings and first run
+        shell: bash
+        run: |
+          cd app
+          flutter test test/screens/windows_screens_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-settings-screens
+          path: app/build/screens-windows
+          retention-days: 14
       - name: flutter build windows
         shell: bash
         run: |

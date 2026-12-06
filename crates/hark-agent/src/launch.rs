@@ -53,11 +53,15 @@ fn agent_running() -> bool {
         .is_ok()
 }
 
-/// When another agent is already running, opens Hark Settings and returns true: this process
-/// should exit instead of becoming a second agent.
-pub fn hand_off_to_running_agent() -> bool {
+/// When another agent is already running, opens Hark Settings (unless this is a login start) and
+/// returns true: this process should exit instead of becoming a second agent.
+pub fn hand_off_to_running_agent(login: bool) -> bool {
     if !agent_running() {
         return false;
+    }
+    if login {
+        tracing::info!("another agent is running, exiting");
+        return true;
     }
     let first_run_done = hark_config::config_path()
         .ok()

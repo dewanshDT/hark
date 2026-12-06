@@ -75,11 +75,11 @@ fn spawn_debug_trigger(handle: &hark_overlay::OverlayHandle) {
 }
 
 /// Starts the agent. Blocks on the main thread until Quit.
-pub fn run() -> Result<()> {
+pub fn run(login: bool) -> Result<()> {
     crate::logging::init();
     crate::logging::install_panic_hook();
     tracing::info!("hark-agent {} starting", env!("CARGO_PKG_VERSION"));
-    if crate::launch::hand_off_to_running_agent() {
+    if crate::launch::hand_off_to_running_agent(login) {
         return Ok(());
     }
     hark_overlay::set_accessory_policy();
@@ -99,6 +99,12 @@ pub fn run() -> Result<()> {
 
     let (tx, rx) = mpsc::channel::<Input>();
     crate::launch::install(&tx);
+    #[cfg(windows)]
+    if !login && cfg.behaviour.first_run_done {
+        let _ = tx.send(Input::Reopen);
+    }
+    #[cfg(not(windows))]
+    let _ = login;
     let (key_tx, key_rx) = mpsc::channel();
     {
         let action_tx = tx.clone();

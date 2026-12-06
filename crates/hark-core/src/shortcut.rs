@@ -2,9 +2,52 @@
 //!
 //! Format: tokens joined with `+`, lower case. `fn`; one of `right_option`, `right_cmd`,
 //! `right_ctrl`; `f13`..`f19`; or modifiers (`ctrl`, `option`, `cmd`, `shift`) followed by a key
-//! (`ctrl+option+space`, `cmd+shift+d`). Bare letters, digits and esc are refused.
+//! (`ctrl+option+space`, `cmd+shift+d`). Bare letters, digits and esc are refused. `option` is Alt
+//! and `cmd` is the Windows key on Windows; `alt`, `win` and `super` are accepted as aliases.
 
 use std::fmt;
+
+/// The key a fresh config dictates with: fn on macOS, the right Ctrl key on Windows.
+pub const DEFAULT_KEY: &str = if cfg!(windows) { "right_ctrl" } else { "fn" };
+
+/// How keycaps read: symbols on macOS, key names on Windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LabelStyle {
+    /// ⌃ ⌥ ⌘ ⇧ and arrows.
+    Mac,
+    /// Ctrl, Alt, Win, Shift.
+    Windows,
+}
+
+impl LabelStyle {
+    /// The style of the OS this build runs on.
+    pub const NATIVE: LabelStyle = if cfg!(windows) {
+        LabelStyle::Windows
+    } else {
+        LabelStyle::Mac
+    };
+}
+
+fn mods_hint() -> &'static str {
+    if cfg!(windows) {
+        "Ctrl, Alt or Win"
+    } else {
+        "\u{2303}, \u{2325} or \u{2318}"
+    }
+}
+
+fn canonical(t: &str) -> &str {
+    match t {
+        "alt" => "option",
+        "win" | "super" | "meta" | "windows" => "cmd",
+        "control" => "ctrl",
+        "right_alt" => "right_option",
+        "right_win" | "right_super" => "right_cmd",
+        "right_control" => "right_ctrl",
+        "enter" => "return",
+        t => t,
+    }
+}
 
 /// Why a shortcut string is refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -19,10 +62,13 @@ pub enum ShortcutError {
     #[error("`{0}` is not a key Hark can use")]
     Unknown(String),
     /// A plain key with no modifier would break typing.
-    #[error("a letter, digit or arrow on its own would stop you typing; add ⌃, ⌥ or ⌘")]
+    #[error(
+        "a letter, digit or arrow on its own would stop you typing; add {}",
+        mods_hint()
+    )]
     BareKey,
     /// Chords need a ctrl, option or cmd, not just shift.
-    #[error("shift alone isn't enough; add ⌃, ⌥ or ⌘")]
+    #[error("shift alone isn't enough; add {}", mods_hint())]
     ShiftOnly,
     /// fn and right-hand modifiers stand alone.
     #[error("`{0}` can't be combined with other keys")]
@@ -107,6 +153,15 @@ impl Modifier {
     /// Config token.
     pub fn name(self) -> &'static str {
         Self::ALL.iter().find(|(_, m)| *m == self).unwrap().0
+    }
+
+    /// What the key is called on this OS.
+    pub fn display_name(self) -> &'static str {
+        match (cfg!(windows), self) {
+            (true, Modifier::Option) => "alt",
+            (true, Modifier::Cmd) => "win",
+            _ => self.name(),
+        }
     }
 }
 
@@ -227,7 +282,7 @@ impl Shortcut {
         if s.is_empty() {
             return Err(ShortcutError::Empty);
         }
-        let tokens: Vec<&str> = s.split('+').map(str::trim).collect();
+        let tokens: Vec<&str> = s.split('+').map(|t| canonical(t.trim())).collect();
         if tokens.contains(&"esc") || tokens.contains(&"escape") {
             return Err(ShortcutError::Esc);
         }
@@ -276,49 +331,75 @@ impl Shortcut {
 }
 
 impl Modifier {
-    fn symbol(self) -> &'static str {
-        match self {
-            Modifier::Ctrl => "\u{2303}",
-            Modifier::Option => "\u{2325}",
-            Modifier::Cmd => "\u{2318}",
-            Modifier::Shift => "\u{21e7}",
+    fn caption(self, style: LabelStyle) -> &'static str {
+        match (style, self) {
+            (LabelStyle::Mac, Modifier::Ctrl) => "\u{2303}",
+            (LabelStyle::Mac, Modifier::Option) => "\u{2325}",
+            (LabelStyle::Mac, Modifier::Cmd) => "\u{2318}",
+            (LabelStyle::Mac, Modifier::Shift) => "\u{21e7}",
+            (LabelStyle::Windows, Modifier::Ctrl) => "Ctrl",
+            (LabelStyle::Windows, Modifier::Option) => "Alt",
+            (LabelStyle::Windows, Modifier::Cmd) => "Win",
+            (LabelStyle::Windows, Modifier::Shift) => "Shift",
         }
     }
 }
 
-fn key_label(code: u16) -> String {
-    match key_name(code) {
-        Some("return") => "\u{21b5}".into(),
-        Some("tab") => "\u{21e5}".into(),
-        Some("left") => "\u{2190}".into(),
-        Some("right") => "\u{2192}".into(),
-        Some("up") => "\u{2191}".into(),
-        Some("down") => "\u{2193}".into(),
-        Some("space") => "Space".into(),
-        Some(n) => n.to_uppercase(),
-        None => "?".into(),
+fn key_label(code: u16, style: LabelStyle) -> String {
+    match (key_name(code), style) {
+        (Some("return"), LabelStyle::Mac) => "\u{21b5}".into(),
+        (Some("return"), LabelStyle::Windows) => "Enter".into(),
+        (Some("tab"), LabelStyle::Mac) => "\u{21e5}".into(),
+        (Some("tab"), LabelStyle::Windows) => "Tab".into(),
+        (Some("left"), LabelStyle::Mac) => "\u{2190}".into(),
+        (Some("right"), LabelStyle::Mac) => "\u{2192}".into(),
+        (Some("up"), LabelStyle::Mac) => "\u{2191}".into(),
+        (Some("down"), LabelStyle::Mac) => "\u{2193}".into(),
+        (Some("left"), LabelStyle::Windows) => "Left".into(),
+        (Some("right"), LabelStyle::Windows) => "Right".into(),
+        (Some("up"), LabelStyle::Windows) => "Up".into(),
+        (Some("down"), LabelStyle::Windows) => "Down".into(),
+        (Some("space"), _) => "Space".into(),
+        (Some(n), _) => n.to_uppercase(),
+        (None, _) => "?".into(),
     }
 }
 
 impl Shortcut {
-    /// The shortcut as keycaps read in sentences: `fn`, `right ⌥`, `F13`, `⌃ ⌥ Space`.
+    /// The shortcut as keycaps read in sentences on this OS: `fn`, `right \u{2325}`, `F13`,
+    /// `\u{2303} \u{2325} Space` on macOS; `Right Ctrl`, `Ctrl + Alt + Space` on Windows.
     pub fn label(&self) -> String {
+        self.label_in(LabelStyle::NATIVE)
+    }
+
+    /// [`Shortcut::label`] in an explicit style.
+    pub fn label_in(&self, style: LabelStyle) -> String {
+        let right = |m: &RightModifier| {
+            let m = match m {
+                RightModifier::Option => Modifier::Option,
+                RightModifier::Cmd => Modifier::Cmd,
+                RightModifier::Ctrl => Modifier::Ctrl,
+            };
+            match style {
+                LabelStyle::Mac => format!("right {}", m.caption(style)),
+                LabelStyle::Windows => format!("Right {}", m.caption(style)),
+            }
+        };
         match self {
-            Shortcut::Fn => "fn".into(),
-            Shortcut::Modifier(m) => format!(
-                "right {}",
-                match m {
-                    RightModifier::Option => Modifier::Option,
-                    RightModifier::Cmd => Modifier::Cmd,
-                    RightModifier::Ctrl => Modifier::Ctrl,
-                }
-                .symbol()
-            ),
-            Shortcut::Key(c) => key_label(*c),
+            Shortcut::Fn => match style {
+                LabelStyle::Mac => "fn".into(),
+                LabelStyle::Windows => right(&RightModifier::Ctrl),
+            },
+            Shortcut::Modifier(m) => right(m),
+            Shortcut::Key(c) => key_label(*c, style),
             Shortcut::Chord(mods, c) => {
-                let mut parts: Vec<String> = mods.iter().map(|m| m.symbol().to_owned()).collect();
-                parts.push(key_label(*c));
-                parts.join(" ")
+                let mut parts: Vec<String> =
+                    mods.iter().map(|m| m.caption(style).to_owned()).collect();
+                parts.push(key_label(*c, style));
+                match style {
+                    LabelStyle::Mac => parts.join(" "),
+                    LabelStyle::Windows => parts.join(" + "),
+                }
             }
         }
     }
@@ -333,7 +414,7 @@ impl Shortcut {
             Capture::Left(m) => Err(if m == Modifier::Shift {
                 ShortcutError::ShiftOnly
             } else {
-                ShortcutError::LeftModifier(m.name())
+                ShortcutError::LeftModifier(m.display_name())
             }),
             Capture::Escape => Err(ShortcutError::Esc),
             Capture::Chord { mods, code } => {
@@ -464,12 +545,41 @@ mod tests {
 
     #[test]
     fn labels_match_the_keycaps() {
-        let label = |s: &str| Shortcut::parse(s).unwrap().label();
+        let label = |s: &str| Shortcut::parse(s).unwrap().label_in(LabelStyle::Mac);
         assert_eq!(label("fn"), "fn");
         assert_eq!(label("right_option"), "right \u{2325}");
         assert_eq!(label("f13"), "F13");
         assert_eq!(label("option+ctrl+space"), "\u{2303} \u{2325} Space");
         assert_eq!(label("cmd+shift+d"), "\u{2318} \u{21e7} D");
+    }
+
+    #[test]
+    fn windows_labels_use_key_names() {
+        let label = |s: &str| Shortcut::parse(s).unwrap().label_in(LabelStyle::Windows);
+        assert_eq!(label("fn"), "Right Ctrl");
+        assert_eq!(label("right_ctrl"), "Right Ctrl");
+        assert_eq!(label("right_alt"), "Right Alt");
+        assert_eq!(label("right_win"), "Right Win");
+        assert_eq!(label("f13"), "F13");
+        assert_eq!(label("ctrl+alt+v"), "Ctrl + Alt + V");
+        assert_eq!(label("win+shift+space"), "Win + Shift + Space");
+    }
+
+    #[test]
+    fn windows_names_are_aliases() {
+        assert_eq!(
+            Shortcut::parse("ctrl+alt+v"),
+            Shortcut::parse("ctrl+option+v")
+        );
+        assert_eq!(
+            Shortcut::parse("right_alt"),
+            Shortcut::parse("right_option")
+        );
+        assert_eq!(Shortcut::parse("win+d"), Shortcut::parse("cmd+d"));
+        assert_eq!(
+            Shortcut::parse("ctrl+enter"),
+            Shortcut::parse("ctrl+return")
+        );
     }
 
     #[test]

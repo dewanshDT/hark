@@ -49,16 +49,19 @@ impl Measure for InterMeasure {
     fn width(&self, text: &str, size: f32, weight: Weight) -> f32 {
         let face = &faces()[weight as usize];
         let upem = f32::from(face.units_per_em());
-        let units: u32 = text
-            .chars()
-            .map(|c| {
-                face.glyph_index(c)
-                    .and_then(|g| face.glyph_hor_advance(g))
-                    .map_or(0, u32::from)
-            })
-            .sum();
+        let mut units = 0u32;
+        let mut missing = 0.0;
+        for c in text.chars() {
+            match face.glyph_index(c) {
+                Some(g) => units += face.glyph_hor_advance(g).map_or(0, u32::from),
+                #[cfg(feature = "soft")]
+                None => missing += crate::fallback::advance(c, size),
+                #[cfg(not(feature = "soft"))]
+                None => missing += 0.0,
+            }
+        }
         // Kerning is ignored; a small allowance keeps lines from overflowing the band.
-        units as f32 / upem * size * 1.01
+        (units as f32 / upem * size + missing) * 1.01
     }
 }
 

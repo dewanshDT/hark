@@ -43,7 +43,21 @@ impl RealHost {
     }
 }
 
+/// `settings\hark_settings.exe` in the install folder, or next to the agent in a dev build.
+#[cfg(windows)]
+pub fn settings_app() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    [
+        dir.join("settings").join("hark_settings.exe"),
+        dir.join("hark_settings.exe"),
+    ]
+    .into_iter()
+    .find(|p| p.exists())
+}
+
 /// `Contents/Helpers/Hark Settings.app` next to `Contents/MacOS/hark-agent`.
+#[cfg(not(windows))]
 pub fn settings_app() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let app = exe
@@ -57,10 +71,19 @@ pub fn settings_app() -> Option<PathBuf> {
 /// Opens (or focuses) Hark Settings, starting it on `page` when it is not running.
 pub fn open_settings(page: Option<&str>) {
     let Some(app) = settings_app() else { return };
-    let mut cmd = Command::new("open");
-    cmd.arg("-a").arg(app);
+    #[cfg(windows)]
+    let mut cmd = Command::new(app);
+    #[cfg(not(windows))]
+    let mut cmd = {
+        let mut cmd = Command::new("open");
+        cmd.arg("-a").arg(app);
+        if page.is_some() {
+            cmd.arg("--args");
+        }
+        cmd
+    };
     if let Some(page) = page {
-        cmd.args(["--args", "--page", page]);
+        cmd.args(["--page", page]);
     }
     if let Err(e) = cmd.spawn() {
         tracing::warn!("cannot open Hark Settings: {e}");
@@ -208,7 +231,11 @@ impl Host for RealHost {
     }
 
     fn open_logs(&mut self) {
-        if let Err(e) = Command::new("open").arg(crate::logging::log_dir()).spawn() {
+        #[cfg(windows)]
+        let opener = "explorer.exe";
+        #[cfg(not(windows))]
+        let opener = "open";
+        if let Err(e) = Command::new(opener).arg(crate::logging::log_dir()).spawn() {
             tracing::warn!("cannot open the log folder: {e}");
         }
     }

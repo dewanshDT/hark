@@ -17,12 +17,18 @@ pub struct RealWorker {
     last_id: u64,
 }
 
+const WORKER: &str = if cfg!(windows) {
+    "hark-worker.exe"
+} else {
+    "hark-worker"
+};
+
 impl RealWorker {
     /// Looks for `hark-worker` next to the running executable.
     pub fn new(tx: Sender<Input>) -> Self {
         let exe = std::env::current_exe()
-            .map(|p| p.with_file_name("hark-worker"))
-            .unwrap_or_else(|_| PathBuf::from("hark-worker"));
+            .map(|p| p.with_file_name(WORKER))
+            .unwrap_or_else(|_| PathBuf::from(WORKER));
         Self {
             exe,
             sockets: std::env::temp_dir(),

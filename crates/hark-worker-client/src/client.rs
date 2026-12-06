@@ -127,13 +127,16 @@ impl WorkerClient {
             .map_or(0, |d| d.subsec_nanos());
         let socket_path = socket_dir.join(format!("worker-{}-{nanos}.sock", std::process::id()));
         let listener = socket::listen_at(&socket_path)?;
-        let mut child = Command::new(worker_exe)
+        let mut command = Command::new(worker_exe);
+        command
             .arg("--socket")
             .arg(&socket_path)
             .arg("--idle-exit-secs")
             .arg(idle_exit_secs.to_string())
-            .stdin(Stdio::null())
-            .spawn()?;
+            .stdin(Stdio::null());
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+        let mut child = command.spawn()?;
         let mut exited = None;
         let accepted = socket::accept_within(&listener, CONNECT_TIMEOUT, || {
             exited = child.try_wait().ok().flatten();

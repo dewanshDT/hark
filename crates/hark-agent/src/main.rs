@@ -1,5 +1,6 @@
 //! `hark-agent`: Hark's always-on process (menu bar, fn key, mic, captions, text insertion).
 //! `hark-agent --report` summarises the latency and memory budgets from the local log.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
 mod app_server;
@@ -27,7 +28,7 @@ mod worker_port;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: hark-agent [--report [--log FILE]] [--register-login-item | --unregister-login-item] [--version]";
+const USAGE: &str = "usage: hark-agent [--report [--log FILE]] [--register-login-item | --unregister-login-item] [--login] [--version]";
 
 fn report(log: Option<PathBuf>) -> ExitCode {
     let files = match log {
@@ -54,8 +55,20 @@ fn report(log: Option<PathBuf>) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// A Windows GUI process has no console of its own; the flags that print borrow the parent's.
+#[cfg(windows)]
+fn attach_parent_console() {
+    use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+    // SAFETY: attaching to the parent's console has no preconditions; failure just means no console.
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+}
+
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
+    #[cfg(windows)]
+    if std::env::args().nth(1).is_some_and(|a| a != "--login") {
+        attach_parent_console();
+    }
     match args.next().as_deref() {
         Some("--report") => {
             let log = match (args.next().as_deref(), args.next()) {
@@ -81,23 +94,24 @@ fn main() -> ExitCode {
             println!("hark-agent {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
+        Some("--login") if args.next().is_none() => run(true),
         Some(_) => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
         }
-        None => {
-            if cfg!(not(any(target_os = "macos", windows))) {
-                eprintln!(
-                    "hark-agent is built for macOS and Windows: this build has no hotkey or tray"
-                );
-            }
-            match app::run() {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(e) => {
-                    eprintln!("hark-agent: {e:#}");
-                    ExitCode::FAILURE
-                }
-            }
+        None => run(false),
+    }
+}
+
+fn run(login: bool) -> ExitCode {
+    if cfg!(not(any(target_os = "macos", windows))) {
+        eprintln!("hark-agent is built for macOS and Windows: this build has no hotkey or tray");
+    }
+    match app::run(login) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("hark-agent: {e:#}");
+            ExitCode::FAILURE
         }
     }
 }

@@ -68,7 +68,8 @@ class HarkPermissionRow extends ConsumerWidget {
         },
       );
     }
-    final asks = permission == HarkPermission.microphone;
+    final windows = ref.watch(platformCapabilitiesProvider).windows;
+    final asks = permission == HarkPermission.microphone && !windows;
     final canAsk = asks && state == PermissionState.needed;
     final (icon, title, why) = switch (permission) {
       HarkPermission.microphone => (
@@ -92,7 +93,11 @@ class HarkPermissionRow extends ConsumerWidget {
           : why,
       state: state,
       disabled: !reachable,
-      actionLabel: canAsk ? 'Allow microphone' : 'Open System Settings',
+      actionLabel: canAsk
+          ? 'Allow microphone'
+          : windows
+          ? 'Open Windows Settings'
+          : 'Open System Settings',
       onAction: () =>
           canAsk ? ctl.request(permission) : ctl.openPane(permission),
     );

@@ -91,9 +91,14 @@ pub(crate) fn button_pressed(index: usize) {
     }
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub(crate) fn pointer(event: Pointer, x: f32, y: f32) {
-    if let Some(index) = with_state(|st| st.surface.pointer(event, x, y)).flatten() {
+    // A window message can arrive while a draw holds the state; that event is not worth a panic.
+    let clicked = STATE.with(|s| {
+        let mut guard = s.try_borrow_mut().ok()?;
+        guard.as_mut()?.surface.pointer(event, x, y)
+    });
+    if let Some(index) = clicked {
         button_pressed(index);
     }
 }
@@ -138,6 +143,17 @@ fn fading_words(st: &State) -> bool {
     st.word_seen.iter().any(|t| t.elapsed() < WORD_FADE)
 }
 
+fn needs_ticks(st: &State) -> bool {
+    (!st.surface.animates_words() && fading_words(st))
+        || (st.surface.animates_pulses() && st.plan.pulses())
+        || st.surface.is_fading()
+}
+
+fn start_ticks(st: &mut State) {
+    st.words
+        .start(TimerMode::Repeated, WORD_FADE_TICK, word_tick);
+}
+
 fn word_tick() {
     with_state(|st| {
         let seen = &st.word_seen;
@@ -148,7 +164,7 @@ fn word_tick() {
             cfg: &st.cfg,
             alpha: &alpha,
         });
-        if !fading_words(st) {
+        if !needs_ticks(st) {
             st.words.stop();
         }
     });
@@ -177,15 +193,19 @@ fn redraw(st: &mut State, start_timers: bool) {
     if !shown {
         return;
     }
-    if !st.surface.animates_words() && fading_words(st) {
-        st.words
-            .start(TimerMode::Repeated, WORD_FADE_TICK, word_tick);
+    if needs_ticks(st) {
+        start_ticks(st);
     }
 
     if start_timers && let Some(timeout) = st.vm.timeout {
         st.fade
             .start(TimerMode::SingleShot, timeout.saturating_sub(FADE), || {
-                with_state(|st| st.surface.set_fading(true));
+                with_state(|st| {
+                    st.surface.set_fading(true);
+                    if needs_ticks(st) {
+                        start_ticks(st);
+                    }
+                });
             });
         st.expiry.start(TimerMode::SingleShot, timeout, || {
             with_state(|st| {

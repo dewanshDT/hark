@@ -57,7 +57,13 @@ pub(crate) enum Plan {
 /// Bundle ids where typing blindly would do harm: Hark itself and the Finder (desktop).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn is_no_type_app(bundle_id: Option<&str>) -> bool {
-    bundle_id.is_some_and(|b| b.starts_with("dev.dewansh.hark") || b == "com.apple.finder")
+    bundle_id.is_some_and(|b| {
+        b.starts_with("dev.dewansh.hark")
+            || matches!(
+                b,
+                "com.apple.finder" | "hark-agent.exe" | "hark_settings.exe" | "explorer.exe"
+            )
+    })
 }
 
 pub(crate) fn plan(
@@ -210,6 +216,9 @@ mod tests {
     fn no_type_apps() {
         assert!(is_no_type_app(Some("com.apple.finder")));
         assert!(is_no_type_app(Some("dev.dewansh.hark.settings")));
+        assert!(is_no_type_app(Some("hark_settings.exe")));
+        assert!(is_no_type_app(Some("explorer.exe")));
+        assert!(!is_no_type_app(Some("notepad.exe")));
         assert!(!is_no_type_app(Some("com.apple.Terminal")));
         assert!(!is_no_type_app(None));
     }

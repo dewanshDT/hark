@@ -86,6 +86,32 @@ mod imp {
             .expect("write png");
     }
 
+    #[cfg(feature = "soft")]
+    fn frame_of(view: &View, cfg: &Captions, original: bool) -> Frame {
+        use hark_overlay::soft::{State, render};
+        use hark_overlay::text::InterMeasure;
+        if std::env::var_os("HARK_SOFT").is_none() {
+            return headless::render(view, cfg, original, SCALE);
+        }
+        let vm = hark_overlay::model::build(view, cfg, original, &InterMeasure);
+        let plan = hark_overlay::layout::layout(&vm, cfg, &InterMeasure);
+        let state = State {
+            scale: SCALE,
+            ..State::default()
+        };
+        let raster = render(&plan, &state).expect("raster");
+        Frame {
+            width: raster.width,
+            height: raster.height,
+            rgba: raster.to_straight(),
+        }
+    }
+
+    #[cfg(not(feature = "soft"))]
+    fn frame_of(view: &View, cfg: &Captions, original: bool) -> Frame {
+        headless::render(view, cfg, original, SCALE)
+    }
+
     fn render_variant(
         out: &Path,
         name: &str,
@@ -94,7 +120,7 @@ mod imp {
         cfg: &Captions,
         full: bool,
     ) {
-        let frame = headless::render(view, cfg, original, SCALE);
+        let frame = frame_of(view, cfg, original);
         let (w, h) = (frame.width as f32 / SCALE, frame.height as f32 / SCALE);
         let screen = Screen {
             frame: Rect {
