@@ -2,7 +2,7 @@ name: windows
 
 on:
   push:
-    branches: [spike/windows, feat/windows-runtime]
+    branches: [spike/windows]
   pull_request:
     paths:
       - "crates/hark-platform/**"
