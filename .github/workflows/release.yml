@@ -253,7 +253,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
-          $r = Invoke-ScriptAnalyzer -Path scripts/install.ps1, scripts/install-test.ps1 -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseApprovedVerbs, PSUseShouldProcessForStateChangingFunctions, PSAvoidUsingEmptyCatchBlock
+          $r = 'scripts/install.ps1', 'scripts/install-test.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseApprovedVerbs, PSUseShouldProcessForStateChangingFunctions, PSAvoidUsingEmptyCatchBlock }
           $r | Format-Table -AutoSize | Out-String -Width 200
           if ($r) { throw 'PSScriptAnalyzer findings' }
       - name: install.ps1 against the package

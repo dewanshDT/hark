@@ -1,6 +1,9 @@
 # Installing Hark
 
-Hark is for Apple silicon Macs on macOS 13 or later.
+Hark runs on Apple silicon Macs (macOS 13 or later) and, as a beta, on 64-bit Windows 10 (1803+) and 11.
+Windows instructions are at the end of this file.
+
+## macOS
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.sh | sh
@@ -61,3 +64,52 @@ curl -fsSL https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/uninsta
 
 Add `-s -- --purge` to also delete config, models, history and logs (asks first), or `-s -- --remove-identity`
 to also delete the signing certificate. From a clone, run `sh scripts/uninstall.sh [--purge] [--remove-identity]`.
+
+## Windows (beta)
+
+Windows 10 version 1803 or later, or Windows 11, 64-bit (x64). Hark for Windows is a pre-release for now, so the
+installer needs `-Pre`. In PowerShell (no admin needed):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.ps1))) -Pre
+```
+
+Pin a version: `... -Version 0.6.0-beta.1` (add `-Pre` only when you want the newest pre-release).
+Once a stable release has a Windows build, the plain `irm https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.ps1 | iex`
+installs it.
+
+What it does:
+
+1. Downloads the release zip and checks its sha256.
+2. Stops a running Hark, unpacks to `%LOCALAPPDATA%\Programs\Hark` and removes the "downloaded from the internet" mark.
+3. Adds Hark to Start with Windows (`HKCU\...\Run`, started with `--login` so it stays quiet), creates a
+   Start Menu shortcut and an Apps and features entry.
+4. Starts Hark. Look for its icon in the tray (click the ^ by the clock if it is hidden). Hold **Right Ctrl** and talk.
+
+Hark is not code-signed yet. If SmartScreen says "Windows protected your PC" when Hark starts, click
+**More info**, then **Run anyway**.
+
+Files:
+
+| What | Where |
+|---|---|
+| Program | `%LOCALAPPDATA%\Programs\Hark` (`hark-agent.exe`, `hark-worker.exe`, `hark-rs.exe`, `settings\`, `VERSION`) |
+| Settings, vocabulary | `%APPDATA%\Hark\config` |
+| History, downloaded models | `%APPDATA%\Hark\data` |
+| Sockets, cache, logs | `%LOCALAPPDATA%\Hark` |
+
+Update: from Hark Settings > About, the same way as on the Mac. A beta install is offered newer betas and stable
+releases; a stable install never sees a pre-release. Re-running the install command also updates.
+
+Uninstall (asks before deleting your settings, history and models; add `-Purge` to delete them without asking
+or `-KeepData` to keep them):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.ps1))) -Uninstall
+```
+
+or use Apps and features, or `powershell -File "%LOCALAPPDATA%\Programs\Hark\install.ps1" -Uninstall`.
+
+Known limits: Hark cannot type into windows running as administrator, or into the UAC and lock screens
+(Windows blocks input from a normal program there); some full-screen games and remote-desktop sessions do not
+deliver the shortcut; the microphone must be allowed under Settings > Privacy & security > Microphone.

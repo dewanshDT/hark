@@ -15,7 +15,13 @@ the work on your CPU. Nothing leaves the machine.
 
 ## Install
 
-Needs Python ≥ 3.11 and a microphone.
+The Hark dictation app (Mac, and a Windows beta) installs from [INSTALL.md](INSTALL.md). Windows beta, in PowerShell:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.ps1))) -Pre
+```
+
+The terminal app below needs Python ≥ 3.11 and a microphone.
 
 ```sh
 git clone https://github.com/dewanshDT/hark.git && cd hark
