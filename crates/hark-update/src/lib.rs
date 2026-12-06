@@ -282,12 +282,18 @@ mod tests {
         let body = fixture("0.4.0");
         let base = serve(move |_| Response::from_string(body.clone()));
         let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());
-        match u.check(&v("0.3.0")).unwrap() {
+        match u.check_for(&v("0.3.0"), Target::MacosArm64).unwrap() {
             CheckResult::Available(r) => assert_eq!(r.version, v("0.4.0")),
             other => panic!("{other:?}"),
         }
-        assert_eq!(u.check(&v("0.4.0")).unwrap(), CheckResult::UpToDate);
-        assert_eq!(u.check(&v("0.5.0")).unwrap(), CheckResult::UpToDate);
+        assert_eq!(
+            u.check_for(&v("0.4.0"), Target::MacosArm64).unwrap(),
+            CheckResult::UpToDate
+        );
+        assert_eq!(
+            u.check_for(&v("0.5.0"), Target::MacosArm64).unwrap(),
+            CheckResult::UpToDate
+        );
     }
 
     #[test]
@@ -350,11 +356,11 @@ mod tests {
         });
         let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());
         assert!(matches!(
-            u.check(&v("0.3.0")).unwrap(),
+            u.check_for(&v("0.3.0"), Target::MacosArm64).unwrap(),
             CheckResult::Available(_)
         ));
         assert!(matches!(
-            u.check(&v("0.3.0")).unwrap(),
+            u.check_for(&v("0.3.0"), Target::MacosArm64).unwrap(),
             CheckResult::Available(_)
         ));
         assert_eq!(*seen.lock().unwrap(), vec![None, Some("\"v1\"".to_owned())]);
@@ -374,8 +380,14 @@ mod tests {
             Response::from_string("").with_status_code(code)
         });
         let u = Updater::for_test(format!("{base}/latest"), dir.path().to_owned());
-        assert!(matches!(u.check(&v("0.1.0")), Err(Error::RateLimited)));
-        assert!(matches!(u.check(&v("0.1.0")), Err(Error::Status(500))));
+        assert!(matches!(
+            u.check_for(&v("0.1.0"), Target::MacosArm64),
+            Err(Error::RateLimited)
+        ));
+        assert!(matches!(
+            u.check_for(&v("0.1.0"), Target::MacosArm64),
+            Err(Error::Status(500))
+        ));
     }
 
     #[test]
