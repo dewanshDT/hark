@@ -59,7 +59,7 @@ class PlatformCapabilities {
   String get fileManager => windows ? 'File Explorer' : 'Finder';
 
   /// Where the Hark icon lives.
-  String get trayName => windows ? 'taskbar' : 'menu bar';
+  String get trayName => windows ? 'system tray' : 'menu bar';
 
   /// The OS settings app and the verb for opening it.
   String get systemSettings => windows ? 'Settings' : 'System Settings';

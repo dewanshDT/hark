@@ -86,11 +86,20 @@ mod imp {
             .expect("write png");
     }
 
+    /// `HARK_KEYS=windows` draws keycaps the way the Windows agent labels them.
+    fn key_label() -> &'static str {
+        if std::env::var("HARK_KEYS").is_ok_and(|v| v == "windows") {
+            "Right Ctrl"
+        } else {
+            "fn"
+        }
+    }
+
     #[cfg(feature = "soft")]
-    fn frame_of(view: &View, cfg: &Captions, original: bool) -> Frame {
+    fn frame_of(view: &View, cfg: &Captions, original: bool, soft: bool) -> Frame {
         use hark_overlay::soft::{State, render};
         use hark_overlay::text::InterMeasure;
-        if std::env::var_os("HARK_SOFT").is_none() {
+        if !soft {
             return headless::render(view, cfg, original, SCALE);
         }
         let vm = hark_overlay::model::build(view, cfg, original, &InterMeasure);
@@ -108,7 +117,7 @@ mod imp {
     }
 
     #[cfg(not(feature = "soft"))]
-    fn frame_of(view: &View, cfg: &Captions, original: bool) -> Frame {
+    fn frame_of(view: &View, cfg: &Captions, original: bool, _soft: bool) -> Frame {
         headless::render(view, cfg, original, SCALE)
     }
 
@@ -120,7 +129,43 @@ mod imp {
         cfg: &Captions,
         full: bool,
     ) {
-        let frame = frame_of(view, cfg, original);
+        let soft = std::env::var_os("HARK_SOFT").is_some();
+        if std::env::var_os("HARK_PAIRS").is_some() {
+            let (a, aw, ch) = canvas_of(&frame_of(view, cfg, original, false), cfg, full);
+            let (b, bw, ch2) = canvas_of(&frame_of(view, cfg, original, true), cfg, full);
+            let cw = aw.max(bw);
+            let pad = |c: Vec<u8>, w: u32| -> Vec<u8> {
+                let mut out = Vec::new();
+                for row in c.chunks((w * 3) as usize) {
+                    out.extend_from_slice(row);
+                    out.extend(std::iter::repeat_n(255u8, ((cw - w) * 3) as usize));
+                }
+                out
+            };
+            let (mut a, b) = (pad(a, aw), pad(b, bw));
+            let differing = a
+                .chunks(3)
+                .zip(b.chunks(3))
+                .filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > 24))
+                .count();
+            a.extend(std::iter::repeat_n(255u8, (cw * 6 * 3) as usize));
+            a.extend(b);
+            let path = out.join(format!("pair--{name}.png"));
+            write_png(&path, cw, ch + 6 + ch2, &a);
+            println!(
+                "{} top = Slint (macOS layout), bottom = soft (Windows); {:.2}% pixels differ",
+                path.display(),
+                differing as f32 * 100.0 / (cw * ch.min(ch2)) as f32
+            );
+            return;
+        }
+        let (canvas, cw, ch) = canvas_of(&frame_of(view, cfg, original, soft), cfg, full);
+        let path = out.join(format!("{name}.png"));
+        write_png(&path, cw, ch, &canvas);
+        println!("{}", path.display());
+    }
+
+    fn canvas_of(frame: &Frame, cfg: &Captions, full: bool) -> (Vec<u8>, u32, u32) {
         let (w, h) = (frame.width as f32 / SCALE, frame.height as f32 / SCALE);
         let screen = Screen {
             frame: Rect {
@@ -167,13 +212,11 @@ mod imp {
         blend(
             &mut canvas,
             cw,
-            &frame,
+            frame,
             ((px - region.x) * SCALE).round() as i32,
             ((py - region.y) * SCALE).round() as i32,
         );
-        let path = out.join(format!("{name}.png"));
-        write_png(&path, cw, ch, &canvas);
-        println!("{}", path.display());
+        (canvas, cw, ch)
     }
 
     fn listening(text: &str, stable: usize, warming: bool, toggle: bool, secs: u64) -> View {
@@ -181,7 +224,7 @@ mod imp {
             elapsed: Duration::from_secs(secs),
             warming,
             toggle,
-            shortcut: "fn".into(),
+            shortcut: key_label().into(),
             app: Some("Notes".into()),
             caption: Caption {
                 text: text.to_string(),
@@ -210,7 +253,7 @@ mod imp {
             raw: RAW.into(),
             cleaned: CLEANED.into(),
             fixes: 4,
-            shortcut: "fn".into(),
+            shortcut: key_label().into(),
             copied: false,
         };
 
@@ -249,7 +292,7 @@ mod imp {
             (
                 "nothing-heard",
                 View::NothingHeard {
-                    shortcut: "fn".into(),
+                    shortcut: key_label().into(),
                     toggle: false,
                 },
                 false,
@@ -288,7 +331,7 @@ mod imp {
                     raw: RAW.into(),
                     cleaned: CLEANED.into(),
                     fixes: 4,
-                    shortcut: "fn".into(),
+                    shortcut: key_label().into(),
                     copied: true,
                 },
                 false,

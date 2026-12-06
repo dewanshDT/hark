@@ -484,7 +484,7 @@ final galleryEntries = <GalleryEntry>[
     (_) => const MenuBarHint(),
   ),
   GalleryEntry(
-    'Taskbar hint',
+    'System tray hint',
     'MenuBarHint',
     'The Windows wording of the same strip.',
     (_) => const MenuBarHint(taskbar: true),

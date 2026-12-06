@@ -57,7 +57,7 @@ class AgentChrome extends ConsumerWidget {
               ref,
               repo.restartHark,
               defaultTargetPlatform == TargetPlatform.windows
-                  ? "Couldn't restart Hark. Quit it from the taskbar and open it again."
+                  ? "Couldn't restart Hark. Quit it from the system tray and open it again."
                   : "Couldn't restart Hark. Quit it from the menu bar and open it again.",
             ),
           ),

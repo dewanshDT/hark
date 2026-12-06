@@ -565,6 +565,12 @@ mod tests {
         assert_eq!(label("win+shift+space"), "Win + Shift + Space");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn the_native_label_of_the_default_key_is_right_ctrl() {
+        assert_eq!(Shortcut::parse(DEFAULT_KEY).unwrap().label(), "Right Ctrl");
+    }
+
     #[test]
     fn windows_names_are_aliases() {
         assert_eq!(

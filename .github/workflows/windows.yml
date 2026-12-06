@@ -2,7 +2,7 @@ name: windows
 
 on:
   push:
-    branches: [spike/windows]
+    branches: [spike/windows, feat/windows-runtime]
   pull_request:
     paths:
       - "crates/hark-platform/**"
@@ -60,7 +60,9 @@ jobs:
       - name: Every caption state and placement with the soft renderer
         if: success() || failure()
         shell: bash
-        run: HARK_SOFT=1 cargo run --release -p hark-overlay --features soft --example render_states -- win-states
+        run: |
+          HARK_KEYS=windows HARK_SOFT=1 cargo run --release -p hark-overlay --features soft --example render_states -- win-states
+          HARK_KEYS=windows HARK_PAIRS=1 cargo run --release -p hark-overlay --features soft --example render_states -- win-pairs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -68,6 +70,7 @@ jobs:
           path: |
             win-overlay.png
             win-states
+            win-pairs
           retention-days: 14
 
   flutter:
