@@ -25,6 +25,7 @@ mod tray;
 mod update_runner;
 mod worker_port;
 
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -51,14 +52,26 @@ fn report(log: Option<PathBuf>) -> ExitCode {
         .map(|f| f.display().to_string())
         .collect::<Vec<_>>()
         .join(", ");
-    print!("{}", report::render(&report::parse(&text), &source));
+    let _ = write!(
+        std::io::stdout(),
+        "{}",
+        report::render(&report::parse(&text), &source)
+    );
     ExitCode::SUCCESS
 }
 
-/// A Windows GUI process has no console of its own; the flags that print borrow the parent's.
+/// A Windows GUI process has no console of its own; the flags that print borrow the parent's,
+/// unless stdout is already redirected to a pipe or file.
 #[cfg(windows)]
 fn attach_parent_console() {
-    use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+    use windows::Win32::System::Console::{
+        ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE,
+    };
+    // SAFETY: GetStdHandle only reads the process's standard handle table.
+    if matches!(unsafe { GetStdHandle(STD_OUTPUT_HANDLE) }, Ok(h) if !h.is_invalid() && !h.0.is_null())
+    {
+        return;
+    }
     // SAFETY: attaching to the parent's console has no preconditions; failure just means no console.
     let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
 }
@@ -91,7 +104,11 @@ fn main() -> ExitCode {
             }
         }
         Some("--version") => {
-            println!("hark-agent {}", env!("CARGO_PKG_VERSION"));
+            let _ = writeln!(
+                std::io::stdout(),
+                "hark-agent {}",
+                env!("CARGO_PKG_VERSION")
+            );
             ExitCode::SUCCESS
         }
         Some("--login") if args.next().is_none() => run(true),
