@@ -14,16 +14,16 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 directories = "6"
-hark-audio = { version = "0.6.0-beta.1", path = "../hark-audio" }
-hark-config = { version = "0.6.0-beta.1", path = "../hark-config" }
-hark-core = { version = "0.6.0-beta.1", path = "../hark-core" }
-hark-models = { version = "0.6.0-beta.1", path = "../hark-models" }
-hark-overlay = { version = "0.6.0-beta.1", path = "../hark-overlay" }
-hark-platform = { version = "0.6.0-beta.1", path = "../hark-platform" }
-hark-update = { version = "0.6.0-beta.1", path = "../hark-update" }
-hark-store = { version = "0.6.0-beta.1", path = "../hark-store" }
-hark-worker-client = { version = "0.6.0-beta.1", path = "../hark-worker-client" }
-hark-ipc = { version = "0.6.0-beta.1", path = "../hark-ipc" }
+hark-audio = { version = "0.6.0-beta.2", path = "../hark-audio" }
+hark-config = { version = "0.6.0-beta.2", path = "../hark-config" }
+hark-core = { version = "0.6.0-beta.2", path = "../hark-core" }
+hark-models = { version = "0.6.0-beta.2", path = "../hark-models" }
+hark-overlay = { version = "0.6.0-beta.2", path = "../hark-overlay" }
+hark-platform = { version = "0.6.0-beta.2", path = "../hark-platform" }
+hark-update = { version = "0.6.0-beta.2", path = "../hark-update" }
+hark-store = { version = "0.6.0-beta.2", path = "../hark-store" }
+hark-worker-client = { version = "0.6.0-beta.2", path = "../hark-worker-client" }
+hark-ipc = { version = "0.6.0-beta.2", path = "../hark-ipc" }
 libc = "0.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
@@ -35,7 +35,7 @@ objc2 = "0.6"
 tray-icon = "0.28"
 
 [target.'cfg(windows)'.dependencies]
-hark-overlay = { version = "0.6.0-beta.1", path = "../hark-overlay", features = ["soft"] }
+hark-overlay = { version = "0.6.0-beta.2", path = "../hark-overlay", features = ["soft"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_System_Console",
@@ -45,4 +45,4 @@ windows = { version = "0.62", features = [
 
 [dev-dependencies]
 tempfile = "3"
-hark-app-client = { version = "0.6.0-beta.1", path = "../hark-app-client" }
+hark-app-client = { version = "0.6.0-beta.2", path = "../hark-app-client" }

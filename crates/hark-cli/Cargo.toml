@@ -13,15 +13,15 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-hark-audio = { version = "0.6.0-beta.1", path = "../hark-audio" }
-hark-cleanup = { version = "0.6.0-beta.1", path = "../hark-cleanup" }
-hark-config = { version = "0.6.0-beta.1", path = "../hark-config" }
-hark-core = { version = "0.6.0-beta.1", path = "../hark-core" }
-hark-engines = { version = "0.6.0-beta.1", path = "../hark-engines" }
-hark-ipc = { version = "0.6.0-beta.1", path = "../hark-ipc" }
-hark-models = { version = "0.6.0-beta.1", path = "../hark-models" }
-hark-worker = { version = "0.6.0-beta.1", path = "../hark-worker" }
-hark-store = { version = "0.6.0-beta.1", path = "../hark-store" }
+hark-audio = { version = "0.6.0-beta.2", path = "../hark-audio" }
+hark-cleanup = { version = "0.6.0-beta.2", path = "../hark-cleanup" }
+hark-config = { version = "0.6.0-beta.2", path = "../hark-config" }
+hark-core = { version = "0.6.0-beta.2", path = "../hark-core" }
+hark-engines = { version = "0.6.0-beta.2", path = "../hark-engines" }
+hark-ipc = { version = "0.6.0-beta.2", path = "../hark-ipc" }
+hark-models = { version = "0.6.0-beta.2", path = "../hark-models" }
+hark-worker = { version = "0.6.0-beta.2", path = "../hark-worker" }
+hark-store = { version = "0.6.0-beta.2", path = "../hark-store" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 time = { version = "0.3", features = ["formatting", "macros"] }
