@@ -848,7 +848,7 @@ fn review_mode_waits_for_fn_or_esc() {
         (raw.as_str(), cleaned.as_str()),
         ("um hello world", "hello world")
     );
-    assert_eq!((fixes, shortcut.as_str()), (1, "fn"));
+    assert_eq!((fixes, shortcut.as_str()), (1, default_label().as_str()));
     assert_eq!(env.count("insert"), 0);
     assert_eq!(env.log.borrow().records.len(), 1);
     assert!(!env.log.borrow().records[0].inserted);
@@ -1492,7 +1492,10 @@ fn a_model_that_fails_to_load_offers_settings_and_the_log() {
     let Some(View::Notice(Notice::Problem { body, actions, .. })) = env.last_view() else {
         panic!("{:?}", env.last_view())
     };
-    assert!(body.contains("Hold fn to try again"), "{body}");
+    assert!(
+        body.contains(&format!("Hold {} to try again", default_label())),
+        "{body}"
+    );
     assert_eq!(
         actions,
         [NoticeAction::OpenHarkSettings, NoticeAction::ShowLog]
@@ -1502,6 +1505,12 @@ fn a_model_that_fails_to_load_offers_settings_and_the_log() {
     c.handle(Input::Overlay(OverlayAction::OpenHarkSettings));
     assert!(env.calls().iter().any(|c| c.starts_with("settings_app")));
     assert!(c.sticky.is_none());
+}
+
+fn default_label() -> String {
+    hark_core::shortcut::Shortcut::parse(hark_core::shortcut::DEFAULT_KEY)
+        .unwrap()
+        .label()
 }
 
 #[test]
@@ -1514,7 +1523,10 @@ fn notices_name_the_configured_shortcut_and_mode() {
     let Some(View::Notice(Notice::Message { body, .. })) = env.last_view() else {
         panic!()
     };
-    assert!(body.contains("tap right \u{2325} again"), "{body}");
+    let right = hark_core::shortcut::Shortcut::parse("right_option")
+        .unwrap()
+        .label();
+    assert!(body.contains(&format!("tap {right} again")), "{body}");
     let Entry::Item { label, .. } = &env.last_menu().entries[0] else {
         panic!()
     };

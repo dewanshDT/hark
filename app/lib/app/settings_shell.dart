@@ -123,7 +123,9 @@ class SettingsShell extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Everything stays on this Mac',
+                        ref
+                            .watch(platformCapabilitiesProvider)
+                            .say('Everything stays on this Mac'),
                         style: HarkType.small.copyWith(color: c.muted),
                       ),
                       if (version != null) ...[
