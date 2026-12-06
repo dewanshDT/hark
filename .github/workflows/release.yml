@@ -215,7 +215,7 @@ jobs:
         id: pkg
         shell: pwsh
         run: |
-          $version = ((& target/release/hark-agent.exe --version) -split ' ')[1].Trim()
+          $version = ((& target/release/hark-agent.exe --version | Out-String) -split ' ')[1].Trim()
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "tag $env:GITHUB_REF_NAME does not match app version $version"
           }
@@ -241,7 +241,7 @@ jobs:
           $out = "$env:RUNNER_TEMP/smoke"
           Expand-Archive "${{ steps.pkg.outputs.name }}" $out
           & "$out/hark-rs.exe" --version
-          & "$out/hark-agent.exe" --version
+          & "$out/hark-agent.exe" --version | Out-String
           $p = Start-Process "$out/hark-agent.exe" -PassThru -RedirectStandardError "$out/err.txt" -RedirectStandardOutput "$out/out.txt"
           Start-Sleep -Seconds 8
           $p.Refresh()
