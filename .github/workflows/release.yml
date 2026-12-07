@@ -215,6 +215,49 @@ jobs:
           flutter pub get
           flutter build windows --release
           test -f build/windows/x64/runner/Release/hark_settings.exe
+      - name: Check for SignPath
+        id: sp
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ] && [ -n "${{ vars.SIGNPATH_ORGANIZATION_ID }}" ]; then echo "enabled=true" >>"$GITHUB_OUTPUT"; else
+            echo "enabled=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::SignPath signing is pending approval (no SIGNPATH_API_TOKEN secret); Windows binaries are unsigned"
+          fi
+      # Pending SignPath Foundation approval: skipped until SIGNPATH_API_TOKEN and the SIGNPATH_* variables exist.
+      - name: Stage binaries for signing
+        if: steps.sp.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force sign-in | Out-Null
+          Copy-Item target/release/hark-agent.exe, target/release/hark-worker.exe, target/release/hark-rs.exe sign-in
+          Copy-Item app/build/windows/x64/runner/Release/hark_settings.exe sign-in
+          Copy-Item (Get-ChildItem -Recurse app/build/windows/x64/runner/Release -Filter hark_ffi.dll | Select-Object -First 1).FullName sign-in
+      - uses: actions/upload-artifact@v4
+        if: steps.sp.outputs.enabled == 'true'
+        id: unsigned
+        with:
+          name: unsigned-binaries
+          path: sign-in/*
+          retention-days: 1
+      - name: Sign binaries with SignPath
+        if: steps.sp.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: sign-out
+      - name: Use the signed binaries
+        if: steps.sp.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          Copy-Item sign-out/hark-agent.exe, sign-out/hark-worker.exe, sign-out/hark-rs.exe target/release -Force
+          Copy-Item sign-out/hark_settings.exe, sign-out/hark_ffi.dll app/build/windows/x64/runner/Release -Force
       - name: Assemble and package
         id: pkg
         shell: pwsh
@@ -257,7 +300,7 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
-          $r = 'scripts/install.ps1', 'scripts/install-test.ps1', 'scripts/install-setup-test.ps1', 'scripts/build-setup.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseApprovedVerbs, PSUseShouldProcessForStateChangingFunctions, PSAvoidUsingEmptyCatchBlock, PSAvoidUsingInvokeExpression }
+          $r = 'scripts/install.ps1', 'scripts/install-test.ps1', 'scripts/install-setup-test.ps1', 'scripts/build-setup.ps1', 'scripts/check-windows-resources.ps1' | ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error, Warning -ExcludeRule PSAvoidUsingWriteHost, PSUseApprovedVerbs, PSUseShouldProcessForStateChangingFunctions, PSAvoidUsingEmptyCatchBlock, PSAvoidUsingInvokeExpression }
           $r | Format-Table -AutoSize | Out-String -Width 200
           if ($r) { throw 'PSScriptAnalyzer findings' }
       - name: install.ps1 against the package
@@ -267,6 +310,46 @@ jobs:
         id: setup
         shell: pwsh
         run: scripts/build-setup.ps1 -Zip "${{ steps.pkg.outputs.name }}" -OutDir setup-dist
+      # Pending SignPath Foundation approval: skipped until SIGNPATH_API_TOKEN and the SIGNPATH_* variables exist.
+      - uses: actions/upload-artifact@v4
+        if: steps.sp.outputs.enabled == 'true'
+        id: unsigned-setup
+        with:
+          name: unsigned-setup
+          path: ${{ steps.setup.outputs.setup }}
+          retention-days: 1
+      - name: Sign setup.exe with SignPath
+        if: steps.sp.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: setup-signed
+      - name: Use the signed setup.exe
+        if: steps.sp.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $s = Get-ChildItem setup-signed -Filter '*-setup.exe' | Select-Object -First 1
+          Copy-Item $s.FullName "${{ steps.setup.outputs.setup }}" -Force
+          $n = Split-Path -Leaf "${{ steps.setup.outputs.setup }}"
+          $h = (Get-FileHash "${{ steps.setup.outputs.setup }}" -Algorithm SHA256).Hash.ToLower()
+          Set-Content -NoNewline -Path "${{ steps.setup.outputs.setup }}.sha256" -Value "$h  $n`n"
+      - name: Check icons and version info
+        shell: pwsh
+        run: |
+          $v = (Get-Content dist/Hark/VERSION -Raw).Trim()
+          $files = (Get-ChildItem dist/Hark/*.exe, dist/Hark/settings/hark_settings.exe) + (Get-Item "${{ steps.setup.outputs.setup }}")
+          scripts/check-windows-resources.ps1 -Files $files.FullName -Version $v -Out win-icons
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: win-icons
+          path: win-icons
+          retention-days: 14
       - name: setup.exe against the package
         shell: pwsh
         run: scripts/install-setup-test.ps1 -Setup "${{ steps.setup.outputs.setup }}" -Zip "${{ steps.pkg.outputs.name }}"
