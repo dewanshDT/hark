@@ -48,12 +48,12 @@ Start-Process (Join-Path $dir 'hark-agent.exe')
 Start-Sleep -Seconds 4
 Check (AgentRunning) 'agent running before the update'
 $installed = Join-Path $dir 'install.ps1'
-$log = Join-Path ([IO.Path]::GetTempPath()) 'inapp.log'
 $savedModulePath = $env:PSModulePath
 $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-$p = Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$installed`" -ZipPath `"$Zip`" -AfterUpdate" -Wait -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+$p = Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `\"$installed`\" -ZipPath `\"$Zip`\" -AfterUpdate" -NoNewWindow -PassThru
+$null = $p.WaitForExit(120000)
 $env:PSModulePath = $savedModulePath
-Get-Content $log, "$log.err" -ErrorAction SilentlyContinue | Out-Host
+if (-not $p.HasExited) { $p.Kill(); throw 'installed install.ps1 timed out' }
 if ($p.ExitCode -ne 0) { throw "installed install.ps1 exited with $($p.ExitCode)" }
 Start-Sleep -Seconds 4
 Check (AgentRunning) 'agent relaunched after the update'
