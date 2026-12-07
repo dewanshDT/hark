@@ -2353,7 +2353,7 @@ dependencies = [
 
 [[package]]
 name = "hark-agent"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "directories",
@@ -2380,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "hark-app-client"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "hark-ipc",
@@ -2391,7 +2391,7 @@ dependencies = [
 
 [[package]]
 name = "hark-audio"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "cpal",
  "hound",
@@ -2402,7 +2402,7 @@ dependencies = [
 
 [[package]]
 name = "hark-cleanup"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "hark-models",
@@ -2414,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "hark-cli"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -2436,7 +2436,7 @@ dependencies = [
 
 [[package]]
 name = "hark-config"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "directories",
  "hark-core",
@@ -2448,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "hark-core"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "regex",
  "serde",
@@ -2458,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "hark-engines"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-audio",
  "hark-core",
@@ -2470,7 +2470,7 @@ dependencies = [
 
 [[package]]
 name = "hark-ffi"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "directories",
@@ -2495,7 +2495,7 @@ dependencies = [
 
 [[package]]
 name = "hark-ipc"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "directories",
  "hark-core",
@@ -2509,7 +2509,7 @@ dependencies = [
 
 [[package]]
 name = "hark-models"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "bzip2 0.4.4",
  "directories",
@@ -2525,7 +2525,7 @@ dependencies = [
 
 [[package]]
 name = "hark-overlay"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-config",
  "objc2 0.6.5",
@@ -2541,7 +2541,7 @@ dependencies = [
 
 [[package]]
 name = "hark-platform"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "block2 0.6.2",
  "core-foundation 0.10.1",
@@ -2555,7 +2555,7 @@ dependencies = [
 
 [[package]]
 name = "hark-session"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "serde",
@@ -2565,7 +2565,7 @@ dependencies = [
 
 [[package]]
 name = "hark-store"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-config",
  "hark-core",
@@ -2581,7 +2581,7 @@ dependencies = [
 
 [[package]]
 name = "hark-update"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "directories",
  "semver",
@@ -2596,7 +2596,7 @@ dependencies = [
 
 [[package]]
 name = "hark-worker"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "hark-audio",
@@ -2616,7 +2616,7 @@ dependencies = [
 
 [[package]]
 name = "hark-worker-client"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "hark-ipc",
