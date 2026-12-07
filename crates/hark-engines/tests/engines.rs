@@ -81,6 +81,13 @@ jfk_test!(jfk_moonshine_base, "moonshine-base");
 jfk_test!(jfk_whisper_tiny, "whisper-tiny");
 jfk_test!(jfk_whisper_base, "whisper-base");
 jfk_test!(jfk_parakeet_tdt, "parakeet-tdt");
+jfk_test!(jfk_parakeet_tdt_v3, "parakeet-tdt-v3");
+jfk_test!(jfk_moonshine_v2_tiny, "moonshine-v2-tiny");
+jfk_test!(jfk_moonshine_v2_base, "moonshine-v2-base");
+jfk_test!(jfk_whisper_small, "whisper-small");
+jfk_test!(jfk_whisper_turbo, "whisper-turbo");
+jfk_test!(jfk_sensevoice_small, "sensevoice-small");
+jfk_test!(jfk_canary_180m_flash, "canary-180m-flash");
 
 #[test]
 #[ignore = "needs the parakeet model and testdata/jfk.wav"]

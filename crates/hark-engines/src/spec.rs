@@ -82,7 +82,8 @@ pub fn info(id: &str) -> Option<EngineInfo> {
     };
     Some(EngineInfo {
         id,
-        hotwords: matches!(arch, Arch::ParakeetTdt),
+        // Parakeet v3's tokenizer ignores the biasing list (measured), so only v2 is wired.
+        hotwords: id == "parakeet-tdt",
         arch,
     })
 }
