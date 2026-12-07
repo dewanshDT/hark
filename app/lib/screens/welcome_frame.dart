@@ -9,7 +9,7 @@ import '../data/platform.dart';
 import '../data/providers.dart';
 import '../ui/ui.dart';
 
-/// Frame for the six first-run steps: content, step dots, the speech model
+/// Frame for the first-run steps: content, step dots, the speech model
 /// download in the footer, and Back / skip / Continue. Moving between steps
 /// is saved in config, so closing the window resumes where you were.
 class WelcomeFrame extends ConsumerWidget {
@@ -19,6 +19,7 @@ class WelcomeFrame extends ConsumerWidget {
     this.child,
     this.canContinue = true,
     this.skipLabel,
+    this.onContinue,
   });
 
   final WelcomeStep step;
@@ -27,6 +28,14 @@ class WelcomeFrame extends ConsumerWidget {
 
   /// A secondary way past a step that needs something from the user.
   final String? skipLabel;
+
+  /// Runs, and is awaited, before Continue moves on.
+  final Future<void> Function()? onContinue;
+
+  Future<void> _next(WidgetRef ref, BuildContext context, int index) async {
+    await onContinue?.call();
+    if (context.mounted) await _move(ref, context, index + 1);
+  }
 
   Future<void> _move(WidgetRef ref, BuildContext context, int to) async {
     final steps = WelcomeStep.of(ref.read(platformCapabilitiesProvider));
@@ -99,7 +108,7 @@ class WelcomeFrame extends ConsumerWidget {
                       onPressed: canGo
                           ? () => last
                                 ? _finish(ref, context)
-                                : _move(ref, context, index + 1)
+                                : _next(ref, context, index)
                           : null,
                     ),
                     if (skipLabel != null && !canContinue)
@@ -233,7 +242,7 @@ class WelcomeFrame extends ConsumerWidget {
                           onPressed: canGo
                               ? () => last
                                     ? _finish(ref, context)
-                                    : _move(ref, context, index + 1)
+                                    : _next(ref, context, index)
                               : null,
                         ),
                       ],
@@ -264,6 +273,8 @@ class SpeechModelFooter extends ConsumerWidget {
       SpeechModelPhase.downloading =>
         'Downloading speech model · ${(m.fraction * 100).round()}%',
       SpeechModelPhase.ready => 'Speech model ready',
+      SpeechModelPhase.waiting =>
+        'The speech model downloads after you pick a language',
       SpeechModelPhase.preparing => 'Preparing the speech model…',
       SpeechModelPhase.failed => '',
     };

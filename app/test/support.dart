@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hark_settings/app/router.dart';
+import 'package:hark_settings/app/sections.dart';
 import 'package:hark_settings/data/fakes.dart';
 import 'package:hark_settings/data/models.dart';
 import 'package:hark_settings/data/platform.dart';
@@ -76,6 +77,15 @@ class Rig {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
+    final slug = RegExp(r'^/welcome/(.+)$').firstMatch(route)?.group(1);
+    final step = slug == null ? null : WelcomeStep.fromSlug(slug);
+    if (step != null) {
+      final at = WelcomeStep.of(caps).indexOf(step);
+      final saved = await config.get();
+      if (at > saved.firstRunStep && !saved.firstRunDone) {
+        await config.set(saved.copyWith(firstRunStep: at));
+      }
+    }
     await t.pumpWidget(
       ProviderScope(
         overrides: [

@@ -44,10 +44,11 @@ void main() {
 
   const settings = HarkSettings(shortcut: ['right_ctrl']);
 
-  test('Windows walks five steps and has no Accessibility step', () {
+  test('Windows walks six steps and has no Accessibility step', () {
     final steps = WelcomeStep.of(PlatformCapabilities.windowsDesktop);
     expect(steps, [
       WelcomeStep.welcome,
+      WelcomeStep.language,
       WelcomeStep.microphone,
       WelcomeStep.startMode,
       WelcomeStep.cleanup,

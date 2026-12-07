@@ -28,6 +28,13 @@ abstract interface class HistoryRepository {
 
 abstract interface class ModelsRepository {
   Future<List<ModelInfo>> list(ModelKind kind);
+
+  /// Language codes some model here handles (`*` for every Whisper language, `auto` when a
+  /// model detects the language).
+  Future<List<String>> languages();
+
+  /// Speech model ids that can run [language] here, best first.
+  Future<Recommendation> recommend(String language);
   Future<void> download(String id);
   Future<void> cancelDownload(String id);
 

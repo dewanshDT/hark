@@ -10,6 +10,8 @@ import 'ffi_config.dart';
 import 'ffi_history.dart';
 import 'ffi_models.dart';
 import 'ffi_system.dart';
+import 'languages.dart';
+import 'model_picker.dart';
 import 'models.dart';
 import 'platform.dart';
 import 'service/fake_hark_service.dart';
@@ -264,7 +266,10 @@ final historyCountProvider = FutureProvider<int>((ref) {
       .count(ref.watch(historyQueryProvider));
 });
 
-enum SpeechModelPhase { preparing, downloading, ready, failed }
+/// Where the language step sits in the first-run list; the model download waits until it is passed.
+const languageStepIndex = 1;
+
+enum SpeechModelPhase { waiting, preparing, downloading, ready, failed }
 
 @immutable
 class SpeechModelStatus {
@@ -305,9 +310,21 @@ class SpeechModelController extends Notifier<SpeechModelStatus> {
     return const SpeechModelStatus(SpeechModelPhase.preparing);
   }
 
-  Future<void> _bootstrap() async {
+  /// Called once the language is chosen; the download starts then.
+  Future<void> begin() => _bootstrap(force: true);
+
+  Future<void> _bootstrap({bool force = false}) async {
     try {
-      final id = (await ref.read(settingsProvider.future)).speechModelId;
+      final settings = await ref.read(settingsProvider.future);
+      if (!force &&
+          !settings.firstRunDone &&
+          settings.firstRunStep <= languageStepIndex) {
+        if (ref.mounted) {
+          state = const SpeechModelStatus(SpeechModelPhase.waiting);
+        }
+        return;
+      }
+      final id = settings.speechModelId;
       _id = id;
       final repo = ref.read(modelsRepositoryProvider);
       final models = await repo.list(ModelKind.speech);
@@ -345,6 +362,55 @@ final speechModelProvider =
     NotifierProvider<SpeechModelController, SpeechModelStatus>(
       SpeechModelController.new,
     );
+
+final languagesProvider = FutureProvider<List<Language>>((ref) async {
+  final codes = await ref.watch(modelsRepositoryProvider).languages();
+  return Language.sorted([
+    for (final c in codes)
+      if (c == '*') ...Language.whisperCodes else c,
+  ]);
+});
+
+final recommendationProvider = FutureProvider.family<Recommendation, String>(
+  (ref, language) => ref.watch(modelsRepositoryProvider).recommend(language),
+);
+
+/// Changing the language, and what that means for the speech model in use.
+class LanguageActions {
+  LanguageActions(this._ref);
+  final Ref _ref;
+
+  /// Saves [code] and moves to a model that handles it: an installed one when there is one.
+  /// With [pick] set, the recommended model is selected whether or not it is installed (first
+  /// run, where nothing is in use yet).
+  Future<LanguageChange> choose(String code, {bool pick = false}) async {
+    final settings = _ref.read(settingsProvider.notifier);
+    final repo = _ref.read(modelsRepositoryProvider);
+    final current = (await _ref.read(settingsProvider.future)).speechModelId;
+    final ranking = (await repo.recommend(code)).ids;
+    final models = await repo.list(ModelKind.speech);
+    final plan = pick && ranking.isNotEmpty
+        ? LanguageChange(LanguageOutcome.switched, ranking.first)
+        : planLanguageChange(
+            models: models,
+            ranking: ranking,
+            currentId: current,
+            language: code,
+          );
+    await settings.change(
+      (s) => s.copyWith(
+        language: code,
+        speechModelId: plan.outcome == LanguageOutcome.switched
+            ? plan.modelId
+            : null,
+      ),
+    );
+    _ref.invalidate(modelsProvider(ModelKind.speech));
+    return plan;
+  }
+}
+
+final languageActionsProvider = Provider(LanguageActions.new);
 
 final storageProvider = FutureProvider<StorageFigures>((ref) {
   ref.listen(downloadProgressProvider, (_, next) {

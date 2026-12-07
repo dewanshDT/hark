@@ -137,6 +137,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
   FfiPaths dco_decode_ffi_paths(dynamic raw);
 
   @protected
+  FfiRecommendation dco_decode_ffi_recommendation(dynamic raw);
+
+  @protected
   FfiReplacement dco_decode_ffi_replacement(dynamic raw);
 
   @protected
@@ -340,6 +343,9 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   FfiPaths sse_decode_ffi_paths(SseDeserializer deserializer);
+
+  @protected
+  FfiRecommendation sse_decode_ffi_recommendation(SseDeserializer deserializer);
 
   @protected
   FfiReplacement sse_decode_ffi_replacement(SseDeserializer deserializer);
@@ -600,6 +606,12 @@ abstract class HarkNativeApiImplPlatform extends BaseApiImpl<HarkNativeWire> {
 
   @protected
   void sse_encode_ffi_paths(FfiPaths self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ffi_recommendation(
+    FfiRecommendation self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_ffi_replacement(

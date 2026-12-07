@@ -18,7 +18,7 @@ void main() {
     testWidgets('a failed download says so with Retry, not "ready"', (t) async {
       final models = FakeModelsRepository(notDownloaded: {'moonshine-base'})
         ..failing.add('moonshine-base');
-      await Rig(models: models).pump(t, '/welcome/welcome');
+      await Rig(models: models).pump(t, '/welcome/microphone');
       expect(find.text('Speech model ready'), findsNothing);
       expect(find.textContaining("Couldn't download"), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
@@ -32,7 +32,7 @@ void main() {
 
     testWidgets('a bootstrap that throws is a failure with Retry', (t) async {
       final models = FakeModelsRepository()..listError = StateError('disk');
-      await Rig(models: models).pump(t, '/welcome/welcome');
+      await Rig(models: models).pump(t, '/welcome/microphone');
       expect(find.text('Preparing the speech model…'), findsNothing);
       expect(find.textContaining('disk'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
@@ -270,7 +270,12 @@ void main() {
     testWidgets('a failed download shows the error and Retry', (t) async {
       final models = FakeModelsRepository()..failing.add('whisper-base');
       await Rig(models: models).pump(t, '/settings/speech-model');
-      await t.tap(find.text('Download').first);
+      final download = find.descendant(
+        of: find.widgetWithText(ModelTile, 'Whisper Base'),
+        matching: find.text('Download'),
+      );
+      await t.ensureVisible(download);
+      await t.tap(download);
       await t.pumpAndSettle();
       expect(find.textContaining('Download failed: No network'), findsOne);
       models.failing.clear();
@@ -296,6 +301,7 @@ void main() {
     ) async {
       final models = FakeModelsRepository();
       await Rig(models: models).pump(t, '/settings/speech-model');
+      await t.ensureVisible(find.text('Delete').first);
       await t.tap(find.text('Delete').first);
       await t.pumpAndSettle();
       expect(models.deletedIds, isEmpty);

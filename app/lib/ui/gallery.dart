@@ -326,6 +326,56 @@ final galleryEntries = <GalleryEntry>[
     ),
   ),
   GalleryEntry(
+    'Model group',
+    'ModelGroupHeader',
+    'Models for one language, grouped: recommended, others, experimental. Cards that need more memory than this machine has stay in the list, disabled, with the reason.',
+    (_) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const ModelGroupHeader(title: 'Recommended for German'),
+        ModelTile(
+          name: 'Cohere Transcribe',
+          description: 'The most accurate for 14 languages',
+          state: ModelTileState.notDownloaded,
+          recommended: true,
+          details: '1.6 GB download · 3.5 GB of memory · Apache-2.0',
+          onDownload: () {},
+        ),
+        const SizedBox(height: 8),
+        ModelTile(
+          name: 'Parakeet TDT',
+          description: 'Most accurate for English',
+          state: ModelTileState.ready,
+          accuracy: 97,
+          speed: 40,
+          vocabulary: true,
+          details: '461 MB download · 1.5 GB of memory · CC-BY-4.0',
+          onSelect: () {},
+        ),
+        const SizedBox(height: 8),
+        const ModelTile(
+          name: 'Whisper Turbo',
+          description: 'Any of 99 languages',
+          state: ModelTileState.notDownloaded,
+          unavailable:
+              'Needs about 4.8 GB of memory to run well; this machine has 4.0 GB.',
+        ),
+        const ModelGroupHeader(
+          title: 'Experimental',
+          note: 'Accuracy is poor in Hindi on every model.',
+        ),
+        ModelTile(
+          name: 'Whisper Turbo',
+          description: 'Any of 99 languages',
+          state: ModelTileState.notDownloaded,
+          experimental: true,
+          details: '538 MB download · 2.4 GB of memory · MIT',
+          onDownload: () {},
+        ),
+      ],
+    ),
+  ),
+  GalleryEntry(
     'Download bar',
     'DownloadBar',
     'Progress for a model download, with its own label.',

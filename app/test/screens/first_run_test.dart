@@ -18,7 +18,7 @@ void main() {
     });
 
     testWidgets('resumes at the saved step', (t) async {
-      await Rig(settings: const HarkSettings(firstRunStep: 3)).pump(t, '/');
+      await Rig(settings: const HarkSettings(firstRunStep: 4)).pump(t, '/');
       expect(find.text('How do you want to start?'), findsOneWidget);
     });
 
@@ -48,22 +48,92 @@ void main() {
     });
   });
 
-  group('speech model download', () {
-    testWidgets('starts on the first step with progress in the footer', (
+  group('language', () {
+    testWidgets('names the model it will get and holds the download', (
       t,
     ) async {
-      final rig = Rig(
-        models: FakeModelsRepository(notDownloaded: {'moonshine-base'}),
+      final models = FakeModelsRepository();
+      await Rig(models: models).pump(t, '/welcome/language');
+      expect(find.text('What language do you speak?'), findsOneWidget);
+      expect(
+        find.text('Hark will download Parakeet TDT (640 MB) for this.'),
+        findsOneWidget,
       );
-      await rig.pump(t, '/welcome/welcome', settle: false);
-      await t.pump(const Duration(milliseconds: 650));
-      expect(find.text('Downloading speech model · 20%'), findsOneWidget);
+      expect(
+        find.text('The speech model downloads after you pick a language'),
+        findsOneWidget,
+      );
+      expect(models.downloadedIds, isEmpty);
+    });
+
+    testWidgets('Continue saves the language and starts its model', (t) async {
+      final models = FakeModelsRepository(
+        tick: const Duration(milliseconds: 20),
+      );
+      final rig = Rig(models: models);
+      await rig.pump(t, '/welcome/language');
+      await t.tap(find.bySemanticsLabel('Language: English'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Deutsch · German'));
+      await t.tap(find.text('Deutsch · German'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Hark will download Parakeet TDT v3 (465 MB) for this.'),
+        findsOneWidget,
+      );
+      expect(models.downloadedIds, isEmpty);
+      await t.tap(find.text('Continue'));
       await t.settle();
+      final s = await rig.settings;
+      expect(s.language, 'de');
+      expect(s.speechModelId, 'parakeet-tdt-v3');
+      expect(s.firstRunStep, 2);
+      expect(models.downloadedIds, ['parakeet-tdt-v3']);
+      expect(find.text('Let Hark hear you'), findsOneWidget);
       expect(find.text('Speech model ready'), findsOneWidget);
     });
 
+    testWidgets(
+      'Continue on the default language picks the recommended model',
+      (t) async {
+        final rig = Rig(
+          models: FakeModelsRepository(tick: const Duration(milliseconds: 20)),
+        );
+        await rig.pump(t, '/welcome/language');
+        await t.tap(find.text('Continue'));
+        await t.settle();
+        expect((await rig.settings).speechModelId, 'parakeet-tdt');
+      },
+    );
+
+    testWidgets('a poorly served language says so', (t) async {
+      await Rig(
+        settings: const HarkSettings(language: 'hi'),
+      ).pump(t, '/welcome/language');
+      expect(
+        find.textContaining('Every model struggles with Hindi'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('speech model download', () {
+    testWidgets(
+      'starts once the language is chosen, with progress in the footer',
+      (t) async {
+        final rig = Rig(
+          models: FakeModelsRepository(notDownloaded: {'moonshine-base'}),
+        );
+        await rig.pump(t, '/welcome/microphone', settle: false);
+        await t.pump(const Duration(milliseconds: 650));
+        expect(find.text('Downloading speech model · 20%'), findsOneWidget);
+        await t.settle();
+        expect(find.text('Speech model ready'), findsOneWidget);
+      },
+    );
+
     testWidgets('does not download a model that is already there', (t) async {
-      await Rig().pump(t, '/welcome/welcome');
+      await Rig().pump(t, '/welcome/microphone');
       expect(find.text('Speech model ready'), findsOneWidget);
     });
   });
@@ -119,7 +189,7 @@ void main() {
       await t.tap(find.text("Skip, I'll paste myself"));
       await t.pumpAndSettle();
       expect(find.text('Hold fn'), findsOneWidget);
-      expect((await rig.settings).firstRunStep, 3);
+      expect((await rig.settings).firstRunStep, 4);
     });
 
     testWidgets('Open System Settings opens the pane', (t) async {
@@ -366,7 +436,7 @@ void main() {
     });
 
     testWidgets('Finish marks first run done and opens settings', (t) async {
-      final rig = Rig(settings: const HarkSettings(firstRunStep: 5));
+      final rig = Rig(settings: const HarkSettings(firstRunStep: 6));
       await rig.pump(t, '/');
       await t.tap(find.text('Done'));
       await t.pumpAndSettle();

@@ -74,7 +74,7 @@ class HarkNative
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1382476164;
+  int get rustContentHash => -877588661;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -184,9 +184,15 @@ abstract class HarkNativeApi extends BaseApi {
 
   Stream<FfiDownloadEvent> crateApiModelsModelsDownload({required String id});
 
+  Future<List<String>> crateApiModelsModelsLanguages();
+
   Future<List<FfiModel>> crateApiModelsModelsList({required String kind});
 
   Future<FfiModel> crateApiModelsModelsMeasure({required String id});
+
+  Future<FfiRecommendation> crateApiModelsModelsRecommend({
+    required String language,
+  });
 
   bool crateApiServiceServiceModelLoaded();
 
@@ -1373,6 +1379,33 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       );
 
   @override
+  Future<List<String>> crateApiModelsModelsLanguages() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 41,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiModelsModelsLanguagesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiModelsModelsLanguagesConstMeta =>
+      const TaskConstMeta(debugName: "models_languages", argNames: []);
+
+  @override
   Future<List<FfiModel>> crateApiModelsModelsList({required String kind}) {
     return handler.executeNormal(
       NormalTask(
@@ -1382,7 +1415,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 42,
             port: port_,
           );
         },
@@ -1410,7 +1443,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 42,
+            funcId: 43,
             port: port_,
           );
         },
@@ -1429,12 +1462,45 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       const TaskConstMeta(debugName: "models_measure", argNames: ["id"]);
 
   @override
+  Future<FfiRecommendation> crateApiModelsModelsRecommend({
+    required String language,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(language, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 44,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ffi_recommendation,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiModelsModelsRecommendConstMeta,
+        argValues: [language],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiModelsModelsRecommendConstMeta =>
+      const TaskConstMeta(
+        debugName: "models_recommend",
+        argNames: ["language"],
+      );
+
+  @override
   bool crateApiServiceServiceModelLoaded() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1459,7 +1525,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 44,
+            funcId: 46,
             port: port_,
           );
         },
@@ -1493,7 +1559,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 47,
             port: port_,
           );
         },
@@ -1523,7 +1589,7 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 48,
             port: port_,
           );
         },
@@ -1840,20 +1906,26 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
   FfiModel dco_decode_ffi_model(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return FfiModel(
       id: dco_decode_String(arr[0]),
       kind: dco_decode_String(arr[1]),
       name: dco_decode_String(arr[2]),
       description: dco_decode_String(arr[3]),
       status: dco_decode_String(arr[4]),
-      accuracy: dco_decode_f_64(arr[5]),
+      accuracy: dco_decode_opt_box_autoadd_f_64(arr[5]),
       speed: dco_decode_opt_box_autoadd_f_64(arr[6]),
       secondsPerSegment: dco_decode_opt_box_autoadd_f_64(arr[7]),
       memoryMb: dco_decode_u_32(arr[8]),
       diskMb: dco_decode_u_32(arr[9]),
       recommended: dco_decode_bool(arr[10]),
+      languages: dco_decode_list_String(arr[11]),
+      autoLanguage: dco_decode_bool(arr[12]),
+      vocabulary: dco_decode_bool(arr[13]),
+      license: dco_decode_String(arr[14]),
+      tier: dco_decode_String(arr[15]),
+      unavailable: dco_decode_opt_String(arr[16]),
     );
   }
 
@@ -1868,6 +1940,18 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       dataDir: dco_decode_opt_String(arr[1]),
       modelsDir: dco_decode_opt_String(arr[2]),
       harkRs: dco_decode_opt_String(arr[3]),
+    );
+  }
+
+  @protected
+  FfiRecommendation dco_decode_ffi_recommendation(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return FfiRecommendation(
+      ids: dco_decode_list_String(arr[0]),
+      experimental: dco_decode_bool(arr[1]),
     );
   }
 
@@ -2448,12 +2532,18 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     var var_name = sse_decode_String(deserializer);
     var var_description = sse_decode_String(deserializer);
     var var_status = sse_decode_String(deserializer);
-    var var_accuracy = sse_decode_f_64(deserializer);
+    var var_accuracy = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_speed = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_secondsPerSegment = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_memoryMb = sse_decode_u_32(deserializer);
     var var_diskMb = sse_decode_u_32(deserializer);
     var var_recommended = sse_decode_bool(deserializer);
+    var var_languages = sse_decode_list_String(deserializer);
+    var var_autoLanguage = sse_decode_bool(deserializer);
+    var var_vocabulary = sse_decode_bool(deserializer);
+    var var_license = sse_decode_String(deserializer);
+    var var_tier = sse_decode_String(deserializer);
+    var var_unavailable = sse_decode_opt_String(deserializer);
     return FfiModel(
       id: var_id,
       kind: var_kind,
@@ -2466,6 +2556,12 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       memoryMb: var_memoryMb,
       diskMb: var_diskMb,
       recommended: var_recommended,
+      languages: var_languages,
+      autoLanguage: var_autoLanguage,
+      vocabulary: var_vocabulary,
+      license: var_license,
+      tier: var_tier,
+      unavailable: var_unavailable,
     );
   }
 
@@ -2482,6 +2578,16 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
       modelsDir: var_modelsDir,
       harkRs: var_harkRs,
     );
+  }
+
+  @protected
+  FfiRecommendation sse_decode_ffi_recommendation(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ids = sse_decode_list_String(deserializer);
+    var var_experimental = sse_decode_bool(deserializer);
+    return FfiRecommendation(ids: var_ids, experimental: var_experimental);
   }
 
   @protected
@@ -3200,12 +3306,18 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.description, serializer);
     sse_encode_String(self.status, serializer);
-    sse_encode_f_64(self.accuracy, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.accuracy, serializer);
     sse_encode_opt_box_autoadd_f_64(self.speed, serializer);
     sse_encode_opt_box_autoadd_f_64(self.secondsPerSegment, serializer);
     sse_encode_u_32(self.memoryMb, serializer);
     sse_encode_u_32(self.diskMb, serializer);
     sse_encode_bool(self.recommended, serializer);
+    sse_encode_list_String(self.languages, serializer);
+    sse_encode_bool(self.autoLanguage, serializer);
+    sse_encode_bool(self.vocabulary, serializer);
+    sse_encode_String(self.license, serializer);
+    sse_encode_String(self.tier, serializer);
+    sse_encode_opt_String(self.unavailable, serializer);
   }
 
   @protected
@@ -3215,6 +3327,16 @@ class HarkNativeApiImpl extends HarkNativeApiImplPlatform
     sse_encode_opt_String(self.dataDir, serializer);
     sse_encode_opt_String(self.modelsDir, serializer);
     sse_encode_opt_String(self.harkRs, serializer);
+  }
+
+  @protected
+  void sse_encode_ffi_recommendation(
+    FfiRecommendation self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_String(self.ids, serializer);
+    sse_encode_bool(self.experimental, serializer);
   }
 
   @protected

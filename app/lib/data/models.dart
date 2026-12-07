@@ -269,6 +269,12 @@ class ModelInfo {
     this.memoryMb = 0,
     this.diskMb = 0,
     this.recommended = false,
+    this.languages = const ['en'],
+    this.autoLanguage = false,
+    this.vocabulary = false,
+    this.license,
+    this.tier = ModelTier.option,
+    this.unavailable,
   });
 
   final String id;
@@ -289,10 +295,29 @@ class ModelInfo {
   final int diskMb;
   final bool recommended;
 
+  /// Language codes it can transcribe, or `*` for every language it knows.
+  final List<String> languages;
+
+  /// Can work out the language itself.
+  final bool autoLanguage;
+
+  /// Honours the vocabulary list.
+  final bool vocabulary;
+  final String? license;
+  final ModelTier tier;
+
+  /// Why this machine cannot run it, e.g. not enough memory; null when it can.
+  final String? unavailable;
+
+  bool supportsLanguage(String code) => code == autoLanguageCode
+      ? autoLanguage
+      : languages.contains('*') || languages.contains(code);
+
   ModelInfo copyWith({
     ModelStatus? status,
     double? speed,
     double? secondsPerSegment,
+    bool? recommended,
   }) => ModelInfo(
     id: id,
     kind: kind,
@@ -304,9 +329,30 @@ class ModelInfo {
     secondsPerSegment: secondsPerSegment ?? this.secondsPerSegment,
     memoryMb: memoryMb,
     diskMb: diskMb,
-    recommended: recommended,
+    recommended: recommended ?? this.recommended,
+    languages: languages,
+    autoLanguage: autoLanguage,
+    vocabulary: vocabulary,
+    license: license,
+    tier: tier,
+    unavailable: unavailable,
   );
 }
+
+enum ModelTier { recommended, option, experimental }
+
+/// Speech models that can run a language on this machine, best first.
+@immutable
+class Recommendation {
+  const Recommendation(this.ids, {this.experimental = false});
+  final List<String> ids;
+
+  /// Every model does badly in this language, so the picker says so.
+  final bool experimental;
+}
+
+/// The language setting that lets a model detect the language itself.
+const autoLanguageCode = 'auto';
 
 @immutable
 class DownloadProgress {

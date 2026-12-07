@@ -165,6 +165,18 @@ void main() {
       });
     }
 
+    testWidgets('settings speech model german ($tag)', (t) async {
+      await shoot(
+        t,
+        'settings-3-speech-model-german',
+        '/settings/speech-model',
+        rig: Rig(
+          settings: const HarkSettings(firstRunDone: true, language: 'de'),
+        ),
+        size: const Size(1100, 900),
+      );
+    });
+
     testWidgets('settings captions corner ($tag)', (t) async {
       await shoot(
         t,
