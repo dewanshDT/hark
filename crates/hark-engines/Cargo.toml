@@ -9,10 +9,11 @@ description = "Offline speech-to-text engines for Hark, backed by sherpa-onnx."
 
 [dependencies]
 hark-core = { path = "../hark-core" }
+hark-models = { path = "../hark-models" }
 sherpa-onnx = "2.0.3"
+sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 thiserror = "2"
 
 [dev-dependencies]
 hark-audio = { path = "../hark-audio", default-features = false }
-hark-models = { path = "../hark-models" }
 tempfile = "3"

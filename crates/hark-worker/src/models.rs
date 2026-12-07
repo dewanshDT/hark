@@ -19,6 +19,7 @@ pub(crate) struct Models {
 struct EngineKey {
     id: String,
     dir: PathBuf,
+    language: String,
     threads: usize,
     hotwords: Vec<String>,
 }
@@ -69,6 +70,7 @@ impl Models {
         let key = EngineKey {
             id: params.engine.clone(),
             dir: params.model_dir.clone(),
+            language: params.language.clone(),
             threads: resolve_threads(params.threads),
             hotwords: if info.hotwords {
                 params.vocabulary_words.clone()
@@ -80,13 +82,17 @@ impl Models {
             return Ok(());
         }
         self.engine = None;
-        let engine =
-            hark_engines::load(&key.id, &key.dir, key.threads, &key.hotwords).map_err(|e| {
-                Failure {
-                    kind: WorkerErrorKind::ModelLoad,
-                    message: format!("could not load engine `{}`: {e}", key.id),
-                }
-            })?;
+        let engine = hark_engines::load_with_language(
+            &key.id,
+            &key.dir,
+            key.threads,
+            &key.hotwords,
+            Some(&key.language),
+        )
+        .map_err(|e| Failure {
+            kind: WorkerErrorKind::ModelLoad,
+            message: format!("could not load engine `{}`: {e}", key.id),
+        })?;
         self.engine = Some(LoadedEngine { key, engine });
         Ok(())
     }

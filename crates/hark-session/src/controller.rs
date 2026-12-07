@@ -91,7 +91,7 @@ pub enum Output {
 }
 
 struct Loaded {
-    key: (String, std::path::PathBuf, u32, Vec<String>),
+    key: (String, std::path::PathBuf, u32, Vec<String>, String),
     rec: Box<dyn Recognizer>,
 }
 

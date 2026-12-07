@@ -46,6 +46,7 @@ pub fn run(
         &engine_id,
         common::resolve_threads(cfg.engine.threads),
         &cfg.vocabulary.words,
+        &cfg.engine.language,
     )?;
     let pace = if realtime { Pace::Realtime } else { Pace::Fast };
     let source =

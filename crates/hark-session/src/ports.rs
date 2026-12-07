@@ -41,6 +41,8 @@ pub struct Settings {
     pub model_dir: PathBuf,
     /// Engine threads (0 = pick).
     pub threads: u32,
+    /// Spoken language code or `auto`.
+    pub language: String,
     /// Words the engine is biased towards; empty when it has no hotwords.
     pub hotwords: Vec<String>,
     /// The vocabulary words, for the clean-up model.
@@ -64,12 +66,13 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub(crate) fn engine_key(&self) -> (String, PathBuf, u32, Vec<String>) {
+    pub(crate) fn engine_key(&self) -> (String, PathBuf, u32, Vec<String>, String) {
         (
             self.engine.clone(),
             self.model_dir.clone(),
             self.threads,
             self.hotwords.clone(),
+            self.language.clone(),
         )
     }
 }

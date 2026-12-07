@@ -884,6 +884,7 @@ impl Controller {
             session_id,
             engine: self.cfg.engine.name.clone(),
             model_dir: self.d.models.speech_dir(&self.cfg.engine.name)?,
+            language: self.cfg.engine.language.clone(),
             vocabulary_words: self.cfg.vocabulary.words.clone(),
             replacements: self.cfg.vocabulary.replace.clone(),
             cleanup: self.cleanup_spec(),

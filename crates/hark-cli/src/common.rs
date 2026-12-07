@@ -58,9 +58,14 @@ pub fn ensure_model(store: &ModelStore, id: &str) -> Result<PathBuf> {
 }
 
 /// Loads an engine, downloading its model first if needed.
-pub fn load_engine(id: &str, threads: usize, hotwords: &[String]) -> Result<Box<dyn SpeechEngine>> {
+pub fn load_engine(
+    id: &str,
+    threads: usize,
+    hotwords: &[String],
+    language: &str,
+) -> Result<Box<dyn SpeechEngine>> {
     let dir = ensure_model(&ModelStore::open_default(), id)?;
-    hark_engines::load(id, &dir, threads, hotwords)
+    hark_engines::load_with_language(id, &dir, threads, hotwords, Some(language))
         .with_context(|| format!("could not load engine `{id}`"))
 }
 

@@ -4,7 +4,9 @@
 //! [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx); this crate never touches the
 //! network. Model directories come from `hark-models` (engine ids equal model ids).
 
+mod chunks;
 mod hotwords;
+pub mod memory;
 mod sherpa;
 mod spec;
 
@@ -24,6 +26,26 @@ pub enum Error {
     /// sherpa-onnx could not create the recognizer (bad model files or runtime error).
     #[error("could not create recognizer for `{0}`")]
     Load(String),
+    /// The model cannot transcribe the configured language.
+    #[error("{engine} does not support the language `{language}`")]
+    UnsupportedLanguage {
+        /// Engine id.
+        engine: String,
+        /// Requested language.
+        language: String,
+    },
+    /// Not enough free memory to load the model.
+    #[error(
+        "not enough free memory for {engine}: needs about {needed_mb} MB, {available_mb} MB available"
+    )]
+    NotEnoughMemory {
+        /// Engine id.
+        engine: String,
+        /// Memory the model needs, MiB.
+        needed_mb: u64,
+        /// Memory available, MiB.
+        available_mb: u64,
+    },
     /// Input audio was unusable.
     #[error("{0}")]
     Input(String),
@@ -62,11 +84,50 @@ pub fn load(
     load_with_language(engine_id, model_dir, threads, hotwords, None)
 }
 
-/// Like [`load`], with an ISO 639-1 language code for multilingual engines.
+/// Extra memory kept free on top of a model's working set.
+pub const MEMORY_MARGIN_MB: u64 = 300;
+
+/// Checks that `engine_id` can run `language` (`"auto"` needs a model that detects it).
 ///
-/// `None`, an empty string or `"auto"` selects automatic detection where the model has it
-/// (Whisper, SenseVoice) and English for models that need a language (Canary, Cohere).
-/// English-only and language-fixed engines ignore it.
+/// `None` and the empty string skip the check.
+pub fn check_language(engine_id: &str, language: Option<&str>) -> Result<()> {
+    let Some(language) = language.filter(|l| !l.is_empty()) else {
+        return Ok(());
+    };
+    let manifest = hark_models::Manifest::embedded();
+    match manifest.get(engine_id) {
+        Ok(model) if !model.supports_language(language) => Err(Error::UnsupportedLanguage {
+            engine: engine_id.to_owned(),
+            language: language.to_owned(),
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// Checks that `available_mb` covers the model's working set plus [`MEMORY_MARGIN_MB`].
+pub fn check_memory(engine_id: &str, available_mb: u64) -> Result<()> {
+    let manifest = hark_models::Manifest::embedded();
+    let needed = manifest
+        .get(engine_id)
+        .ok()
+        .and_then(|m| m.caps())
+        .map_or(0, |c| c.ram_mb);
+    if available_mb < needed + MEMORY_MARGIN_MB {
+        return Err(Error::NotEnoughMemory {
+            engine: engine_id.to_owned(),
+            needed_mb: needed,
+            available_mb,
+        });
+    }
+    Ok(())
+}
+
+/// Like [`load`], with a language code for multilingual engines.
+///
+/// An unsupported language fails with [`Error::UnsupportedLanguage`] and too little free memory
+/// with [`Error::NotEnoughMemory`], before anything is loaded. `None` or an empty string selects
+/// automatic detection where the model has it (Whisper, SenseVoice) and English for models that
+/// need a language (Canary, Cohere); English-only models ignore it.
 pub fn load_with_language(
     engine_id: &str,
     model_dir: &Path,
@@ -75,6 +136,8 @@ pub fn load_with_language(
     language: Option<&str>,
 ) -> Result<Box<dyn SpeechEngine>> {
     let info = spec::info(engine_id).ok_or_else(|| Error::UnknownEngine(engine_id.to_owned()))?;
+    check_language(engine_id, language)?;
+    check_memory(engine_id, memory::available_mb())?;
     Ok(Box::new(sherpa::SherpaEngine::load(
         info, model_dir, threads, hotwords, language,
     )?))

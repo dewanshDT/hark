@@ -6,7 +6,7 @@ use hark_core::vad::VadConfig;
 use serde::{Deserialize, Serialize};
 
 /// Version of this protocol. Bump on any incompatible change to frames or messages.
-pub const PROTOCOL_VERSION: u32 = 7;
+pub const PROTOCOL_VERSION: u32 = 8;
 
 /// Which process is speaking.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -283,6 +283,8 @@ pub enum Message {
         engine: String,
         /// Directory holding the engine's model files.
         model_dir: PathBuf,
+        /// Spoken language code (`en`, `de`, ...) or `auto` for engines that detect it.
+        language: String,
         /// Vocabulary to bias the engine toward and to give the cleanup model.
         vocabulary_words: Vec<String>,
         /// `(heard, meant)` replacements applied to engine text.
