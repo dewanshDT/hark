@@ -13,6 +13,8 @@ the work on your CPU. Nothing leaves the machine.
 - No cloud transcription, no uploads, no telemetry. The network is used only to download a model the first time
   you pick it (see *Privacy*).
 
+License: [MIT](LICENSE). Windows and Linux builds include [Slint](THIRD_PARTY_NOTICES.md) and are distributed under GPLv3 as a combined work; source is MIT. Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Windows signing: [Code signing policy](#code-signing-policy).
+
 ## Install
 
 The Hark dictation app (Mac, and a Windows beta) installs from [INSTALL.md](INSTALL.md). Windows beta: download `Hark-<version>-windows-x64-setup.exe` from the
@@ -185,3 +187,26 @@ To add an engine, subclass `hark.engines.base.Engine` and add one line to `ENGIN
 - Models download on first use: Moonshine from Moonshine's CDN, whisper.cpp ggml files from Hugging Face, and Whistle
   from Hugging Face. After that, inference is fully offline.
 - Some Moonshine models use the non-commercial Moonshine Community License.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+Status: the application to SignPath Foundation is pending. Windows builds are being onboarded; until it is approved, Windows releases are not code-signed.
+
+Signed files are Hark's own binaries only (`hark-agent.exe`, `hark-worker.exe`, `hark-rs.exe`, `hark_settings.exe`, `hark_ffi.dll` and the `Hark-<version>-windows-x64-setup.exe` installer), built from this repository by the GitHub Actions release workflow. Third-party libraries are not re-signed.
+
+Team roles:
+
+- Committers and reviewers: [Dewansh Singh Thakur](https://github.com/dewanshDT)
+- Approvers: [Dewansh Singh Thakur](https://github.com/dewanshDT)
+
+### Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Audio and text never leave the device: speech recognition and clean-up run locally, and there is no telemetry, analytics or account. The only network use is:
+
+- **Model downloads.** When you pick or download a speech or clean-up model, Hark downloads it from Hugging Face (`huggingface.co`) or GitHub (`github.com`) over HTTPS. Nothing about your audio or text is sent.
+- **Update checks.** Hark asks GitHub (`api.github.com`, then `github.com` and `githubusercontent.com` for the download) for the latest Hark release, about once a day while it runs, and when you press "Check for updates". It sends no information about you beyond what any HTTPS request reveals (your IP address and a `Hark` user agent). Turn the daily check off in Settings > About > "Check automatically", or set `auto_check = false` under `[updates]` in the config file. Downloading and installing an update always needs your click.
+- **Clean-up server option.** The Python terminal app's `server` clean-up backend only accepts loopback, private-network or link-local addresses and refuses public hosts. The native app does not implement a server backend.
+
+Nothing else connects to the network. Settings, history, vocabulary and downloaded models stay on your computer (see [INSTALL.md](INSTALL.md) for where).

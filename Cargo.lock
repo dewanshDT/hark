@@ -2353,7 +2353,7 @@ dependencies = [
 
 [[package]]
 name = "hark-agent"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "directories",
@@ -2375,11 +2375,12 @@ dependencies = [
  "tracing-subscriber",
  "tray-icon",
  "windows 0.62.2",
+ "winresource",
 ]
 
 [[package]]
 name = "hark-app-client"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "hark-ipc",
@@ -2390,7 +2391,7 @@ dependencies = [
 
 [[package]]
 name = "hark-audio"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "cpal",
  "hound",
@@ -2401,7 +2402,7 @@ dependencies = [
 
 [[package]]
 name = "hark-cleanup"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "hark-models",
@@ -2413,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "hark-cli"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -2430,11 +2431,12 @@ dependencies = [
  "serde",
  "serde_json",
  "time",
+ "winresource",
 ]
 
 [[package]]
 name = "hark-config"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "directories",
  "hark-core",
@@ -2446,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "hark-core"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "regex",
  "serde",
@@ -2456,7 +2458,7 @@ dependencies = [
 
 [[package]]
 name = "hark-engines"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-audio",
  "hark-core",
@@ -2469,7 +2471,7 @@ dependencies = [
 
 [[package]]
 name = "hark-ffi"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "directories",
@@ -2494,7 +2496,7 @@ dependencies = [
 
 [[package]]
 name = "hark-ipc"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "directories",
  "hark-core",
@@ -2508,7 +2510,7 @@ dependencies = [
 
 [[package]]
 name = "hark-models"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "bzip2 0.4.4",
  "directories",
@@ -2524,7 +2526,7 @@ dependencies = [
 
 [[package]]
 name = "hark-overlay"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-config",
  "objc2 0.6.5",
@@ -2540,7 +2542,7 @@ dependencies = [
 
 [[package]]
 name = "hark-platform"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "block2 0.6.2",
  "core-foundation 0.10.1",
@@ -2554,7 +2556,7 @@ dependencies = [
 
 [[package]]
 name = "hark-session"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "serde",
@@ -2564,7 +2566,7 @@ dependencies = [
 
 [[package]]
 name = "hark-store"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-config",
  "hark-core",
@@ -2580,7 +2582,7 @@ dependencies = [
 
 [[package]]
 name = "hark-update"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "directories",
  "semver",
@@ -2595,7 +2597,7 @@ dependencies = [
 
 [[package]]
 name = "hark-worker"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "anyhow",
  "hark-audio",
@@ -2610,11 +2612,12 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+ "winresource",
 ]
 
 [[package]]
 name = "hark-worker-client"
-version = "0.6.0-beta.2"
+version = "0.6.0-beta.3"
 dependencies = [
  "hark-core",
  "hark-ipc",
@@ -7514,6 +7517,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "winresource"
+version = "0.1.34"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
+dependencies = [
+ "toml 1.2.3+spec-1.1.0",
+ "version_check",
 ]
 
 [[package]]

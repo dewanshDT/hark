@@ -92,7 +92,7 @@ What it does:
    Start Menu shortcut and an Apps and features entry.
 4. Starts Hark. Look for its icon in the tray (click the ^ by the clock if it is hidden). Hold **Right Ctrl** and talk.
 
-Hark is not code-signed yet. If SmartScreen says "Windows protected your PC" when you open the setup file or when
+Hark is open source under the [MIT license](LICENSE) (see also [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Windows builds are not code-signed yet; signing through SignPath Foundation is pending, see the [Code signing policy](README.md#code-signing-policy). If SmartScreen says "Windows protected your PC" when you open the setup file or when
 Hark starts, click **More info**, then **Run anyway**.
 
 Both options install the same files to the same place, and Apps and features shows a single Hark entry either way.
