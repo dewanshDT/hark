@@ -1,5 +1,6 @@
 use serde::Deserialize;
 
+use crate::caps::Caps;
 use crate::{Error, Result};
 
 const EMBEDDED: &str = include_str!("../models.toml");
@@ -59,6 +60,9 @@ pub struct Model {
     pub kind: Kind,
     /// Human-readable name.
     pub name: String,
+    /// Capabilities; present for every speech-to-text model.
+    #[serde(default)]
+    pub caps: Option<Caps>,
     /// Files making up the model.
     pub files: Vec<FileSpec>,
 }

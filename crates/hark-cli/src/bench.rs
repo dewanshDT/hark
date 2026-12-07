@@ -11,7 +11,7 @@ use hark_models::ModelStore;
 use serde::{Deserialize, Serialize};
 
 use crate::common;
-use crate::wer::{normalize, word_errors};
+use crate::wer::{is_char_language, normalize, normalize_lang, word_errors};
 
 #[derive(Serialize, Deserialize)]
 struct Item {
@@ -76,7 +76,13 @@ fn load_items(inputs: &[PathBuf]) -> Result<Vec<Item>> {
 }
 
 /// Runs every engine in its own process and prints the results table.
-pub fn run(engines: &[String], inputs: &[PathBuf], threads: u32, out: Option<&Path>) -> Result<()> {
+pub fn run(
+    engines: &[String],
+    inputs: &[PathBuf],
+    threads: u32,
+    language: Option<&str>,
+    out: Option<&Path>,
+) -> Result<()> {
     let items = load_items(inputs)?;
     if items.is_empty() {
         bail!("no WAV files found");
@@ -99,6 +105,7 @@ pub fn run(engines: &[String], inputs: &[PathBuf], threads: u32, out: Option<&Pa
             .args(["bench-child", name])
             .arg(&items_file)
             .arg(threads.to_string())
+            .arg(language.unwrap_or_default())
             .stderr(Stdio::inherit())
             .output()?;
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -134,12 +141,18 @@ pub fn run(engines: &[String], inputs: &[PathBuf], threads: u32, out: Option<&Pa
 }
 
 /// Child process: load one engine, transcribe every item, print one JSON result line.
-pub fn child(engine_id: &str, items_file: &Path, threads: u32) -> Result<()> {
+pub fn child(engine_id: &str, items_file: &Path, threads: u32, language: &str) -> Result<()> {
     let items: Vec<Item> = serde_json::from_slice(&std::fs::read(items_file)?)?;
     let dir = common::ensure_model(&ModelStore::open_default(), engine_id)?;
     let load = Instant::now();
-    let mut engine = hark_engines::load(engine_id, &dir, common::resolve_threads(threads), &[])
-        .with_context(|| format!("could not load engine `{engine_id}`"))?;
+    let mut engine = hark_engines::load_with_language(
+        engine_id,
+        &dir,
+        common::resolve_threads(threads),
+        &[],
+        Some(language),
+    )
+    .with_context(|| format!("could not load engine `{engine_id}`"))?;
     let load_s = load.elapsed().as_secs_f64();
     let read = |path: &Path| -> Result<Vec<f32>> {
         let source = FileSource::open(path, Pace::Fast)
@@ -157,8 +170,13 @@ pub fn child(engine_id: &str, items_file: &Path, threads: u32) -> Result<()> {
         proc_s += t.elapsed().as_secs_f64();
         audio_s += audio.len() as f64 / f64::from(SAMPLE_RATE);
         if let Some(text) = item.text.as_deref().filter(|t| !t.is_empty()) {
-            let reference = normalize(text);
-            errors += word_errors(&reference, &normalize(&hyp));
+            let (reference, hypothesis) = if language.is_empty() || language == "en" {
+                (normalize(text), normalize(&hyp))
+            } else {
+                let by_char = is_char_language(language);
+                (normalize_lang(text, by_char), normalize_lang(&hyp, by_char))
+            };
+            errors += word_errors(&reference, &hypothesis);
             words += reference.len();
         }
     }

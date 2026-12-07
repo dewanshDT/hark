@@ -58,6 +58,37 @@ pub fn word_errors(reference: &[String], hypothesis: &[String]) -> usize {
     prev[hypothesis.len()]
 }
 
+/// Languages scored per character because their text has no word spaces.
+pub fn is_char_language(lang: &str) -> bool {
+    matches!(lang, "zh" | "ja" | "ko" | "yue" | "th")
+}
+
+/// Unicode-aware normalisation for non-English text: lowercase, punctuation removed, then
+/// words (or single characters for `by_char`).
+pub fn normalize_lang(text: &str, by_char: bool) -> Vec<String> {
+    let cleaned: String = text
+        .to_lowercase()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_punctuation() || "।、。，！？；：“”‘’…«»—–¿¡「」".contains(c)
+            {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    if by_char {
+        cleaned
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .map(String::from)
+            .collect()
+    } else {
+        cleaned.split_whitespace().map(str::to_owned).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,5 +136,18 @@ mod tests {
         assert_eq!(word_errors(&r, &words("the bat sat on mat")), 2);
         assert_eq!(word_errors(&r, &[]), 6);
         assert_eq!(word_errors(&[], &r), 6);
+    }
+
+    #[test]
+    fn normalizes_other_languages() {
+        assert_eq!(
+            normalize_lang("¿Qué tal, Señor?", false),
+            ["qué", "tal", "señor"]
+        );
+        assert_eq!(
+            normalize_lang("你好，世界。", true),
+            ["你", "好", "世", "界"]
+        );
+        assert!(is_char_language("ja") && !is_char_language("es"));
     }
 }

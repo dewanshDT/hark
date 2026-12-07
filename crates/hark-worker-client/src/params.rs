@@ -12,6 +12,8 @@ pub struct SessionParams {
     pub engine: String,
     /// Directory holding the engine's model files.
     pub model_dir: PathBuf,
+    /// Spoken language code or `auto`.
+    pub language: String,
     /// Vocabulary for the engine (where supported) and the clean-up model.
     pub vocabulary_words: Vec<String>,
     /// `(heard, meant)` replacements applied to engine text.
@@ -32,6 +34,7 @@ impl SessionParams {
             session_id: self.session_id,
             engine: self.engine,
             model_dir: self.model_dir,
+            language: self.language,
             vocabulary_words: self.vocabulary_words,
             replacements: self.replacements,
             cleanup: self.cleanup,

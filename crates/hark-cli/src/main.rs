@@ -51,6 +51,9 @@ enum Command {
         /// CPU threads (default: the configured value; 0 is automatic).
         #[arg(long)]
         threads: Option<u32>,
+        /// Language code passed to multilingual engines; scores per character for zh/ja/ko.
+        #[arg(long)]
+        language: Option<String>,
         /// Also write the results to this file.
         #[arg(long, value_name = "FILE")]
         json: Option<PathBuf>,
@@ -60,6 +63,7 @@ enum Command {
         engine: String,
         items: PathBuf,
         threads: u32,
+        language: String,
     },
     /// List, download or locate speech models.
     Models {
@@ -154,6 +158,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             inputs,
             engines,
             threads,
+            language,
             json,
         } => {
             let cfg = common::load_config(config.as_deref())?;
@@ -163,6 +168,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 &engines,
                 &inputs,
                 threads.unwrap_or(cfg.engine.threads),
+                language.as_deref(),
                 json.as_deref(),
             )
         }
@@ -170,7 +176,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             engine,
             items,
             threads,
-        } => bench::child(&engine, &items, threads),
+            language,
+        } => bench::child(&engine, &items, threads, &language),
         Command::Models { action } => misc::models(action),
         Command::Devices => misc::devices(),
         Command::Config { action } => misc::config(config.as_deref(), action),

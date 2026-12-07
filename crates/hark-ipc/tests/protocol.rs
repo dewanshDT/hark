@@ -23,6 +23,7 @@ fn every_message() -> Vec<Message> {
             session_id: 42,
             engine: "moonshine-base".into(),
             model_dir: "/models/moonshine".into(),
+            language: "de".into(),
             vocabulary_words: vec!["Dewansh".into(), "Wispr Flow".into()],
             replacements: vec![("Divange".into(), "Dewansh".into())],
             cleanup: Some(CleanupSpec {
@@ -41,6 +42,7 @@ fn every_message() -> Vec<Message> {
             session_id: 1,
             engine: "whistle".into(),
             model_dir: "/m".into(),
+            language: "en".into(),
             vocabulary_words: vec![],
             replacements: vec![],
             cleanup: None,
