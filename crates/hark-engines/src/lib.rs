@@ -59,8 +59,23 @@ pub fn load(
     threads: usize,
     hotwords: &[String],
 ) -> Result<Box<dyn SpeechEngine>> {
+    load_with_language(engine_id, model_dir, threads, hotwords, None)
+}
+
+/// Like [`load`], with an ISO 639-1 language code for multilingual engines.
+///
+/// `None`, an empty string or `"auto"` selects automatic detection where the model has it
+/// (Whisper, SenseVoice) and English for models that need a language (Canary, Cohere).
+/// English-only and language-fixed engines ignore it.
+pub fn load_with_language(
+    engine_id: &str,
+    model_dir: &Path,
+    threads: usize,
+    hotwords: &[String],
+    language: Option<&str>,
+) -> Result<Box<dyn SpeechEngine>> {
     let info = spec::info(engine_id).ok_or_else(|| Error::UnknownEngine(engine_id.to_owned()))?;
     Ok(Box::new(sherpa::SherpaEngine::load(
-        info, model_dir, threads, hotwords,
+        info, model_dir, threads, hotwords, language,
     )?))
 }

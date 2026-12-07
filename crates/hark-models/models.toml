@@ -77,3 +77,103 @@ name = "Gemma 3 1B Instruct (Q4_K_M)"
 url = "https://huggingface.co/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf"
 sha256 = "8270790f3ab69fdfe860b7b64008d9a19986d8df7e407bb018184caa08798ebd"
 size = 806058272
+
+[[model]]
+id = "parakeet-tdt-v3"
+kind = "stt"
+name = "Parakeet TDT 0.6B v3 (25 European languages, int8)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2"
+sha256 = "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9"
+size = 487211443
+archive = "tar.bz2"
+
+[[model]]
+id = "moonshine-v2-tiny"
+kind = "stt"
+name = "Moonshine v2 Tiny (English, quantized)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2"
+sha256 = "9ec31b342d8fa3240c3b81b8f82e1cf7e3ac467c93ca5a999b741d5887164f8d"
+size = 29858559
+archive = "tar.bz2"
+
+[[model]]
+id = "moonshine-v2-base"
+kind = "stt"
+name = "Moonshine v2 Base (English, quantized)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-base-en-quantized-2026-02-27.tar.bz2"
+sha256 = "43232c1d13013d37317163baec3135bd771a186a4356f28c889bab453bb0e891"
+size = 111266225
+archive = "tar.bz2"
+
+[[model]]
+id = "moonshine-v2-base-es"
+kind = "stt"
+name = "Moonshine v2 Base (Spanish, quantized)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-base-es-quantized-2026-02-27.tar.bz2"
+sha256 = "850c3dcc5dfccc8b1feb10bb221b11d6039b6f5c626241729f46863771016383"
+size = 50846902
+archive = "tar.bz2"
+
+[[model]]
+id = "whisper-small"
+kind = "stt"
+name = "Whisper Small (multilingual, int8)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-small.tar.bz2"
+sha256 = "486a46afbb7ba798507190ffe02fea2dd726049af212e774537efac6afb210a6"
+size = 639387718
+archive = "tar.bz2"
+
+[[model]]
+id = "whisper-medium"
+kind = "stt"
+name = "Whisper Medium (multilingual, int8)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-medium.tar.bz2"
+sha256 = "614b1172557049069d846c29d9399640bce83a4dd6c580decebd9ce2a4f32c33"
+size = 1931372882
+archive = "tar.bz2"
+
+[[model]]
+id = "whisper-turbo"
+kind = "stt"
+name = "Whisper Large v3 Turbo (multilingual, int8)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2"
+sha256 = "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22"
+size = 563790207
+archive = "tar.bz2"
+
+[[model]]
+id = "sensevoice-small"
+kind = "stt"
+name = "SenseVoice Small (zh, yue, en, ja, ko, int8)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
+sha256 = "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e"
+size = 163002883
+archive = "tar.bz2"
+
+[[model]]
+id = "canary-180m-flash"
+kind = "stt"
+name = "Canary 180M Flash (en, es, de, fr, int8)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2"
+sha256 = "7a38ed8b13f014ad632b09ff8d22e0c6f1359dd046af9235d281dfae841b9ab9"
+size = 153692328
+archive = "tar.bz2"
+
+[[model]]
+id = "cohere-transcribe"
+kind = "stt"
+name = "Cohere Transcribe (14 languages, int8)"
+[[model.files]]
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01.tar.bz2"
+sha256 = "bd582588d50685a795dcd2807ab77e11361b8312d96c53884682def45ab4206d"
+size = 1699791751
+archive = "tar.bz2"

@@ -17,9 +17,10 @@ impl SherpaEngine {
         dir: &Path,
         threads: usize,
         hotwords: &[String],
+        language: Option<&str>,
     ) -> Result<Self> {
         let mut config = OfflineRecognizerConfig {
-            model_config: info.model_config(dir, threads)?,
+            model_config: info.model_config(dir, threads, language)?,
             ..Default::default()
         };
         let hotwords_file = (info.hotwords && !hotwords.is_empty())
