@@ -23,6 +23,7 @@ impl SherpaEngine {
             model_config: info.model_config(dir, threads, language)?,
             ..Default::default()
         };
+        crate::check_memory(info.id, crate::memory::available_mb())?;
         let hotwords_file = (info.hotwords && !hotwords.is_empty())
             .then(|| hotwords::configure(&mut config, dir, hotwords))
             .transpose()?;

@@ -137,7 +137,6 @@ pub fn load_with_language(
 ) -> Result<Box<dyn SpeechEngine>> {
     let info = spec::info(engine_id).ok_or_else(|| Error::UnknownEngine(engine_id.to_owned()))?;
     check_language(engine_id, language)?;
-    check_memory(engine_id, memory::available_mb())?;
     Ok(Box::new(sherpa::SherpaEngine::load(
         info, model_dir, threads, hotwords, language,
     )?))
