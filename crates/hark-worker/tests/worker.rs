@@ -43,6 +43,7 @@ fn params(id: u64, dir: &Path) -> SessionParams {
         session_id: id,
         engine: ENGINE.into(),
         model_dir: dir.to_path_buf(),
+        language: "en".into(),
         vocabulary_words: Vec::new(),
         replacements: Vec::new(),
         cleanup: None,
@@ -264,6 +265,25 @@ fn exits_after_the_idle_timeout_and_on_shutdown() {
 fn missing_worker_binary_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert!(WorkerClient::spawn(Path::new("/nonexistent/hark-worker"), dir.path(), 1).is_err());
+}
+
+#[test]
+fn unsupported_language_is_reported_before_loading() {
+    let dir = tempfile::tempdir().unwrap();
+    let (client, _tmp) = spawn(30);
+    let mut p = params(1, dir.path());
+    p.language = "de".into();
+    client.start_session(p).unwrap();
+    match next(&client) {
+        WorkerEvent::Error { message, .. } => {
+            assert!(
+                message.contains("does not support the language `de`"),
+                "{message}"
+            )
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(client.is_alive());
 }
 
 #[test]

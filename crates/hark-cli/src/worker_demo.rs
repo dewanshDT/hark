@@ -55,6 +55,7 @@ pub fn run(
         session_id: 1,
         engine,
         model_dir,
+        language: cfg.engine.language.clone(),
         vocabulary_words: cfg.vocabulary.words.clone(),
         replacements: cfg
             .vocabulary

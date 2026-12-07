@@ -74,6 +74,7 @@ fn settings() -> Settings {
         engine: "fake".into(),
         model_dir: "/m".into(),
         threads: 1,
+        language: "en".into(),
         hotwords: vec![],
         vocabulary_words: vec![],
         replacements: vec![("devansh".into(), "Dewansh".into())],

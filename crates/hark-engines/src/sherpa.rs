@@ -38,6 +38,18 @@ impl SherpaEngine {
     }
 }
 
+impl SherpaEngine {
+    fn decode(&mut self, samples: &[f32]) -> Result<String> {
+        let stream = self.recognizer.create_stream();
+        stream.accept_waveform(16_000, samples);
+        self.recognizer.decode(&stream);
+        let result = stream
+            .get_result()
+            .ok_or_else(|| Error::Input("recognizer returned no result".into()))?;
+        Ok(result.text.trim().to_owned())
+    }
+}
+
 impl SpeechEngine for SherpaEngine {
     fn id(&self) -> &str {
         self.info.id
@@ -48,16 +60,14 @@ impl SpeechEngine for SherpaEngine {
     }
 
     fn transcribe(&mut self, samples_16k: &[f32]) -> Result<String> {
-        if samples_16k.is_empty() {
-            return Ok(String::new());
+        let mut parts = Vec::new();
+        for chunk in crate::chunks::split(samples_16k, crate::chunks::MAX_SEGMENT_SAMPLES) {
+            let text = self.decode(chunk)?;
+            if !text.is_empty() {
+                parts.push(text);
+            }
         }
-        let stream = self.recognizer.create_stream();
-        stream.accept_waveform(16_000, samples_16k);
-        self.recognizer.decode(&stream);
-        let result = stream
-            .get_result()
-            .ok_or_else(|| Error::Input("recognizer returned no result".into()))?;
-        Ok(result.text.trim().to_owned())
+        Ok(parts.join(" "))
     }
 
     fn supports_hotwords(&self) -> bool {

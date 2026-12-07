@@ -117,7 +117,10 @@ impl EngineInfo {
         threads: usize,
         language: Option<&str>,
     ) -> Result<OfflineModelConfig> {
-        let language = language.filter(|l| !l.is_empty() && *l != "auto");
+        let language = language
+            .map(hark_models::primary_language)
+            .filter(|l| !l.is_empty() && l != "auto");
+        let language = language.as_deref();
         let mut config = OfflineModelConfig {
             num_threads: threads.max(1) as i32,
             ..Default::default()

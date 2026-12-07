@@ -47,6 +47,7 @@ pub(crate) fn settings_from(cfg: &Config, models: &ModelStore) -> Result<Setting
         engine: cfg.engine.name.clone(),
         model_dir,
         threads,
+        language: cfg.engine.language.clone(),
         hotwords: if info.hotwords {
             cfg.vocabulary.words.clone()
         } else {
@@ -120,8 +121,14 @@ impl Backend for AndroidBackend {
     }
 
     fn load_engine(&mut self, s: &Settings) -> Result<Box<dyn Recognizer>, String> {
-        let engine = hark_engines::load(&s.engine, &s.model_dir, s.threads as usize, &s.hotwords)
-            .map_err(|e| format!("could not load engine `{}`: {e}", s.engine))?;
+        let engine = hark_engines::load_with_language(
+            &s.engine,
+            &s.model_dir,
+            s.threads as usize,
+            &s.hotwords,
+            Some(&s.language),
+        )
+        .map_err(|e| format!("could not load engine `{}`: {e}", s.engine))?;
         Ok(Box::new(Engine(engine)))
     }
 
