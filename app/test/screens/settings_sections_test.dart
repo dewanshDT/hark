@@ -73,21 +73,6 @@ void main() {
     });
   });
 
-  group('Language row', () {
-    testWidgets('English only, disabled', (t) async {
-      await Rig(settings: _done).pump(t, '/settings/general');
-      expect(find.text('Language'), findsWidgets);
-      expect(find.text('English'), findsOneWidget);
-      expect(find.textContaining('More languages later'), findsOneWidget);
-      final seg = t.widget<Segmented<String>>(
-        find.byWidgetPredicate(
-          (w) => w is Segmented && w.semanticLabel == 'Language',
-        ),
-      );
-      expect(seg.onChanged, isNull);
-    });
-  });
-
   group('Memory actions', () {
     testWidgets('Manage opens Speech model, Show in Finder reveals data', (
       t,
@@ -268,15 +253,18 @@ void main() {
     ) async {
       final rig = Rig(settings: _done);
       await rig.pump(t, '/settings/speech-model');
+      await t.ensureVisible(find.text('Moonshine Tiny'));
       await t.tap(find.text('Moonshine Tiny'));
       await t.pumpAndSettle();
       expect((await rig.settings).speechModelId, 'moonshine-tiny');
 
-      expect(find.text('Not measured'), findsNWidgets(4));
+      expect(find.text('Not measured'), findsNWidgets(7));
+      await t.ensureVisible(find.text('Measure on this Mac'));
       await t.tap(find.text('Measure on this Mac'));
       await t.settle();
-      expect(find.text('Not measured'), findsNWidgets(3));
+      expect(find.text('Not measured'), findsNWidgets(6));
 
+      await t.ensureVisible(find.text('Download').first);
       await t.tap(find.text('Download').first);
       await t.pump(const Duration(milliseconds: 650));
       expect(find.text('Cancel'), findsOneWidget);
@@ -284,10 +272,119 @@ void main() {
       expect(find.text('Cancel'), findsNothing);
     });
 
-    testWidgets('lists every model with accuracy', (t) async {
+    testWidgets('lists the English models in groups, with accuracy', (t) async {
       await Rig(settings: _done).pump(t, '/settings/speech-model');
-      expect(find.byType(ModelTile), findsNWidgets(5));
-      expect(find.textContaining('91.8'), findsWidgets);
+      expect(find.text('Recommended for English'), findsOneWidget);
+      expect(find.text('Other models'), findsOneWidget);
+      expect(find.text('Experimental'), findsNothing);
+      expect(find.byType(ModelTile, skipOffstage: false), findsNWidgets(9));
+      expect(find.textContaining('91.8', skipOffstage: false), findsWidgets);
+    });
+
+    testWidgets('the first recommendation is badged, vocabulary support too', (
+      t,
+    ) async {
+      await Rig(settings: _done).pump(t, '/settings/speech-model');
+      final top = find.widgetWithText(ModelTile, 'Parakeet TDT');
+      expect(
+        find.descendant(of: top, matching: find.text('Recommended')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: top, matching: find.text('Vocabulary')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: top,
+          matching: find.textContaining('640 MB download · 900 MB of memory'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a model this machine cannot run is disabled with the reason', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/speech-model');
+      final tile = find.widgetWithText(ModelTile, 'Cohere Transcribe');
+      await t.ensureVisible(tile);
+      expect(find.textContaining('this machine has 4.0 GB'), findsOneWidget);
+      await t.tap(tile, warnIfMissed: false);
+      await t.pumpAndSettle();
+      expect((await rig.settings).speechModelId, 'moonshine-base');
+      expect(rig.models.downloadedIds, isEmpty);
+    });
+
+    testWidgets('a language filters the list and swaps in an installed model', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done);
+      await rig.pump(t, '/settings/speech-model');
+      await t.tap(find.bySemanticsLabel('Language: English'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Deutsch · German'));
+      await t.tap(find.text('Deutsch · German'));
+      await t.pumpAndSettle();
+      final s = await rig.settings;
+      expect(s.language, 'de');
+      expect(find.text('Recommended for German'), findsOneWidget);
+      expect(find.widgetWithText(ModelTile, 'Moonshine Base'), findsNothing);
+      expect(find.widgetWithText(ModelTile, 'Parakeet TDT v3'), findsOneWidget);
+      expect(s.speechModelId, 'moonshine-base');
+      expect(
+        find.textContaining('is the best model for German'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('accepting the offer downloads the model and switches to it', (
+      t,
+    ) async {
+      final rig = Rig(
+        settings: _done,
+        models: FakeModelsRepository(tick: const Duration(milliseconds: 20)),
+      );
+      await rig.pump(t, '/settings/speech-model');
+      await t.tap(find.bySemanticsLabel('Language: English'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Deutsch · German'));
+      await t.tap(find.text('Deutsch · German'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Download and use it'));
+      await t.settle();
+      expect(rig.models.downloadedIds, ['parakeet-tdt-v3']);
+      expect((await rig.settings).speechModelId, 'parakeet-tdt-v3');
+    });
+
+    testWidgets('an installed model that handles the language is switched to', (
+      t,
+    ) async {
+      final rig = Rig(settings: _done, models: FakeModelsRepository());
+      await rig.models.download('whisper-turbo');
+      await rig.pump(t, '/settings/speech-model');
+      await t.settle();
+      await t.tap(find.bySemanticsLabel('Language: English'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Detect automatically'));
+      await t.tap(find.text('Detect automatically'));
+      await t.pumpAndSettle();
+      expect((await rig.settings).language, 'auto');
+      expect((await rig.settings).speechModelId, 'whisper-turbo');
+      expect(find.text('Recommended for automatic detection'), findsOneWidget);
+      expect(find.byType(ModelTile), findsOneWidget);
+    });
+
+    testWidgets('a language every model struggles with is flagged', (t) async {
+      final rig = Rig(settings: _done.copyWith(language: 'hi'));
+      await rig.pump(t, '/settings/speech-model');
+      expect(
+        find.widgetWithText(ModelGroupHeader, 'Experimental'),
+        findsOneWidget,
+      );
+      expect(find.text('Recommended for Hindi'), findsNothing);
+      expect(find.textContaining('Accuracy is poor in Hindi'), findsOneWidget);
     });
   });
 

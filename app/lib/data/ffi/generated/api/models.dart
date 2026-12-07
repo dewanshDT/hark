@@ -6,7 +6,16 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `active`, `checks`, `dir_size`, `find_hark_rs`, `model_of`, `save_check`, `save_speed`, `speeds`, `store`, `tempdir`
+// These functions are ignored because they are not marked as `pub`: `active`, `checks`, `dir_size`, `find_hark_rs`, `gb`, `manifest_of`, `model_of`, `no_window`, `offered`, `save_check`, `save_speed`, `speeds`, `store`, `tempdir`, `tier_name`, `total_ram_mb`, `unavailable`
+
+/// Models that can run `language` here, best first. `auto` asks for language detection.
+Future<FfiRecommendation> modelsRecommend({required String language}) =>
+    HarkNative.instance.api.crateApiModelsModelsRecommend(language: language);
+
+/// Languages some model here can transcribe, `*` standing for all Whisper's, plus `auto` when a
+/// model can detect the language.
+Future<List<String>> modelsLanguages() =>
+    HarkNative.instance.api.crateApiModelsModelsLanguages();
 
 /// Models of one kind (`speech` or `cleanup`) with their install state.
 Future<List<FfiModel>> modelsList({required String kind}) =>
@@ -123,8 +132,8 @@ class FfiModel {
   /// `not_downloaded`, `downloading` or `ready`.
   final String status;
 
-  /// Percent of words right.
-  final double accuracy;
+  /// Percent of words right, when measured.
+  final double? accuracy;
 
   /// Times real time on this device, if measured.
   final double? speed;
@@ -141,18 +150,42 @@ class FfiModel {
   /// Whether it is the suggested choice.
   final bool recommended;
 
+  /// Language codes it can transcribe, or `*` for every language Whisper knows.
+  final List<String> languages;
+
+  /// Whether it can detect the language itself.
+  final bool autoLanguage;
+
+  /// Whether it honours the vocabulary list.
+  final bool vocabulary;
+
+  /// Licence of the weights.
+  final String license;
+
+  /// `recommended`, `option` or `experimental`.
+  final String tier;
+
+  /// Why this machine cannot run it, if it cannot.
+  final String? unavailable;
+
   const FfiModel({
     required this.id,
     required this.kind,
     required this.name,
     required this.description,
     required this.status,
-    required this.accuracy,
+    this.accuracy,
     this.speed,
     this.secondsPerSegment,
     required this.memoryMb,
     required this.diskMb,
     required this.recommended,
+    required this.languages,
+    required this.autoLanguage,
+    required this.vocabulary,
+    required this.license,
+    required this.tier,
+    this.unavailable,
   });
 
   @override
@@ -167,7 +200,13 @@ class FfiModel {
       secondsPerSegment.hashCode ^
       memoryMb.hashCode ^
       diskMb.hashCode ^
-      recommended.hashCode;
+      recommended.hashCode ^
+      languages.hashCode ^
+      autoLanguage.hashCode ^
+      vocabulary.hashCode ^
+      license.hashCode ^
+      tier.hashCode ^
+      unavailable.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -184,7 +223,35 @@ class FfiModel {
           secondsPerSegment == other.secondsPerSegment &&
           memoryMb == other.memoryMb &&
           diskMb == other.diskMb &&
-          recommended == other.recommended;
+          recommended == other.recommended &&
+          languages == other.languages &&
+          autoLanguage == other.autoLanguage &&
+          vocabulary == other.vocabulary &&
+          license == other.license &&
+          tier == other.tier &&
+          unavailable == other.unavailable;
+}
+
+/// Models that can run a language here, best first.
+class FfiRecommendation {
+  /// Model ids; the first is the pick.
+  final List<String> ids;
+
+  /// Whether the language is poorly served by every model, so the picker says so.
+  final bool experimental;
+
+  const FfiRecommendation({required this.ids, required this.experimental});
+
+  @override
+  int get hashCode => ids.hashCode ^ experimental.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FfiRecommendation &&
+          runtimeType == other.runtimeType &&
+          ids == other.ids &&
+          experimental == other.experimental;
 }
 
 /// What Hark keeps on disk.

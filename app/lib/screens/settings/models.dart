@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/languages.dart';
+import '../../data/model_picker.dart';
 import '../../data/models.dart';
 import '../../data/platform.dart';
 import '../../data/providers.dart';
+import '../../data/repositories.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
+import '../language_select.dart';
 import '../section_page.dart';
 
 const cleanupFixes = [
@@ -45,6 +49,7 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
   bool _measuring = false;
   final Set<String> _switchWhenReady = {};
   final Map<String, String> _errors = {};
+  ModelInfo? _offer;
 
   ModelKind get kind => widget.kind;
 
@@ -95,7 +100,19 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
             : s.copyWith(cleanupModelId: id),
       );
 
+  Future<void> _changeLanguage(String code) async {
+    final plan = await ref.read(languageActionsProvider).choose(code);
+    if (!mounted) return;
+    final models = await ref.read(modelsProvider(kind).future);
+    setState(
+      () => _offer = plan.outcome == LanguageOutcome.needsDownload
+          ? models.where((m) => m.id == plan.modelId).firstOrNull
+          : null,
+    );
+  }
+
   Future<void> _choose(ModelInfo m) async {
+    if (_offer?.id == m.id) setState(() => _offer = null);
     switch (m.status) {
       case ModelStatus.ready:
         await _select(m.id);
@@ -105,6 +122,120 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
       case ModelStatus.downloading:
         _switchWhenReady.add(m.id);
     }
+  }
+
+  Widget _tile(
+    ModelInfo m,
+    String? selected,
+    bool speech,
+    ModelsRepository repo, {
+    bool experimental = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ModelTile(
+        name: m.name,
+        description: m.description,
+        accuracy: m.accuracy,
+        speed: m.speed,
+        timing: speech ? null : cleanupTiming(m.secondsPerSegment),
+        recommended: m.recommended,
+        selected: m.id == selected,
+        progress: _progress[m.id] ?? 0,
+        details: speech ? modelDetails(m) : null,
+        vocabulary: speech && m.vocabulary,
+        experimental: experimental || m.tier == ModelTier.experimental,
+        unavailable: m.unavailable,
+        state: switch (m.status) {
+          ModelStatus.ready => ModelTileState.ready,
+          ModelStatus.downloading => ModelTileState.downloading,
+          ModelStatus.notDownloaded => ModelTileState.notDownloaded,
+        },
+        onSelect: () => _choose(m),
+        onDownload: () => _download(m.id),
+        error: _errors[m.id],
+        onRetry: () =>
+            m.status == ModelStatus.ready ? _measure(m.id) : _download(m.id),
+        onDelete: () => _delete(m.id),
+        onCancel: () async {
+          await repo.cancelDownload(m.id);
+          ref.invalidate(modelsProvider(kind));
+        },
+        onMeasure: speech ? () => _measure(m.id) : null,
+      ),
+    );
+  }
+
+  List<Widget> _speechPicker(
+    HarkSettings s,
+    List<ModelInfo> models,
+    String? selected,
+    ModelsRepository repo,
+  ) {
+    final rec = ref.watch(recommendationProvider(s.language)).value;
+    final groups = groupModels(
+      models,
+      s.language,
+      rec?.ids ?? const [],
+      experimental: rec?.experimental ?? false,
+    );
+    Widget section(
+      String title,
+      List<ModelInfo> list, {
+      String? note,
+      bool flagged = false,
+    }) => list.isEmpty
+        ? const SizedBox.shrink()
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ModelGroupHeader(title: title, note: note),
+              for (final m in list)
+                _tile(m, selected, true, repo, experimental: flagged),
+            ],
+          );
+    return [
+      SettingGroup(
+        children: [
+          SettingRow(
+            title: 'Language',
+            description:
+                'What you speak. Models that cannot handle it are hidden.',
+            trailing: LanguageSelect(
+              value: s.language,
+              onChanged: _changeLanguage,
+            ),
+          ),
+        ],
+      ),
+      if (_offer case final offer?)
+        HarkBanner(
+          message:
+              '${offer.name} is the best model for ${Language.of(s.language).english}, and it is not on this computer yet (${modelDetails(offer).split(' · ').first}).',
+          actions: [
+            HarkButton(
+              label: 'Download and use it',
+              variant: HarkButtonVariant.primary,
+              onPressed: () => _choose(offer),
+            ),
+          ],
+        ),
+      section(recommendedHeading(s.language), groups.recommended),
+      section('Other models', groups.other),
+      section(
+        'Experimental',
+        groups.experimental,
+        flagged: true,
+        note: (rec?.experimental ?? false)
+            ? 'Accuracy is poor in ${Language.of(s.language).english} on every model.'
+            : 'These can be less reliable than the models above.',
+      ),
+      if (groups.isEmpty && models.isNotEmpty)
+        EmptyState(
+          title: 'No model for this language here',
+          body: const Text('Pick another language.'),
+        ),
+    ];
   }
 
   @override
@@ -199,42 +330,13 @@ class _ModelSectionState extends ConsumerState<ModelSection> {
           const FixChips(items: cleanupFixes),
           BeforeAfter(said: cleanupExample.said, wrote: cleanupExample.wrote),
         ],
-        if (showTiles)
+        if (showTiles && !speech)
           Column(
             children: [
-              for (final m in models)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ModelTile(
-                    name: m.name,
-                    description: m.description,
-                    accuracy: m.accuracy,
-                    speed: m.speed,
-                    timing: speech ? null : cleanupTiming(m.secondsPerSegment),
-                    recommended: m.recommended,
-                    selected: m.id == selected,
-                    progress: _progress[m.id] ?? 0,
-                    state: switch (m.status) {
-                      ModelStatus.ready => ModelTileState.ready,
-                      ModelStatus.downloading => ModelTileState.downloading,
-                      ModelStatus.notDownloaded => ModelTileState.notDownloaded,
-                    },
-                    onSelect: () => _choose(m),
-                    onDownload: () => _download(m.id),
-                    error: _errors[m.id],
-                    onRetry: () => m.status == ModelStatus.ready
-                        ? _measure(m.id)
-                        : _download(m.id),
-                    onDelete: () => _delete(m.id),
-                    onCancel: () async {
-                      await repo.cancelDownload(m.id);
-                      ref.invalidate(modelsProvider(kind));
-                    },
-                    onMeasure: speech ? () => _measure(m.id) : null,
-                  ),
-                ),
+              for (final m in models) _tile(m, selected, speech, repo),
             ],
           ),
+        if (speech && s != null) ..._speechPicker(s, models, selected, repo),
         if (speech)
           Text(
             caps.say(

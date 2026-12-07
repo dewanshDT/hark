@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1382476164;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -877588661;
 
 // Section: executor
 
@@ -1441,6 +1441,40 @@ fn wire__crate__api__models__models_download_impl(
         },
     )
 }
+fn wire__crate__api__models__models_languages_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "models_languages",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::models::models_languages()?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__models__models_list_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1504,6 +1538,41 @@ fn wire__crate__api__models__models_measure_impl(
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok = crate::api::models::models_measure(api_id)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__models__models_recommend_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "models_recommend",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_language = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::models::models_recommend(api_language)?;
                         std::result::Result::Ok(output_ok)
                     })(),
                 )
@@ -1939,12 +2008,18 @@ impl SseDecode for crate::api::models::FfiModel {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_description = <String>::sse_decode(deserializer);
         let mut var_status = <String>::sse_decode(deserializer);
-        let mut var_accuracy = <f64>::sse_decode(deserializer);
+        let mut var_accuracy = <Option<f64>>::sse_decode(deserializer);
         let mut var_speed = <Option<f64>>::sse_decode(deserializer);
         let mut var_secondsPerSegment = <Option<f64>>::sse_decode(deserializer);
         let mut var_memoryMb = <u32>::sse_decode(deserializer);
         let mut var_diskMb = <u32>::sse_decode(deserializer);
         let mut var_recommended = <bool>::sse_decode(deserializer);
+        let mut var_languages = <Vec<String>>::sse_decode(deserializer);
+        let mut var_autoLanguage = <bool>::sse_decode(deserializer);
+        let mut var_vocabulary = <bool>::sse_decode(deserializer);
+        let mut var_license = <String>::sse_decode(deserializer);
+        let mut var_tier = <String>::sse_decode(deserializer);
+        let mut var_unavailable = <Option<String>>::sse_decode(deserializer);
         return crate::api::models::FfiModel {
             id: var_id,
             kind: var_kind,
@@ -1957,6 +2032,12 @@ impl SseDecode for crate::api::models::FfiModel {
             memory_mb: var_memoryMb,
             disk_mb: var_diskMb,
             recommended: var_recommended,
+            languages: var_languages,
+            auto_language: var_autoLanguage,
+            vocabulary: var_vocabulary,
+            license: var_license,
+            tier: var_tier,
+            unavailable: var_unavailable,
         };
     }
 }
@@ -1973,6 +2054,18 @@ impl SseDecode for crate::api::setup::FfiPaths {
             data_dir: var_dataDir,
             models_dir: var_modelsDir,
             hark_rs: var_harkRs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::models::FfiRecommendation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ids = <Vec<String>>::sse_decode(deserializer);
+        let mut var_experimental = <bool>::sse_decode(deserializer);
+        return crate::api::models::FfiRecommendation {
+            ids: var_ids,
+            experimental: var_experimental,
         };
     }
 }
@@ -2450,15 +2543,17 @@ fn pde_ffi_dispatcher_primary_impl(
         }
         39 => wire__crate__api__models__models_delete_impl(port, ptr, rust_vec_len, data_len),
         40 => wire__crate__api__models__models_download_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
-        44 => {
+        41 => wire__crate__api__models__models_languages_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__models__models_list_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__models__models_measure_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__models__models_recommend_impl(port, ptr, rust_vec_len, data_len),
+        46 => {
             wire__crate__api__service__service_unload_models_impl(port, ptr, rust_vec_len, data_len)
         }
-        45 => {
+        47 => {
             wire__crate__api__speech__speech_transcribe_file_impl(port, ptr, rust_vec_len, data_len)
         }
-        46 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__models__storage_figures_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2472,7 +2567,7 @@ fn pde_ffi_dispatcher_sync_impl(
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
         26 => wire__crate__api__setup__hark_version_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__service__service_model_loaded_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__service__service_model_loaded_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2774,6 +2869,12 @@ impl flutter_rust_bridge::IntoDart for crate::api::models::FfiModel {
             self.memory_mb.into_into_dart().into_dart(),
             self.disk_mb.into_into_dart().into_dart(),
             self.recommended.into_into_dart().into_dart(),
+            self.languages.into_into_dart().into_dart(),
+            self.auto_language.into_into_dart().into_dart(),
+            self.vocabulary.into_into_dart().into_dart(),
+            self.license.into_into_dart().into_dart(),
+            self.tier.into_into_dart().into_dart(),
+            self.unavailable.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2803,6 +2904,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::setup::FfiPaths>
     for crate::api::setup::FfiPaths
 {
     fn into_into_dart(self) -> crate::api::setup::FfiPaths {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::models::FfiRecommendation {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ids.into_into_dart().into_dart(),
+            self.experimental.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::models::FfiRecommendation
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::models::FfiRecommendation>
+    for crate::api::models::FfiRecommendation
+{
+    fn into_into_dart(self) -> crate::api::models::FfiRecommendation {
         self
     }
 }
@@ -3189,12 +3311,18 @@ impl SseEncode for crate::api::models::FfiModel {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.description, serializer);
         <String>::sse_encode(self.status, serializer);
-        <f64>::sse_encode(self.accuracy, serializer);
+        <Option<f64>>::sse_encode(self.accuracy, serializer);
         <Option<f64>>::sse_encode(self.speed, serializer);
         <Option<f64>>::sse_encode(self.seconds_per_segment, serializer);
         <u32>::sse_encode(self.memory_mb, serializer);
         <u32>::sse_encode(self.disk_mb, serializer);
         <bool>::sse_encode(self.recommended, serializer);
+        <Vec<String>>::sse_encode(self.languages, serializer);
+        <bool>::sse_encode(self.auto_language, serializer);
+        <bool>::sse_encode(self.vocabulary, serializer);
+        <String>::sse_encode(self.license, serializer);
+        <String>::sse_encode(self.tier, serializer);
+        <Option<String>>::sse_encode(self.unavailable, serializer);
     }
 }
 
@@ -3205,6 +3333,14 @@ impl SseEncode for crate::api::setup::FfiPaths {
         <Option<String>>::sse_encode(self.data_dir, serializer);
         <Option<String>>::sse_encode(self.models_dir, serializer);
         <Option<String>>::sse_encode(self.hark_rs, serializer);
+    }
+}
+
+impl SseEncode for crate::api::models::FfiRecommendation {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.ids, serializer);
+        <bool>::sse_encode(self.experimental, serializer);
     }
 }
 

@@ -12,6 +12,7 @@ import '../../data/shortcut.dart';
 import '../../ui/ui.dart';
 import '../cleanup_check.dart';
 import '../fn_key_row.dart';
+import '../language_select.dart';
 import '../settings/models.dart';
 import '../welcome_frame.dart';
 
@@ -53,6 +54,15 @@ class FirstRunStep extends ConsumerWidget {
       WelcomeStep.welcome => WelcomeFrame(
         step: step,
         child: const _WelcomeBody(),
+      ),
+      WelcomeStep.language => WelcomeFrame(
+        step: step,
+        onContinue: () async {
+          final language = ref.read(settingsProvider).value?.language ?? 'en';
+          await ref.read(languageActionsProvider).choose(language, pick: true);
+          await ref.read(speechModelProvider.notifier).begin();
+        },
+        child: const _LanguageBody(),
       ),
       WelcomeStep.permissions => WelcomeFrame(
         step: step,
@@ -102,6 +112,29 @@ class _PermissionsBody extends StatelessWidget {
       "Android shows a strong warning for Accessibility. Hark uses it only to insert your words. It doesn't read or send what's on screen, and everything stays on this phone.",
     ),
   ]);
+}
+
+class _LanguageBody extends ConsumerWidget {
+  const _LanguageBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final language = ref.watch(settingsProvider).value?.language ?? 'en';
+    return _steps([
+      const _Body(
+        'Hark turns speech into text on this computer, and each language has its own best model. You can change this later in Settings.',
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: LanguageSelect(
+          value: language,
+          onChanged: (code) =>
+              ref.read(languageActionsProvider).choose(code, pick: true),
+        ),
+      ),
+      LanguageModelNote(language: language),
+    ]);
+  }
 }
 
 class _WelcomeBody extends ConsumerWidget {

@@ -190,6 +190,7 @@ void main() {
       );
       final rig = Rig(settings: _done, models: models);
       await rig.pump(t, '/settings/speech-model', settle: false);
+      await t.ensureVisible(find.text('Whisper Base'));
       await t.tap(find.text('Whisper Base'));
       await t.pump(const Duration(milliseconds: 30));
       expect(models.downloadedIds, ['whisper-base']);

@@ -328,7 +328,7 @@ void main() {
       t,
     ) async {
       final p = _Phone(
-        settings: const HarkSettings(firstRunStep: 1),
+        settings: const HarkSettings(firstRunStep: 2),
         status: const ServiceStatus(microphone: true),
       );
       p.service.grantOnRequest = false;
@@ -351,9 +351,9 @@ void main() {
       );
     });
 
-    testWidgets('setup has four steps and ends on the phone home', (t) async {
+    testWidgets('setup has five steps and ends on the phone home', (t) async {
       final p = _Phone(
-        settings: const HarkSettings(firstRunStep: 3),
+        settings: const HarkSettings(firstRunStep: 4),
         status: _allowed,
       );
       await p.pump(t, '/');
@@ -375,7 +375,7 @@ void main() {
     });
 
     final shots = {
-      'android-1-setup-permissions': ('/welcome/permissions', 1),
+      'android-1-setup-permissions': ('/welcome/permissions', 2),
       'android-2-home': ('/home', null),
       'android-3-general': ('/settings/general', null),
       'android-4-vocabulary': ('/settings/vocabulary', null),

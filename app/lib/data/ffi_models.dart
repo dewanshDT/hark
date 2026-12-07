@@ -19,6 +19,15 @@ class FfiModelsRepository implements ModelsRepository {
   }
 
   @override
+  Future<List<String>> languages() => modelsLanguages();
+
+  @override
+  Future<Recommendation> recommend(String language) async {
+    final r = await modelsRecommend(language: language);
+    return Recommendation(r.ids, experimental: r.experimental);
+  }
+
+  @override
   Future<void> download(String id) async {
     if (!_active.add(id)) return;
     _errors.remove(id);
@@ -80,4 +89,14 @@ ModelInfo _fromFfi(FfiModel m) => ModelInfo(
   memoryMb: m.memoryMb,
   diskMb: m.diskMb,
   recommended: m.recommended,
+  languages: m.languages,
+  autoLanguage: m.autoLanguage,
+  vocabulary: m.vocabulary,
+  license: m.license.isEmpty ? null : m.license,
+  tier: switch (m.tier) {
+    'recommended' => ModelTier.recommended,
+    'experimental' => ModelTier.experimental,
+    _ => ModelTier.option,
+  },
+  unavailable: m.unavailable,
 );

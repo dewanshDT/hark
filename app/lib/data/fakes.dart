@@ -239,7 +239,7 @@ class FakeModelsRepository implements ModelsRepository {
       speed: 35,
       memoryMb: 460,
       diskMb: 270,
-      recommended: true,
+      license: 'MIT',
     ),
     const ModelInfo(
       id: 'moonshine-tiny',
@@ -250,6 +250,7 @@ class FakeModelsRepository implements ModelsRepository {
       accuracy: 87.7,
       memoryMb: 230,
       diskMb: 110,
+      license: 'MIT',
     ),
     const ModelInfo(
       id: 'whisper-base',
@@ -260,6 +261,7 @@ class FakeModelsRepository implements ModelsRepository {
       accuracy: 90.9,
       memoryMb: 320,
       diskMb: 150,
+      license: 'MIT',
     ),
     const ModelInfo(
       id: 'whisper-tiny',
@@ -270,6 +272,7 @@ class FakeModelsRepository implements ModelsRepository {
       accuracy: 90.3,
       memoryMb: 200,
       diskMb: 75,
+      license: 'MIT',
     ),
     const ModelInfo(
       id: 'parakeet-tdt',
@@ -280,6 +283,62 @@ class FakeModelsRepository implements ModelsRepository {
       accuracy: 94.1,
       memoryMb: 900,
       diskMb: 640,
+      vocabulary: true,
+      license: 'CC-BY-4.0',
+      tier: ModelTier.recommended,
+    ),
+    const ModelInfo(
+      id: 'parakeet-tdt-v3',
+      kind: ModelKind.speech,
+      name: 'Parakeet TDT v3',
+      description: '25 European languages',
+      status: ModelStatus.notDownloaded,
+      accuracy: 96.2,
+      memoryMb: 1450,
+      diskMb: 465,
+      languages: ['en', 'de', 'fr', 'es', 'ru'],
+      license: 'CC-BY-4.0',
+      tier: ModelTier.recommended,
+    ),
+    const ModelInfo(
+      id: 'whisper-turbo',
+      kind: ModelKind.speech,
+      name: 'Whisper Turbo',
+      description: 'Any of 99 languages, and detects which one you speak',
+      status: ModelStatus.notDownloaded,
+      accuracy: 95.5,
+      memoryMb: 2450,
+      diskMb: 538,
+      languages: ['*'],
+      autoLanguage: true,
+      license: 'MIT',
+      tier: ModelTier.recommended,
+    ),
+    const ModelInfo(
+      id: 'sensevoice-small',
+      kind: ModelKind.speech,
+      name: 'SenseVoice Small',
+      description: 'Chinese, Cantonese, Japanese and Korean',
+      status: ModelStatus.notDownloaded,
+      memoryMb: 500,
+      diskMb: 155,
+      languages: ['zh', 'yue', 'en', 'ja', 'ko'],
+      license: 'FunASR',
+      tier: ModelTier.recommended,
+    ),
+    const ModelInfo(
+      id: 'cohere-transcribe',
+      kind: ModelKind.speech,
+      name: 'Cohere Transcribe',
+      description: 'The most accurate for 14 languages, needs a strong machine',
+      status: ModelStatus.notDownloaded,
+      memoryMb: 3500,
+      diskMb: 1621,
+      languages: ['en', 'de', 'fr', 'es', 'ja', 'zh'],
+      license: 'Apache-2.0',
+      tier: ModelTier.recommended,
+      unavailable:
+          'Needs about 6.8 GB of memory to run well; this machine has 4.0 GB.',
     ),
     const ModelInfo(
       id: 'qwen3-4b',
@@ -293,6 +352,7 @@ class FakeModelsRepository implements ModelsRepository {
       memoryMb: 3900,
       diskMb: 2400,
       recommended: true,
+      license: 'Apache-2.0',
     ),
     const ModelInfo(
       id: 'gemma3-1b',
@@ -309,6 +369,45 @@ class FakeModelsRepository implements ModelsRepository {
 
   /// Makes [list] throw this.
   Object? listError;
+
+  static const _priority = [
+    'parakeet-tdt',
+    'cohere-transcribe',
+    'sensevoice-small',
+    'parakeet-tdt-v3',
+    'whisper-turbo',
+    'moonshine-base',
+  ];
+
+  @override
+  Future<List<String>> languages() async => {
+    for (final m in _models.where(
+      (m) => m.kind == ModelKind.speech && m.unavailable == null,
+    ))
+      ...m.languages,
+    if (_models.any((m) => m.autoLanguage)) autoLanguageCode,
+  }.toList();
+
+  @override
+  Future<Recommendation> recommend(String language) async {
+    final fits = _models
+        .where(
+          (m) =>
+              m.kind == ModelKind.speech &&
+              m.unavailable == null &&
+              m.supportsLanguage(language),
+        )
+        .toList();
+    int rank(ModelInfo m) {
+      final i = _priority.indexOf(m.id);
+      return i < 0 ? _priority.length : i;
+    }
+
+    fits.sort((a, b) => rank(a).compareTo(rank(b)));
+    return Recommendation([
+      for (final m in fits) m.id,
+    ], experimental: language == 'hi');
+  }
 
   @override
   Future<List<ModelInfo>> list(ModelKind kind) async {

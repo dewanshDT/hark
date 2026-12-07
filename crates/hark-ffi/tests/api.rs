@@ -2,7 +2,7 @@ use std::sync::Mutex;
 
 use hark_ffi::api::config::{FfiReplacement, config_get, config_set};
 use hark_ffi::api::history::*;
-use hark_ffi::api::models::{models_list, models_measure};
+use hark_ffi::api::models::{models_languages, models_list, models_measure, models_recommend};
 use hark_ffi::api::setup::{FfiPaths, init_paths};
 use hark_store::{NewDictation, Store};
 
@@ -126,14 +126,50 @@ fn history_pages_counts_and_deletes() {
 }
 
 #[test]
+fn every_speech_model_has_a_card() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let speech = models_list("speech".into()).unwrap();
+    let manifest = hark_models::Manifest::embedded();
+    let here = hark_models::Platform::current();
+    let want = manifest
+        .models
+        .iter()
+        .filter(|m| m.kind == hark_models::Kind::Stt && m.supports_platform(here))
+        .count();
+    assert_eq!(speech.len(), want);
+    assert!(speech.iter().all(|m| !m.tier.is_empty()));
+}
+
+#[test]
+fn languages_and_recommendations() {
+    let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    setup(dir.path());
+    let langs = models_languages().unwrap();
+    assert!(langs.contains(&"en".to_string()));
+    assert!(langs.contains(&"auto".to_string()));
+    assert!(langs.contains(&"*".to_string()));
+    let en = models_recommend("en".into()).unwrap();
+    assert!(!en.ids.is_empty());
+    assert!(!en.experimental);
+    let hi = models_recommend("hi".into()).unwrap();
+    assert!(hi.experimental);
+    assert_eq!(models_recommend("EN-us".into()).unwrap().ids, en.ids);
+}
+
+#[test]
 fn models_list_and_measure() {
     let _g = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let dir = tempfile::tempdir().unwrap();
     setup(dir.path());
     let speech = models_list("speech".into()).unwrap();
-    assert_eq!(speech.len(), 5);
+    assert!(speech.len() >= 10);
     assert!(speech.iter().all(|m| m.status == "not_downloaded"));
-    assert_eq!(speech[0].accuracy, 92.9);
+    assert_eq!(speech[0].accuracy, Some(92.9));
+    assert_eq!(speech[0].languages, ["en"]);
+    assert!(!speech[0].license.is_empty());
     assert!(models_measure("moonshine-base".into()).is_err());
 
     let dest = dir.path().join("models/moonshine-base");

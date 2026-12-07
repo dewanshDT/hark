@@ -5,7 +5,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow, bail};
-use hark_models::{CancelToken, Kind, ModelStore, Status};
+use hark_models::{
+    CancelToken, Kind, Manifest, Model, ModelStore, Platform, Status, fits_ram,
+    is_experimental_language, primary_language, recommend,
+};
 
 use crate::frb_generated::StreamSink;
 use crate::models_table::{SPECS, Spec, spec};
@@ -27,8 +30,8 @@ pub struct FfiModel {
     pub description: String,
     /// `not_downloaded`, `downloading` or `ready`.
     pub status: String,
-    /// Percent of words right.
-    pub accuracy: f64,
+    /// Percent of words right, when measured.
+    pub accuracy: Option<f64>,
     /// Times real time on this device, if measured.
     pub speed: Option<f64>,
     /// Clean-up models: seconds per sentence from the last check on this device.
@@ -39,6 +42,26 @@ pub struct FfiModel {
     pub disk_mb: u32,
     /// Whether it is the suggested choice.
     pub recommended: bool,
+    /// Language codes it can transcribe, or `*` for every language Whisper knows.
+    pub languages: Vec<String>,
+    /// Whether it can detect the language itself.
+    pub auto_language: bool,
+    /// Whether it honours the vocabulary list.
+    pub vocabulary: bool,
+    /// Licence of the weights.
+    pub license: String,
+    /// `recommended`, `option` or `experimental`.
+    pub tier: String,
+    /// Why this machine cannot run it, if it cannot.
+    pub unavailable: Option<String>,
+}
+
+/// Models that can run a language here, best first.
+pub struct FfiRecommendation {
+    /// Model ids; the first is the pick.
+    pub ids: Vec<String>,
+    /// Whether the language is poorly served by every model, so the picker says so.
+    pub experimental: bool,
 }
 
 /// Download progress, or its end.
@@ -98,14 +121,54 @@ fn save_check(id: &str, seconds: f64) -> Result<()> {
     Ok(())
 }
 
+fn total_ram_mb() -> u64 {
+    static TOTAL: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *TOTAL.get_or_init(|| {
+        let bytes = sysinfo::System::new().map_or(0, |mut sys| {
+            sys.refresh_memory();
+            sys.total_memory()
+        });
+        if bytes == 0 {
+            return 1 << 20;
+        }
+        bytes / (1024 * 1024)
+    })
+}
+
+fn gb(mb: u64) -> String {
+    let g = mb as f64 / 1024.0;
+    if g < 10.0 {
+        format!("{g:.1} GB")
+    } else {
+        format!("{} GB", g.round())
+    }
+}
+
+fn unavailable(m: &Model, total_mb: u64) -> Option<String> {
+    let caps = m.caps()?;
+    (!fits_ram(m, total_mb)).then(|| {
+        format!(
+            "Needs about {} of memory to run well; this machine has {}.",
+            gb(caps.ram_mb * 2),
+            gb(total_mb)
+        )
+    })
+}
+
+fn tier_name(t: hark_models::Tier) -> &'static str {
+    match t {
+        hark_models::Tier::Recommended => "recommended",
+        hark_models::Tier::Option => "option",
+        hark_models::Tier::Experimental => "experimental",
+    }
+}
+
 fn model_of(store: &ModelStore, s: &Spec, speeds: &HashMap<String, f64>) -> Result<FfiModel> {
     let ready = matches!(store.status(s.manifest_id)?, Status::Ready { .. });
     let downloading = active(|a| a.contains_key(s.id)) || store.is_downloading(s.manifest_id);
-    let size = store
-        .models()
-        .iter()
-        .find(|m| m.id == s.manifest_id)
-        .map_or(0, |m| m.total_size());
+    let manifest = store.models().iter().find(|m| m.id == s.manifest_id);
+    let size = manifest.map_or(0, |m| m.total_size());
+    let caps = manifest.and_then(|m| m.caps());
     Ok(FfiModel {
         id: s.id.into(),
         kind: if s.kind == Kind::Stt {
@@ -124,15 +187,81 @@ fn model_of(store: &ModelStore, s: &Spec, speeds: &HashMap<String, f64>) -> Resu
             "not_downloaded"
         }
         .into(),
-        accuracy: 100.0 - s.wer_pct,
+        accuracy: s.wer_pct.map(|w| 100.0 - w),
         speed: speeds.get(s.id).copied(),
         seconds_per_segment: (s.kind == Kind::Llm)
             .then(|| checks().get(s.id).copied())
             .flatten(),
-        memory_mb: s.memory_mb,
+        memory_mb: caps.map_or(s.memory_mb, |c| c.ram_mb as u32),
         disk_mb: size.div_ceil(1_000_000) as u32,
         recommended: s.recommended,
+        languages: caps.map_or_else(|| vec!["en".into()], |c| c.languages.clone()),
+        auto_language: caps.is_some_and(|c| c.auto_language),
+        vocabulary: caps.is_some_and(|c| c.vocabulary),
+        license: caps.map(|c| c.license.clone()).unwrap_or_default(),
+        tier: caps.map_or("option", |c| tier_name(c.tier)).into(),
+        unavailable: manifest.and_then(|m| unavailable(m, total_ram_mb())),
     })
+}
+
+fn offered(store: &ModelStore, s: &Spec) -> bool {
+    if s.kind != Kind::Stt {
+        return true;
+    }
+    store
+        .models()
+        .iter()
+        .find(|m| m.id == s.manifest_id)
+        .is_some_and(|m| m.supports_platform(Platform::current()))
+}
+
+fn manifest_of(store: &ModelStore) -> Manifest {
+    Manifest {
+        models: store.models().to_vec(),
+    }
+}
+
+/// Models that can run `language` here, best first. `auto` asks for language detection.
+pub fn models_recommend(language: String) -> Result<FfiRecommendation> {
+    let manifest = manifest_of(&store());
+    let ids = recommend(&manifest, &language, Platform::current(), total_ram_mb())
+        .into_iter()
+        .filter_map(|m| SPECS.iter().find(|s| s.manifest_id == m.id))
+        .map(|s| s.id.to_owned())
+        .collect();
+    Ok(FfiRecommendation {
+        ids,
+        experimental: is_experimental_language(&language),
+    })
+}
+
+/// Languages some model here can transcribe, `*` standing for all Whisper's, plus `auto` when a
+/// model can detect the language.
+pub fn models_languages() -> Result<Vec<String>> {
+    let store = store();
+    let mut codes: Vec<String> = Vec::new();
+    let mut auto = false;
+    for m in store.models().iter().filter(|m| m.kind == Kind::Stt) {
+        let Some(caps) = m.caps() else { continue };
+        if !m.supports_platform(Platform::current()) || !fits_ram(m, total_ram_mb()) {
+            continue;
+        }
+        auto |= caps.auto_language;
+        for l in &caps.languages {
+            let l = if l == "*" {
+                l.clone()
+            } else {
+                primary_language(l)
+            };
+            if !codes.contains(&l) {
+                codes.push(l);
+            }
+        }
+    }
+    if auto {
+        codes.push("auto".into());
+    }
+    Ok(codes)
 }
 
 /// Models of one kind (`speech` or `cleanup`) with their install state.
@@ -146,7 +275,7 @@ pub fn models_list(kind: String) -> Result<Vec<FfiModel>> {
     let speeds = speeds();
     SPECS
         .iter()
-        .filter(|s| s.kind == want)
+        .filter(|s| s.kind == want && offered(&store, s))
         .map(|s| model_of(&store, s, &speeds))
         .collect()
 }

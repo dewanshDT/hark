@@ -33,6 +33,10 @@ class ModelTile extends StatelessWidget {
     this.onDelete,
     this.error,
     this.onRetry,
+    this.details,
+    this.vocabulary = false,
+    this.experimental = false,
+    this.unavailable,
   });
 
   final String name;
@@ -62,13 +66,35 @@ class ModelTile extends StatelessWidget {
   final String? error;
   final VoidCallback? onRetry;
 
+  /// A quiet line of facts under the meters, e.g. "538 MB download · 2.4 GB of memory · MIT".
+  final String? details;
+
+  /// Shows the "Vocabulary" badge: the model honours the user's word list.
+  final bool vocabulary;
+
+  /// Shows the "Experimental" badge.
+  final bool experimental;
+
+  /// Why this machine cannot run the model; disables the whole card.
+  final String? unavailable;
+
   @override
   Widget build(BuildContext context) {
     final c = HarkColors.of(context);
     final ready = state == ModelTileState.ready;
+    final blocked = unavailable != null;
+    return Opacity(
+      opacity: blocked ? 0.55 : 1,
+      child: _card(context, c, ready, blocked),
+    );
+  }
+
+  Widget _card(BuildContext context, HarkColors c, bool ready, bool blocked) {
     return HarkPressable(
-      onTap: state == ModelTileState.downloading ? null : onSelect,
-      semanticLabel: state == ModelTileState.downloading ? null : name,
+      onTap: state == ModelTileState.downloading || blocked ? null : onSelect,
+      semanticLabel: state == ModelTileState.downloading || blocked
+          ? null
+          : name,
       selected: selected,
       radius: 12,
       focusRing: state != ModelTileState.downloading,
@@ -85,7 +111,7 @@ class ModelTile extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            HarkRadio(on: selected, enabled: ready),
+            HarkRadio(on: selected, enabled: ready && !blocked),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -99,6 +125,9 @@ class ModelTile extends StatelessWidget {
                       if (selected) _Badge('In use', c.focus, c.ground),
                       if (recommended && !selected)
                         _Badge('Recommended', c.hover, c.muted),
+                      if (vocabulary) _Badge('Vocabulary', c.hover, c.muted),
+                      if (experimental)
+                        _Badge('Experimental', c.attentionTint, c.text),
                     ],
                   ),
                   const SizedBox(height: 3),
@@ -107,20 +136,25 @@ class ModelTile extends StatelessWidget {
                     style: HarkType.small.copyWith(color: c.muted),
                   ),
                   const SizedBox(height: 10),
-                  if (state == ModelTileState.downloading)
+                  if (blocked)
+                    Text(
+                      unavailable!,
+                      style: HarkType.small.copyWith(color: c.text),
+                    )
+                  else if (state == ModelTileState.downloading)
                     DownloadBar(value: progress)
                   else
                     Wrap(
                       spacing: 24,
                       runSpacing: 8,
                       children: [
-                        _Meter(
-                          label: accuracy == null
-                              ? 'Accuracy unknown'
-                              : '${accuracy!.toStringAsFixed(1)}% words right',
-                          fill: accuracy == null ? 0 : accuracyFill(accuracy!),
-                          active: accuracy != null,
-                        ),
+                        if (accuracy != null)
+                          _Meter(
+                            label:
+                                '${accuracy!.toStringAsFixed(1)}% words right',
+                            fill: accuracyFill(accuracy!),
+                            active: true,
+                          ),
                         _Meter(
                           label: timing ?? formatSpeed(speed),
                           fill: timing != null
@@ -134,6 +168,13 @@ class ModelTile extends StatelessWidget {
                         ),
                       ],
                     ),
+                  if (details != null && !blocked) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      details!,
+                      style: HarkType.small.copyWith(color: c.muted),
+                    ),
+                  ],
                   if (error != null) ...[
                     const SizedBox(height: 8),
                     InlineError(message: error!, onRetry: onRetry),
@@ -142,37 +183,69 @@ class ModelTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            switch (state) {
-              ModelTileState.notDownloaded => HarkButton(
-                label: 'Download',
-                onPressed: onDownload,
-              ),
-              ModelTileState.downloading => HarkButton(
-                label: 'Cancel',
-                variant: HarkButtonVariant.ghost,
-                onPressed: onCancel,
-              ),
-              ModelTileState.ready => Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                spacing: 6,
-                children: [
-                  if (speed == null && onMeasure != null)
-                    HarkButton(label: 'Measure', onPressed: onMeasure),
-                  if (onDelete != null && !selected)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 240),
-                      child: InlineConfirm(
-                        label: 'Delete',
-                        question: 'Delete $name? You can download it again.',
-                        confirmLabel: 'Delete',
-                        onConfirm: onDelete!,
+            if (!blocked)
+              switch (state) {
+                ModelTileState.notDownloaded => HarkButton(
+                  label: 'Download',
+                  onPressed: onDownload,
+                ),
+                ModelTileState.downloading => HarkButton(
+                  label: 'Cancel',
+                  variant: HarkButtonVariant.ghost,
+                  onPressed: onCancel,
+                ),
+                ModelTileState.ready => Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  spacing: 6,
+                  children: [
+                    if (speed == null && onMeasure != null)
+                      HarkButton(label: 'Measure', onPressed: onMeasure),
+                    if (onDelete != null && !selected)
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 240),
+                        child: InlineConfirm(
+                          label: 'Delete',
+                          question: 'Delete $name? You can download it again.',
+                          confirmLabel: 'Delete',
+                          onConfirm: onDelete!,
+                        ),
                       ),
-                    ),
-                ],
-              ),
-            },
+                  ],
+                ),
+              },
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A group label over a run of [ModelTile]s, e.g. "Recommended for German".
+class ModelGroupHeader extends StatelessWidget {
+  const ModelGroupHeader({super.key, required this.title, this.note});
+
+  final String title;
+
+  /// A line under the title, e.g. a warning that every model struggles in this language.
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = HarkColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(title, style: HarkType.label.copyWith(color: c.text)),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 2),
+            Text(note!, style: HarkType.small.copyWith(color: c.muted)),
+          ],
+        ],
       ),
     );
   }
