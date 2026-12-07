@@ -32,6 +32,7 @@ Check ($entries.Count -eq 1) "one Apps and features entry ($($entries.PSChildNam
 Check ($entries[0].PSChildName -eq 'Hark_is1') 'entry is Hark_is1'
 $ver = (Get-Content (Join-Path $dir 'VERSION') -Raw).Trim()
 Check ((Get-ItemProperty $entries[0].PSPath).DisplayVersion -eq $ver) "DisplayVersion is $ver"
+Check ((Get-FileHash (Join-Path $dir 'install.ps1')).Hash -eq (Get-FileHash $script).Hash) 'installed install.ps1 is the repo one'
 Start-Process (Join-Path $dir 'hark-agent.exe')
 Start-Sleep -Seconds 5
 Check (AgentRunning) 'agent starts'
@@ -43,9 +44,14 @@ Check ((HarkEntries).Count -eq 1) 'still one entry'
 
 Write-Host '--- in-app update over the setup install'
 Set-ItemProperty (Join-Path $uninstallRoot 'Hark_is1') -Name DisplayVersion -Value '0.0.0-old'
-& $script -ZipPath $Zip -AfterUpdate
+Start-Process (Join-Path $dir 'hark-agent.exe')
+Start-Sleep -Seconds 4
+Check (AgentRunning) 'agent running before the update'
+$installed = Join-Path $dir 'install.ps1'
+Run-Proc 'powershell.exe' "-NoProfile -ExecutionPolicy Bypass -File `"$installed`" -ZipPath `"$Zip`" -AfterUpdate"
 Start-Sleep -Seconds 4
 Check (AgentRunning) 'agent relaunched after the update'
+Check (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark')) 'no legacy Hark entry'
 $entries = HarkEntries
 Check ($entries.Count -eq 1) 'still one entry after the update'
 Check ((Get-ItemProperty $entries[0].PSPath).DisplayVersion -eq $ver) 'DisplayVersion updated'

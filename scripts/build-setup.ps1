@@ -21,6 +21,7 @@ if (Test-Path $sha) {
 
 $src = Join-Path ([IO.Path]::GetTempPath()) ('hark-setup-src-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 Expand-Archive -LiteralPath $Zip -DestinationPath $src
+Copy-Item -LiteralPath (Join-Path $here 'install.ps1') -Destination (Join-Path $src 'install.ps1') -Force
 $version = (Get-Content (Join-Path $src 'VERSION') -Raw).Trim()
 & $iscc "/DAppVersion=$version" "/DSourceDir=$src" "/O$OutDir" $iss | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
