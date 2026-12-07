@@ -21,7 +21,7 @@ foreach ($f in 'hark-agent.exe', 'hark-worker.exe', 'hark-rs.exe', 'install.ps1'
 $runValue = (Get-ItemProperty $run).Hark
 Check ($runValue -eq "`"$dir\hark-agent.exe`" --login") "Run key is $runValue"
 Check (Test-Path $lnk) 'Start Menu shortcut'
-Check (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark') 'Apps and features entry'
+Check (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark_is1') 'Apps and features entry'
 $ver = (Get-Content (Join-Path $dir 'VERSION') -Raw).Trim()
 $cli = (& (Join-Path $dir 'hark-rs.exe') --version) -join ' '
 Check ($cli -like "*$ver*") "hark-rs --version ($cli) matches VERSION ($ver)"
@@ -62,5 +62,5 @@ Check (-not (Test-Path $dir)) 'install dir removed'
 Check (-not (AgentRunning)) 'agent stopped'
 Check (-not (Test-Path $lnk)) 'shortcut removed'
 Check (-not (Test-Path $data)) 'data purged'
-Check ($null -eq (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark' -ErrorAction SilentlyContinue)) 'uninstall entry removed'
+Check ($null -eq (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark_is1' -ErrorAction SilentlyContinue)) 'uninstall entry removed'
 Write-Host 'install.ps1 checks passed'

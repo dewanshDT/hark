@@ -68,7 +68,13 @@ to also delete the signing certificate. From a clone, run `sh scripts/uninstall.
 ## Windows (beta)
 
 Windows 10 version 1803 or later, or Windows 11, 64-bit (x64). Hark for Windows is a pre-release for now, so the
-installer needs `-Pre`. In PowerShell (no admin needed):
+installer needs `-Pre`. No admin rights needed.
+
+**Option 1: the installer.** Download `Hark-<version>-windows-x64-setup.exe` from the
+[latest release](https://github.com/dewanshDT/hark/releases) and double-click it. One click on Install; the
+"Start Hark when Windows starts" box is checked by default, and "Launch Hark" is offered at the end.
+
+**Option 2: PowerShell.**
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.ps1))) -Pre
@@ -86,8 +92,11 @@ What it does:
    Start Menu shortcut and an Apps and features entry.
 4. Starts Hark. Look for its icon in the tray (click the ^ by the clock if it is hidden). Hold **Right Ctrl** and talk.
 
-Hark is not code-signed yet. If SmartScreen says "Windows protected your PC" when Hark starts, click
-**More info**, then **Run anyway**.
+Hark is not code-signed yet. If SmartScreen says "Windows protected your PC" when you open the setup file or when
+Hark starts, click **More info**, then **Run anyway**.
+
+Both options install the same files to the same place, and Apps and features shows a single Hark entry either way.
+Uninstalling from Apps and features asks whether to delete your settings, history and models too.
 
 Files:
 

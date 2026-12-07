@@ -15,7 +15,9 @@ the work on your CPU. Nothing leaves the machine.
 
 ## Install
 
-The Hark dictation app (Mac, and a Windows beta) installs from [INSTALL.md](INSTALL.md). Windows beta, in PowerShell:
+The Hark dictation app (Mac, and a Windows beta) installs from [INSTALL.md](INSTALL.md). Windows beta: download `Hark-<version>-windows-x64-setup.exe` from the
+[latest release](https://github.com/dewanshDT/hark/releases) and double-click it (SmartScreen: **More info**, then
+**Run anyway**; Hark is not code-signed yet), or in PowerShell:
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/dewanshDT/hark/main/scripts/install.ps1))) -Pre

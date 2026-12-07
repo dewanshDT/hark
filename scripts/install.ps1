@@ -43,7 +43,8 @@ function EnvFlag($n) { $v = [Environment]::GetEnvironmentVariable($n); return [b
 
 $Repo = 'dewanshDT/hark'
 $RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-$UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark'
+$UninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark_is1'
+$LegacyUninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Hark'
 
 if (-not $Version -and $env:HARK_VERSION) { $Version = $env:HARK_VERSION }
 $Pre = $Pre.IsPresent -or (EnvFlag 'HARK_PRE')
@@ -85,7 +86,7 @@ if ($Uninstall) {
   Say 'removing the autostart entry, Start Menu shortcut and program files'
   if ($IsDefaultDir) {
     Remove-ItemProperty -Path $RunKey -Name 'Hark' -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $UninstallKey -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $UninstallKey, $LegacyUninstallKey -Recurse -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $Shortcut -Force -ErrorAction SilentlyContinue
   }
   $self = $MyInvocation.MyCommand.Path
@@ -176,6 +177,12 @@ try {
   $existed = Test-Path -LiteralPath (Join-Path $InstallDir 'hark-agent.exe')
   $hadRunKey = $null -ne (Get-ItemProperty -Path $RunKey -Name 'Hark' -ErrorAction SilentlyContinue)
   Stop-Hark
+  $innoUninstall = (Get-ItemProperty -Path $UninstallKey -Name 'UninstallString' -ErrorAction SilentlyContinue).UninstallString -match 'unins\d+\.exe'
+  $keepDir = Join-Path $work 'inno-uninstaller'
+  if ($innoUninstall -and $IsDefaultDir) {
+    New-Item -ItemType Directory -Path $keepDir | Out-Null
+    Get-ChildItem -LiteralPath $InstallDir -Filter 'unins*' -File -ErrorAction SilentlyContinue | Copy-Item -Destination $keepDir
+  }
 
   Say "installing to $InstallDir"
   New-Item -ItemType Directory -Path (Split-Path $InstallDir -Parent) -Force | Out-Null
@@ -189,6 +196,7 @@ try {
   Move-Item -LiteralPath $unpack -Destination $InstallDir
   Get-ChildItem -LiteralPath $InstallDir -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
   if ($aside) { $null = Remove-Tree $aside }
+  if (Test-Path -LiteralPath $keepDir) { Copy-Item -Path (Join-Path $keepDir '*') -Destination $InstallDir -Force }
 
   $agent = Join-Path $InstallDir 'hark-agent.exe'
   if ($IsDefaultDir) {
@@ -202,17 +210,22 @@ try {
     $lnk.IconLocation = "$agent,0"
     $lnk.Description = 'Hark: dictate anywhere'
     $lnk.Save()
-    New-Item -Path $UninstallKey -Force | Out-Null
-    $props = @{
-      DisplayName     = 'Hark'
-      DisplayVersion  = $newVersion
-      InstallLocation = $InstallDir
-      DisplayIcon     = $agent
-      UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $InstallDir 'install.ps1')`" -Uninstall"
+    Remove-Item -LiteralPath $LegacyUninstallKey -Recurse -ErrorAction SilentlyContinue
+    if ($innoUninstall) {
+      Set-ItemProperty -Path $UninstallKey -Name 'DisplayVersion' -Value $newVersion
+    } else {
+      New-Item -Path $UninstallKey -Force | Out-Null
+      $props = @{
+        DisplayName     = 'Hark'
+        DisplayVersion  = $newVersion
+        InstallLocation = $InstallDir
+        DisplayIcon     = $agent
+        UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $InstallDir 'install.ps1')`" -Uninstall"
+      }
+      foreach ($k in $props.Keys) { Set-ItemProperty -Path $UninstallKey -Name $k -Value $props[$k] }
+      Set-ItemProperty -Path $UninstallKey -Name 'NoModify' -Value 1 -Type DWord
+      Set-ItemProperty -Path $UninstallKey -Name 'NoRepair' -Value 1 -Type DWord
     }
-    foreach ($k in $props.Keys) { Set-ItemProperty -Path $UninstallKey -Name $k -Value $props[$k] }
-    Set-ItemProperty -Path $UninstallKey -Name 'NoModify' -Value 1 -Type DWord
-    Set-ItemProperty -Path $UninstallKey -Name 'NoRepair' -Value 1 -Type DWord
   }
 
   if ($AfterUpdate) {
