@@ -40,8 +40,8 @@ foreach ($f in $Files) {
   $name = Split-Path -Leaf $path
   $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($path)
   "{0}: ProductName='{1}' Company='{2}' Description='{3}' FileVersion='{4}' ProductVersion='{5}'" -f $name, $vi.ProductName, $vi.CompanyName, $vi.FileDescription, $vi.FileVersion, $vi.ProductVersion
-  if ($vi.ProductName -ne 'Hark') { $bad += "$name ProductName is '$($vi.ProductName)'" }
-  if ($vi.CompanyName -ne 'Dewansh Singh Thakur') { $bad += "$name CompanyName is '$($vi.CompanyName)'" }
+  if ($vi.ProductName.Trim() -ne 'Hark') { $bad += "$name ProductName is '$($vi.ProductName)'" }
+  if ($vi.CompanyName.Trim() -ne 'Dewansh Singh Thakur') { $bad += "$name CompanyName is '$($vi.CompanyName)'" }
   if (-not $vi.FileDescription) { $bad += "$name has no FileDescription" }
   $core = ($Version -split '[-+]')[0]
   if (-not ($vi.ProductVersion -like "$core*")) { $bad += "$name ProductVersion '$($vi.ProductVersion)' does not start with $core" }
