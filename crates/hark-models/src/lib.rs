@@ -18,12 +18,16 @@
 //! <root>/.partial/*.part in-flight downloads, keyed by sha256
 //! ```
 
+mod caps;
 mod download;
 mod error;
 mod extract;
 mod manifest;
 mod store;
 
+pub use caps::{
+    Caps, Platform, Tier, fits_ram, is_experimental_language, primary_language, recommend,
+};
 pub use error::{Error, Result};
 pub use manifest::{Archive, FileSpec, Kind, Manifest, Model};
 pub use store::{CancelToken, ModelStore, Progress, Status, default_root};
