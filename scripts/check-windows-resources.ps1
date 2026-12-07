@@ -13,7 +13,7 @@ $hark = (Resolve-Path (Join-Path $here '..\app\windows\runner\resources\app_icon
 if (-not $FlutterIcon) { $FlutterIcon = Join-Path $here 'fixtures\flutter-default-app_icon.ico' }
 New-Item -ItemType Directory -Force $Out | Out-Null
 
-function Get-Pixels([System.Drawing.Icon]$icon) {
+function Get-PixelData([System.Drawing.Icon]$icon) {
   $bmp = New-Object System.Drawing.Bitmap 32, 32
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.Clear([System.Drawing.Color]::White)
@@ -29,9 +29,9 @@ function Get-Diff($a, $b) {
   $s / $a.Length
 }
 
-$harkPx = Get-Pixels (New-Object System.Drawing.Icon $hark, 32, 32)
+$harkPx = Get-PixelData (New-Object System.Drawing.Icon $hark, 32, 32)
 $flutterPx = $null
-if ($FlutterIcon -and (Test-Path $FlutterIcon)) { $flutterPx = Get-Pixels (New-Object System.Drawing.Icon $FlutterIcon, 32, 32) }
+if ($FlutterIcon -and (Test-Path $FlutterIcon)) { $flutterPx = Get-PixelData (New-Object System.Drawing.Icon $FlutterIcon, 32, 32) }
 else { Write-Warning 'Flutter default icon not found; skipping the not-Flutter comparison' }
 
 $bad = @()
@@ -49,7 +49,7 @@ foreach ($f in $Files) {
   $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($path)
   $png = Join-Path $Out ([IO.Path]::GetFileNameWithoutExtension($name) + '.png')
   $icon.ToBitmap().Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
-  $px = Get-Pixels $icon
+  $px = Get-PixelData $icon
   $dh = Get-Diff $px $harkPx
   $msg = "{0}: icon diff vs Hark {1:N1}" -f $name, $dh
   if ($flutterPx) {
