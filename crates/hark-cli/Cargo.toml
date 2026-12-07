@@ -28,3 +28,6 @@ time = { version = "0.3", features = ["formatting", "macros"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[build-dependencies]
+winresource = "0.1"

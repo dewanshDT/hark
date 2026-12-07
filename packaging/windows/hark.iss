@@ -5,11 +5,15 @@
   #error Pass /DSourceDir=<unpacked windows zip>
 #endif
 
+#ifndef NumVersion
+  #define NumVersion "0.0.0.0"
+#endif
+
 [Setup]
 AppId=Hark
 AppName=Hark
 AppVersion={#AppVersion}
-AppPublisher=Dewansh
+AppPublisher=Dewansh Singh Thakur
 AppPublisherURL=https://github.com/dewanshDT/hark
 DefaultDirName={localappdata}\Programs\Hark
 PrivilegesRequired=lowest
@@ -21,6 +25,14 @@ ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\..\app\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\hark-agent.exe
 UninstallDisplayName=Hark
+VersionInfoCompany=Dewansh Singh Thakur
+VersionInfoDescription=Hark Setup
+VersionInfoProductName=Hark
+VersionInfoVersion={#NumVersion}
+VersionInfoProductVersion={#NumVersion}
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoCopyright=Copyright (c) 2026 Dewansh Singh Thakur
+VersionInfoOriginalFileName=Hark-{#AppVersion}-windows-x64-setup.exe
 OutputBaseFilename=Hark-{#AppVersion}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
