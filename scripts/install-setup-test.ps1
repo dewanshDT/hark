@@ -50,7 +50,7 @@ Check (AgentRunning) 'agent running before the update'
 $installed = Join-Path $dir 'install.ps1'
 $savedModulePath = $env:PSModulePath
 $env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
-$p = Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `\"$installed`\" -ZipPath `\"$Zip`\" -AfterUpdate" -NoNewWindow -PassThru
+$p = Start-Process powershell.exe ("-NoProfile -ExecutionPolicy Bypass -File `"{0}`" -ZipPath `"{1}`" -AfterUpdate" -f $installed, $Zip) -NoNewWindow -PassThru
 $null = $p.WaitForExit(120000)
 $env:PSModulePath = $savedModulePath
 if (-not $p.HasExited) { $p.Kill(); throw 'installed install.ps1 timed out' }
