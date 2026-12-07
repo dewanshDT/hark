@@ -23,7 +23,8 @@ $src = Join-Path ([IO.Path]::GetTempPath()) ('hark-setup-src-' + [guid]::NewGuid
 Expand-Archive -LiteralPath $Zip -DestinationPath $src
 Copy-Item -LiteralPath (Join-Path $here 'install.ps1') -Destination (Join-Path $src 'install.ps1') -Force
 $version = (Get-Content (Join-Path $src 'VERSION') -Raw).Trim()
-& $iscc "/DAppVersion=$version" "/DSourceDir=$src" "/O$OutDir" $iss | Out-Host
+$num = if ($version -match '^(\d+)\.(\d+)\.(\d+)') { "$($Matches[1]).$($Matches[2]).$($Matches[3]).0" } else { '0.0.0.0' }
+& $iscc "/DAppVersion=$version" "/DNumVersion=$num" "/DSourceDir=$src" "/O$OutDir" $iss | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed with $LASTEXITCODE" }
 Remove-Item -Recurse -Force $src
 
